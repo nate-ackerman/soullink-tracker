@@ -1,5 +1,5 @@
-import { useLocation } from 'react-router-dom'
-import { BookOpen, ChevronRight } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { BookOpen, ChevronRight, Columns2, ArrowLeftRight, History } from 'lucide-react'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
@@ -9,7 +9,8 @@ import { Tabs, TabContent } from '../components/ui/Tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { useAppStore } from '../store/appStore'
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
 import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM, VERSION_GROUP_TO_GEN } from '../api/pokeapi'
 import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData, PokemonSpeciesData } from '../api/pokeapi'
@@ -287,18 +288,19 @@ function getProbColor(prob: number): string {
   return '#ef4444'
 }
 
-function CatchCalcTab({ pokemonData, speciesData, generation, gameId }: {
+function CatchCalcTab({ pokemonData, speciesData, generation, gameId, storagePrefix = '' }: {
   pokemonData: PokemonData | undefined
   speciesData: PokemonSpeciesData | undefined
   generation: number
   gameId: string
+  storagePrefix?: string
 }) {
-  const { levelCap } = useAppStore()
-  const [wildLevel, setWildLevel] = useSessionState('catchcalc_level', String(levelCap ?? 5))
-  const [turns, setTurns] = useSessionState('catchcalc_turns', '1')
-  const [hpPercent, setHpPercent] = useSessionState('catchcalc_hp', '100')
-  const [status, setStatus] = useSessionState('catchcalc_status', 'none')
-  const [selectedBall, setSelectedBall] = useSessionState('catchcalc_ball', 'pokeball')
+  const { levelCap } = useAppStore(useShallow((s) => ({ levelCap: s.levelCap })))
+  const [wildLevel, setWildLevel] = useSessionState(`${storagePrefix}catchcalc_level`, String(levelCap ?? 5))
+  const [turns, setTurns] = useSessionState(`${storagePrefix}catchcalc_turns`, '1')
+  const [hpPercent, setHpPercent] = useSessionState(`${storagePrefix}catchcalc_hp`, '100')
+  const [status, setStatus] = useSessionState(`${storagePrefix}catchcalc_status`, 'none')
+  const [selectedBall, setSelectedBall] = useSessionState(`${storagePrefix}catchcalc_ball`, 'pokeball')
 
   const prevLevelCap = useRef(levelCap)
   useEffect(() => {
@@ -422,32 +424,43 @@ function CatchCalcTab({ pokemonData, speciesData, generation, gameId }: {
   )
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+// ── Pokémon panel ─────────────────────────────────────────────────────────────
+// One self-contained Pokémon view (search, evolution line, stats, learnset
+// tabs). The page renders one, or two side by side in Compare mode.
 
-export function LearnsetSearch() {
-  const { activeRun } = useAppStore()
-  const location = useLocation()
-  const prefill = (location.state as { pokemon?: string } | null)?.pokemon ?? ''
-  const [searchQuery, setSearchQuery] = useSessionState('learnset_query', prefill)
-  const [selectedPokemon, setSelectedPokemon] = useSessionState('learnset_pokemon', prefill)
+const STAT_LABELS: Record<string, string> = {
+  hp: 'HP', attack: 'Atk', defense: 'Def', 'special-attack': 'SpA', 'special-defense': 'SpD', speed: 'Spe',
+}
+
+function statColor(value: number, other: number | undefined): string {
+  if (other === undefined || value === other) return 'text-text-primary'
+  return value > other ? 'text-green-400' : 'text-red-400'
+}
+
+function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareData, emptyHint }: {
+  pokemon: string
+  onSelect: (name: string) => void
+  storagePrefix: string
+  compact: boolean
+  /** The other panel's Pokémon in Compare mode — stats are coloured against it */
+  compareData?: PokemonData
+  emptyHint: string
+}) {
+  const activeRun = useAppStore((s) => s.activeRun)
+  const [searchQuery, setSearchQuery] = useState(pokemon)
   const [showDropdown, setShowDropdown] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
-  const [activeTab, setActiveTab] = useSessionState('learnset_tab', 'level-up')
+  const [activeTab, setActiveTab] = useSessionState(`${storagePrefix}learnset_tab`, 'level-up')
   const [selectedMoveName, setSelectedMoveName] = useState<string | null>(null)
 
-  // If another page navigates here with a specific pokemon, override session
-  useEffect(() => {
-    if (prefill) {
-      setSearchQuery(prefill)
-      setSelectedPokemon(prefill)
-    }
-  }, [prefill])
+  // Keep the search box in step with the selected Pokémon (Back/Forward, Recent, evo line…)
+  useEffect(() => { setSearchQuery(pokemon) }, [pokemon])
 
   const generation = activeRun?.generation ?? 3
   const gameId = activeRun?.game ?? ''
 
   const { data: searchResults } = usePokemonSearch(searchQuery)
-  const { data: pokemonData, isLoading: pokemonLoading } = usePokemonByName(selectedPokemon)
+  const { data: pokemonData, isLoading: pokemonLoading } = usePokemonByName(pokemon)
 
   // Derive moves directly from already-fetched pokemon data — no second HTTP request
   const movesByMethod = useMemo<Record<string, LearnsetMove[]>>(() => {
@@ -505,7 +518,7 @@ export function LearnsetSearch() {
 
   const { data: speciesData } = usePokemonSpecies(pokemonData?.id ?? 0)
   const { data: chainData } = useEvolutionChain(speciesData?.evolution_chain?.url ?? '')
-  const evoLineRaw = chainData ? flattenChain(chainData.chain) : []
+  const evoLineRaw = useMemo(() => (chainData ? flattenChain(chainData.chain) : []), [chainData])
 
   // Fetch species data for each stage to check which generation it was introduced in
   const evoSpeciesMap = usePokemonSpeciesBatch(evoLineRaw.map(s => s.name))
@@ -536,8 +549,20 @@ export function LearnsetSearch() {
     })
   }, [movesByMethod, activeTab, isMachineTab, tmNumberMap])
 
+  function choose(name: string) {
+    setSearchQuery(name)
+    setShowDropdown(false)
+    setHighlightedIndex(-1)
+    onSelect(name)
+  }
+
+  const stats = pokemonData?.stats.slice(0, 6) ?? []
+  const bst = stats.reduce((sum, s) => sum + s.base_stat, 0)
+  const compareStats = compareData?.stats.slice(0, 6)
+  const compareBst = compareStats?.reduce((sum, s) => sum + s.base_stat, 0)
+
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col min-w-0">
       <div className="p-4 border-b border-border space-y-3">
         <div className="flex gap-3 items-end">
           <div className="flex-1 relative">
@@ -559,13 +584,7 @@ export function LearnsetSearch() {
                   setHighlightedIndex((i) => Math.max(i - 1, -1))
                 } else if (e.key === 'Enter') {
                   e.preventDefault()
-                  if (highlightedIndex >= 0) {
-                    const p = results[highlightedIndex]
-                    setSelectedPokemon(p.name)
-                    setSearchQuery(p.name)
-                    setShowDropdown(false)
-                    setHighlightedIndex(-1)
-                  }
+                  if (highlightedIndex >= 0) choose(results[highlightedIndex].name)
                 } else if (e.key === 'Escape') {
                   setShowDropdown(false)
                   setHighlightedIndex(-1)
@@ -577,12 +596,7 @@ export function LearnsetSearch() {
                 {searchResults.results.map((p, i) => (
                   <button
                     key={p.name}
-                    onMouseDown={() => {
-                      setSelectedPokemon(p.name)
-                      setSearchQuery(p.name)
-                      setShowDropdown(false)
-                      setHighlightedIndex(-1)
-                    }}
+                    onMouseDown={() => choose(p.name)}
                     className={`w-full text-left px-3 py-2 text-sm text-text-primary capitalize ${i === highlightedIndex ? 'bg-card' : 'hover:bg-card'}`}
                   >
                     {p.name}
@@ -607,8 +621,8 @@ export function LearnsetSearch() {
                 )}
                 <EvolutionStage
                   name={stage.name}
-                  isSelected={selectedPokemon === stage.name}
-                  onClick={() => { setSelectedPokemon(stage.name); setSearchQuery(stage.name) }}
+                  isSelected={pokemon === stage.name}
+                  onClick={() => choose(stage.name)}
                 />
               </div>
             ))}
@@ -616,7 +630,7 @@ export function LearnsetSearch() {
         )}
 
         {pokemonData && (
-          <div className="flex items-center gap-3 p-3 bg-card rounded-lg border border-border">
+          <div className={`flex items-center gap-3 p-3 bg-card rounded-lg border border-border ${compact ? 'flex-wrap' : ''}`}>
             <PokemonSprite pokemonId={pokemonData.id} pokemonName={pokemonData.name} size={56} />
             <div>
               <p className="font-semibold text-text-primary capitalize">{pokemonData.name}</p>
@@ -627,16 +641,18 @@ export function LearnsetSearch() {
                 ))}
               </div>
             </div>
-            <div className="ml-auto grid grid-cols-4 gap-3 text-center">
-              {pokemonData.stats.slice(0, 6).map((s) => (
+            <div className={`${compact ? 'w-full grid grid-cols-7 gap-2' : 'ml-auto grid grid-cols-4 gap-3'} text-center`}>
+              {stats.map((s, i) => (
                 <div key={s.stat.name}>
-                  <p className="text-sm font-bold text-text-primary">{s.base_stat}</p>
-                  <p className="text-[10px] text-text-muted uppercase">{s.stat.name.replace('special-', 'sp.').replace('-', ' ')}</p>
+                  <p className={`text-sm font-bold ${statColor(s.base_stat, compareStats?.[i]?.base_stat)}`}>{s.base_stat}</p>
+                  <p className="text-[10px] text-text-muted uppercase">
+                    {compact ? (STAT_LABELS[s.stat.name] ?? s.stat.name) : s.stat.name.replace('special-', 'sp.').replace('-', ' ')}
+                  </p>
                 </div>
               ))}
-              <div className="border-l border-border pl-3">
-                <p className="text-sm font-bold text-accent-teal">
-                  {pokemonData.stats.slice(0, 6).reduce((sum, s) => sum + s.base_stat, 0)}
+              <div className={compact ? '' : 'border-l border-border pl-3'}>
+                <p className={`text-sm font-bold ${compareBst !== undefined && compareBst !== bst ? statColor(bst, compareBst) : 'text-accent-teal'}`}>
+                  {bst}
                 </p>
                 <p className="text-[10px] text-text-muted uppercase">BST</p>
               </div>
@@ -645,11 +661,11 @@ export function LearnsetSearch() {
         )}
       </div>
 
-      {!selectedPokemon ? (
+      {!pokemon ? (
         <div className="flex items-center justify-center py-16 text-text-muted">
           <div className="text-center">
             <BookOpen className="w-10 h-10 mx-auto mb-2 opacity-40" />
-            <p>Search for a Pokémon to see its learnset</p>
+            <p>{emptyHint}</p>
           </div>
         </div>
       ) : pokemonLoading ? (
@@ -666,6 +682,7 @@ export function LearnsetSearch() {
             })}
             value={activeTab}
             onValueChange={setActiveTab}
+            className={compact ? '[&>div:first-child]:flex-wrap' : undefined}
           >
             <TabContent value={activeTab}>
               {activeTab === 'matchups' ? (
@@ -695,7 +712,7 @@ export function LearnsetSearch() {
                   </div>
                 )
               ) : activeTab === 'catch-calc' ? (
-                <CatchCalcTab pokemonData={pokemonData} speciesData={speciesData} generation={generation} gameId={gameId} />
+                <CatchCalcTab pokemonData={pokemonData} speciesData={speciesData} generation={generation} gameId={gameId} storagePrefix={storagePrefix} />
               ) : movesLoading ? (
                 <div className="flex items-center justify-center py-16">
                   <Spinner size="lg" />
@@ -745,6 +762,195 @@ export function LearnsetSearch() {
           open={!!selectedMoveName}
           onClose={() => setSelectedMoveName(null)}
           generation={generation}
+        />
+      )}
+    </div>
+  )
+}
+
+// ── Recently viewed strip ─────────────────────────────────────────────────────
+
+function RecentChip({ name, onClick, title }: { name: string; onClick: () => void; title: string }) {
+  const { data } = usePokemonByName(name)
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      className="flex items-center gap-1 pl-0.5 pr-2 py-0.5 rounded-full border border-border bg-card hover:border-border-light hover:bg-elevated transition-colors shrink-0"
+    >
+      {data?.id
+        ? <PokemonSprite pokemonId={data.id} pokemonName={name} size={22} />
+        : <div className="rounded-full bg-elevated" style={{ width: 22, height: 22 }} />}
+      <span className="text-[11px] capitalize text-text-secondary whitespace-nowrap">{name.replace(/-/g, ' ')}</span>
+    </button>
+  )
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
+
+/**
+ * What the page is showing. It lives in the router's history entry (so the
+ * top-bar Back button returns to the previous Pokémon, or the previous pair in
+ * Compare mode) and is mirrored to sessionStorage (so opening the page from the
+ * sidebar shows whatever you last looked at).
+ */
+interface DataView {
+  pokemon: string   // left / main panel
+  right: string     // right panel in Compare mode
+  split: boolean
+}
+
+const MAX_RECENT = 12
+
+function sameView(a: DataView, b: DataView) {
+  return a.pokemon === b.pokemon && a.right === b.right && a.split === b.split
+}
+
+export function LearnsetSearch() {
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  // Pre-split-view versions stored just the Pokémon name under this key
+  const legacyPokemon = (() => {
+    try { return JSON.parse(sessionStorage.getItem('learnset_pokemon') ?? '""') as string } catch { return '' }
+  })()
+  const [stored, setStored] = useSessionState<DataView>('learnset_view', { pokemon: legacyPokemon, right: '', split: false })
+  const [recent, setRecent] = useSessionState<string[]>('learnset_recent', [])
+  const [focused, setFocused] = useState<'left' | 'right'>('left')
+
+  // Other pages navigate here with just { pokemon }; fill the rest from what was stored
+  const navState = location.state as Partial<DataView> | null
+  const view: DataView = {
+    pokemon: navState?.pokemon ?? stored.pokemon,
+    right: navState?.right ?? stored.right,
+    split: navState?.split ?? stored.split,
+  }
+
+  // Mirror to session storage, record recents, and make sure this history entry
+  // carries the full view so Back restores exactly what was on screen.
+  useEffect(() => {
+    if (!sameView(view, stored)) setStored(view)
+    if (!navState || navState.pokemon === undefined || navState.right === undefined || navState.split === undefined) {
+      navigate(location.pathname, { replace: true, state: view })
+    }
+    const seen = [view.pokemon, view.split ? view.right : ''].filter(Boolean)
+    if (seen.length) {
+      setRecent((prev) => {
+        const next = [...seen, ...prev.filter((n) => !seen.includes(n))].slice(0, MAX_RECENT)
+        return next.join() === prev.join() ? prev : next
+      })
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.pokemon, view.right, view.split])
+
+  // Pokémon changes push a history entry (Back goes to the previous one);
+  // layout changes like opening Compare replace the current entry.
+  const go = useCallback((patch: Partial<DataView>, replace = false) => {
+    const next = { ...view, ...patch }
+    if (sameView(next, view)) return
+    navigate(location.pathname, { state: next, replace })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.pokemon, view.right, view.split, location.pathname, navigate])
+
+  const selectLeft = useCallback((name: string) => { setFocused('left'); go({ pokemon: name }) }, [go])
+  const selectRight = useCallback((name: string) => { setFocused('right'); go({ right: name }) }, [go])
+
+  function toggleSplit() {
+    if (view.split) {
+      go({ split: false }, true)
+      setFocused('left')
+      return
+    }
+    // Open Compare with the last other Pokémon you looked at
+    const right = view.right && view.right !== view.pokemon
+      ? view.right
+      : recent.find((n) => n !== view.pokemon) ?? ''
+    go({ split: true, right }, true)
+    setFocused('right')
+  }
+
+  function openRecent(name: string) {
+    if (view.split && focused === 'right') selectRight(name)
+    else selectLeft(name)
+  }
+
+  // Both panels' data, so each can colour its stats against the other
+  const { data: leftData } = usePokemonByName(view.split ? view.pokemon : '')
+  const { data: rightData } = usePokemonByName(view.split ? view.right : '')
+
+  const recentToShow = recent.filter((n) => n !== view.pokemon && !(view.split && n === view.right))
+  const target = view.split ? (focused === 'right' ? 'right' : 'left') : null
+
+  return (
+    <div className="flex flex-col" style={view.split ? { height: 'calc(100vh - 3rem)' } : undefined}>
+      {/* Toolbar: recently viewed + Compare */}
+      <div className="flex items-center gap-2 px-4 py-2 border-b border-border">
+        <History className="w-3.5 h-3.5 text-text-muted shrink-0" />
+        <span className="text-[11px] text-text-muted shrink-0">Recent</span>
+        <div className="flex items-center gap-1.5 overflow-x-auto flex-1 min-w-0 py-0.5">
+          {recentToShow.length === 0 ? (
+            <span className="text-[11px] text-text-muted italic">Pokémon you view will show up here</span>
+          ) : recentToShow.map((name) => (
+            <RecentChip
+              key={name}
+              name={name}
+              onClick={() => openRecent(name)}
+              title={target ? `Open in ${target} panel` : 'Open'}
+            />
+          ))}
+        </div>
+        {view.split && (
+          <button
+            onClick={() => go({ pokemon: view.right, right: view.pokemon }, true)}
+            disabled={!view.pokemon && !view.right}
+            className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-light transition-colors shrink-0 disabled:opacity-40"
+            title="Swap left and right"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" /> Swap
+          </button>
+        )}
+        <button
+          onClick={toggleSplit}
+          className={`flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors shrink-0 ${
+            view.split
+              ? 'border-accent-teal/60 bg-accent-teal/15 text-text-primary'
+              : 'border-border text-text-secondary hover:text-text-primary hover:border-border-light'
+          }`}
+          title={view.split ? 'Close compare view' : 'Compare two Pokémon side by side'}
+        >
+          <Columns2 className="w-3.5 h-3.5" /> {view.split ? 'Close compare' : 'Compare'}
+        </button>
+      </div>
+
+      {view.split ? (
+        <div className="grid grid-cols-2 flex-1 min-h-0">
+          {(['left', 'right'] as const).map((side) => (
+            <div
+              key={side}
+              onMouseDownCapture={() => setFocused(side)}
+              onFocusCapture={() => setFocused(side)}
+              className={`min-w-0 min-h-0 overflow-y-auto ${side === 'right' ? 'border-l border-border' : ''} ${
+                focused === side ? 'shadow-[inset_0_2px_0_0_#38b2ac]' : ''
+              }`}
+            >
+              <PokemonDataPanel
+                pokemon={side === 'left' ? view.pokemon : view.right}
+                onSelect={side === 'left' ? selectLeft : selectRight}
+                storagePrefix={side === 'left' ? '' : 'compare_'}
+                compact
+                compareData={side === 'left' ? rightData : leftData}
+                emptyHint="Search, or pick from Recent, to compare"
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <PokemonDataPanel
+          pokemon={view.pokemon}
+          onSelect={selectLeft}
+          storagePrefix=""
+          compact={false}
+          emptyHint="Search for a Pokémon to see its learnset"
         />
       )}
     </div>
