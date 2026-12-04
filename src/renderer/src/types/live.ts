@@ -46,6 +46,7 @@ export interface LiveState {
   updatedAt: number | null
   battle: LiveBattle | null
   faints: LiveFaint[]
+  locationLearning: { catches: number; fields: number; mapTable: boolean | null }
 }
 
 export interface LiveFaint {
@@ -76,4 +77,6 @@ export interface LiveBattle {
   battlers: LiveBattleMon[]
   opponentParty: LiveMon[] | null
   kind: 'wild' | 'trainer' | null
+  /** Gen 4 location ID of the battle, once the reader has learned where the game keeps it */
+  location: number | null
 }

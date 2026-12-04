@@ -168,7 +168,7 @@ export function LiveGame() {
 
       {state.status === 'tracking' && <LiveSuggestions s={suggestions} />}
 
-      {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} />}
+      {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} learning={state.locationLearning} />}
 
       {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>

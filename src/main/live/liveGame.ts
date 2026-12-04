@@ -1,6 +1,7 @@
 import { RetroArchClient, RetroArchError } from './retroarch'
 import { decodeMon, PARTY_MON_SIZE, type DecodedMon } from './pk4'
 import { decodeBattleArray, scanForBattle, BATTLE_ARRAY_BYTES, type BattleMon, type BattleScan } from './battle'
+import { findMapTable, pointerWindows, fieldsMatching, locationOf, type MapTable, type PointerWindow, type LocationField } from './location'
 
 /**
  * Live game reader (proof of concept: Pokémon Platinum in RetroArch's
@@ -49,6 +50,7 @@ export interface LiveState {
   battle: LiveBattle | null
   /** Each time one of your Pokémon was seen fainting (newest last) */
   faints: FaintEvent[]
+  locationLearning: LocationLearning
 }
 
 export interface FaintEvent {
@@ -66,6 +68,24 @@ export interface LiveBattle {
   opponentParty: DecodedMon[] | null
   /** Wild Pokémon carry your trainer ID until caught; a trainer's don't. Null if unknown. */
   kind: 'wild' | 'trainer' | null
+  /** Where the battle takes place (Gen 4 location ID), once learned (see location.ts) */
+  location: number | null
+}
+
+/** Progress learning where the game keeps a battle's location */
+export interface LocationLearning {
+  /** Catches it has learned from */
+  catches: number
+  /** Candidate fields left (1 once it has settled) */
+  fields: number
+  /** Whether the map header table was found in RAM */
+  mapTable: boolean | null
+}
+
+/** Persists what was learned about the location field between sessions */
+export interface LearnedStore {
+  load(): { fields: LocationField[]; catches: number } | null
+  save(value: { fields: LocationField[]; catches: number }): void
 }
 
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
@@ -115,7 +135,16 @@ export class LiveGameService {
   private state: LiveState = {
     status: 'off', message: null, host: '127.0.0.1', port: 55355, version: null,
     partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [],
+    locationLearning: { catches: 0, fields: 0, mapTable: null },
   }
+  private learned: { fields: LocationField[]; catches: number } = { fields: [], catches: 0 }
+  private mapTable: MapTable | null = null
+  private mapTableSearched = false
+  /** Recent battles: the opponent's Pokémon and the structures pointing to its party */
+  private battleSnapshots: { pids: number[]; windows: PointerWindow[] }[] = []
+  /** Caught Pokémon already learned from */
+  private learnedFrom = new Set<number>()
+  private lastLearnNote = ''
   /** Pokémon currently fainted (one faint event each until healed) */
   private faintedNow = new Set<number>()
   private battleAddress: number | null = null
@@ -123,7 +152,13 @@ export class LiveGameService {
   private nextBattleScanAt = 0
   private lastBattleScan: (BattleScan & { at: number; ms: number }) | null = null
 
-  constructor(private readonly emit: (state: LiveState) => void) {}
+  constructor(private readonly emit: (state: LiveState) => void, private readonly store?: LearnedStore) {
+    const saved = store?.load()
+    if (saved?.fields.length) {
+      this.learned = saved
+      this.state = { ...this.state, locationLearning: { catches: saved.catches, fields: saved.fields.length, mapTable: null } }
+    }
+  }
 
   getState(): LiveState { return this.state }
 
@@ -182,7 +217,10 @@ export class LiveGameService {
       `candidates: ${s.candidates.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}]`).join('  ') || '-'}`,
       `party: ${s.party.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} moves[${m.moves.join(',')}] met${m.metLocation}`).join(' | ') || '-'}`,
       `battle: ${s.battle ? `0x${s.battle.arrayAddress.toString(16)} ` + s.battle.battlers.map((b) => `#${b.battler} ${b.species} lv${b.level} hp${b.hp}/${b.maxHp} st${b.status} stages[${b.statStages?.join(',') ?? '?'}] moves[${b.moves.join(',')}] pp[${b.pp.join(',')}]`).join(' | ') : '-'}`,
-      `battle kind: ${s.battle?.kind ?? '-'}  your OT: ${this.playerOt() ?? '-'}`,
+      `battle kind: ${s.battle?.kind ?? '-'}  location: ${s.battle?.location ?? '-'}  your OT: ${this.playerOt() ?? '-'}`,
+      `map table: ${this.mapTable ? `0x${this.mapTable.address.toString(16)} × ${this.mapTable.length}, name at +${this.mapTable.labelOffset}` : this.mapTableSearched ? 'not found' : 'not searched yet'}`,
+      `location learning: ${this.learned.catches} catches, ${this.learned.fields.length} fields [${this.learned.fields.slice(0, 12).join('  ')}]  ${this.lastLearnNote}`,
+      `last battle structures: ${this.battleSnapshots.at(-1)?.windows.map((w) => `0x${w.address.toString(16)} (${w.shape || 'no other parties'})`).join('  ') ?? '-'}`,
       `opponent party: ${s.battle?.opponentParty?.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} ot${m.otId}:${m.otSecretId} met${m.metLocation}`).join(' | ') ?? '-'}`,
     ]
     const scan = this.lastBattleScan
@@ -261,6 +299,7 @@ export class LiveGameService {
     this.invalidPolls = 0
     this.knownPids = party.map((m) => m.pid)
     for (const m of party) if (!m.isEgg && m.hp !== undefined) this.noteHp(m.pid, m.species, m.hp, 'party')
+    for (const m of party) this.learnFromCatch(m)
     this.update({ party, status: 'tracking', message: null, updatedAt: Date.now() })
   }
 
@@ -279,6 +318,28 @@ export class LiveGameService {
     const opponent = this.state.battle?.battlers.find((b) => b.side === 'opponent')
     const event: FaintEvent = { pid, species, at: Date.now(), opponentSpecies: opponent?.species ?? null }
     this.update({ faints: [...this.state.faints, event].slice(-50) })
+  }
+
+  /**
+   * A wild Pokémon from a recent battle is now in the party: its met location
+   * is where that battle was, so keep only the fields that held it.
+   */
+  private learnFromCatch(mon: DecodedMon): void {
+    if (this.learnedFrom.has(mon.pid)) return
+    const snap = this.battleSnapshots.find((s) => s.pids.includes(mon.pid))
+    if (!snap) return
+    this.learnedFrom.add(mon.pid)
+    if (mon.metLocation < 1 || mon.metLocation > 125) { this.lastLearnNote = `catch ${mon.species}: met location ${mon.metLocation} out of range`; return }
+    const matching = fieldsMatching(snap.windows, mon.metLocation, this.mapTable)
+    if (matching.length === 0) { this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: no field matched`; return }
+    const prev = this.learned.fields
+    let fields = prev.length ? prev.filter((f) => matching.includes(f)) : matching
+    let catches = this.learned.catches + 1
+    if (fields.length === 0) { fields = matching; catches = 1 }  // what we had was wrong: start again from this catch
+    this.learned = { fields, catches }
+    this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: ${matching.length} matched, ${fields.length} left`
+    this.store?.save(this.learned)
+    this.update({ locationLearning: { ...this.state.locationLearning, catches, fields: fields.length } })
   }
 
   /** Your trainer ID (id + secret id), the one most of your party carries */
@@ -321,7 +382,7 @@ export class LiveGameService {
         if (token !== this.runToken) return
         opponentParty = party && party.some((m) => battlers.some((b) => b.pid === m.pid)) ? party : null
       }
-      this.update({ battle: { arrayAddress, battlers, opponentParty, kind: this.battleKind(opponentParty) } })
+      this.update({ battle: { arrayAddress, battlers, opponentParty, kind: this.battleKind(opponentParty), location: this.state.battle?.location ?? null } })
       return
     }
 
@@ -332,15 +393,30 @@ export class LiveGameService {
     if (token !== this.runToken) return
     const ms = Date.now() - t0
     this.nextBattleScanAt = Date.now() + Math.max(BATTLE_SCAN_MIN_MS, ms * 3)
-    const scan = scanForBattle(ram, MAIN_RAM, findParties(ram, MAIN_RAM), playerPids)
+    const parties = findParties(ram, MAIN_RAM)
+    const scan = scanForBattle(ram, MAIN_RAM, parties, playerPids)
     this.lastBattleScan = { ...scan, at: Date.now(), ms }
     if (scan.arrayAddress === null) return
     const opp = scan.otherParties.find((p) => p.pids.includes(scan.battlers[1].pid))
     this.battleAddress = scan.arrayAddress
     this.opponentPartyAddress = opp?.address ?? null
     const opponentParty = opp ? readParty(ram, opp.address - MAIN_RAM) : null
+
+    // Where is it? Keep the structures pointing to the opponent's party, to read
+    // the location from (if learned) and to learn from if this Pokémon is caught
+    if (!this.mapTableSearched) {
+      this.mapTableSearched = true
+      this.mapTable = findMapTable(ram, MAIN_RAM)
+      this.update({ locationLearning: { ...this.state.locationLearning, mapTable: !!this.mapTable } })
+    }
+    const opponentPids = scan.battlers.filter((b) => b.side === 'opponent').map((b) => b.pid)
+    const oppParties = scan.otherParties.filter((p) => p.pids.some((pid) => opponentPids.includes(pid))).map((p) => p.address)
+    const windows = pointerWindows(ram, MAIN_RAM, oppParties, parties.map((p) => p.address))
+    this.battleSnapshots = [...this.battleSnapshots, { pids: opponentPids, windows }].slice(-6)
+    const location = this.learned.fields.length ? locationOf(this.learned.fields, windows, this.mapTable) : null
+
     this.update({
-      battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: this.battleKind(opponentParty) },
+      battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: this.battleKind(opponentParty), location },
     })
   }
 }

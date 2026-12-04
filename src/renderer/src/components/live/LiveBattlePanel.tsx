@@ -11,7 +11,10 @@ import { fetchPokemon, getPokemonTypes, useMoveDetailsBatch, usePokemonSpecies, 
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
-import type { LiveBattle, LiveBattleMon, LiveMon } from '../../types/live'
+import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
+import { useLivePlayer } from '../../hooks/useLive'
+import { runRoutes, routesForLocation, gen4LocationName } from '../../data/gen4Locations'
+import { MapPin } from 'lucide-react'
 
 const GEN = 4
 const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
@@ -171,7 +174,69 @@ function WildDupeInfo({ species, name }: { species: number; name: string }) {
   )
 }
 
-export function LiveBattlePanel({ battle, party }: { battle: LiveBattle | null; party: LiveMon[] }) {
+/** Wild battle: which route it's on and whether it's the first encounter there */
+function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
+  const { activeRun, players, catches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches })))
+  const [me] = useLivePlayer(activeRun?.id ?? null, players)
+  const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
+
+  if (location === null) {
+    return (
+      <p className="text-[11px] text-text-muted flex items-center gap-1.5">
+        <MapPin className="w-3.5 h-3.5 shrink-0" />
+        {learning.catches === 0
+          ? 'Route detection is still learning: after your next catch or two it will know where the game keeps your location, and show the route here as soon as a battle starts.'
+          : learning.fields > 1
+            ? `Route detection is still learning (${learning.catches} catch${learning.catches === 1 ? '' : 'es'} so far): one more catch on a different route should settle it.`
+            : 'Couldn\'t read the route for this battle.'}
+      </p>
+    )
+  }
+
+  const name = gen4LocationName(location) ?? `location #${location}`
+  const route = routesForLocation(location, routes)[0]
+  if (!route) {
+    return (
+      <p className="text-xs text-text-secondary flex items-center gap-1.5">
+        <MapPin className="w-3.5 h-3.5 shrink-0 text-accent-teal" /> {name} <span className="text-text-muted">— not an encounter in this run</span>
+      </p>
+    )
+  }
+  const here = catches.filter((c) => c.route_id === route.id)
+  const mine = me ? here.find((c) => c.player_id === me.id) : undefined
+  const describe = (c: (typeof catches)[number]) => c.status === 'failed' ? 'failed' : `${formatName(c.pokemon_name ?? '?')}${c.status === 'dead' ? ' †' : ''}`
+
+  return (
+    <div className="space-y-1">
+      <p className="text-xs flex items-center gap-1.5 flex-wrap">
+        <MapPin className="w-3.5 h-3.5 shrink-0 text-accent-teal" />
+        <span className="font-semibold text-text-primary">{route.name}</span>
+        {!me ? (
+          <span className="text-text-muted">— choose who you're playing as under Run updates</span>
+        ) : mine ? (
+          <span className="text-amber-400">— not your first encounter here (<span className="capitalize">{describe(mine)}</span>)</span>
+        ) : (
+          <span className="text-green-400 font-medium">— first encounter here: this one counts!</span>
+        )}
+      </p>
+      {players.length > 1 && (
+        <p className="text-[11px] text-text-muted pl-5">
+          {players.filter((p) => p.id !== me?.id).map((p, i) => {
+            const c = here.find((x) => x.player_id === p.id)
+            return (
+              <span key={p.id}>
+                {i > 0 && ' · '}
+                <span style={{ color: p.color }}>{p.name}</span>: {c ? <span className="capitalize">{describe(c)}</span> : 'nothing yet'}
+              </span>
+            )
+          })}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattle | null; party: LiveMon[]; learning: LiveState['locationLearning'] }) {
   const ids = useMemo(
     () => [...new Set([...(battle?.battlers.map((b) => b.species) ?? []), ...(battle?.opponentParty?.map((m) => m.species) ?? [])])],
     [battle],
@@ -209,6 +274,7 @@ export function LiveBattlePanel({ battle, party }: { battle: LiveBattle | null; 
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        {battle.kind === 'wild' && <WildRouteInfo location={battle.location} learning={learning} />}
         {battle.kind === 'wild' && sides[1][0] && (
           <WildDupeInfo species={sides[1][0].species} name={typesOf(sides[1][0]).name} />
         )}
