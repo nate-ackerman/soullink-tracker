@@ -17,6 +17,7 @@ import type { RouteInfo } from '../data/games'
 import { usePokemonByName } from '../api/pokeapi'
 import { PokemonAutocomplete } from '../components/pokemon/PokemonAutocomplete'
 import { EditPokemonModal } from '../components/pokemon/EditPokemonModal'
+import { useLineCaught } from '../hooks/useLineCaught'
 import type { Catch, Player, Ruleset } from '../types'
 
 // ── Encounter filter ──────────────────────────────────────────────────────────
@@ -45,6 +46,24 @@ function playerHasLogged(playerId: string, routeId: string, catches: Catch[]): b
 }
 
 // ── Log catch modal ───────────────────────────────────────────────────────────
+
+/** Whether the chosen species' evolution line is already in the run (dupes clause) */
+function LineCaughtWarning({ species }: { species: number }) {
+  const { players, dupeClause } = useAppStore(useShallow((s) => ({ players: s.players, dupeClause: s.activeRun?.ruleset.dupeClause ?? false })))
+  const { ready, caught, speciesData } = useLineCaught(species)
+  if (!ready || caught.length === 0) return null
+  const line = (speciesData?.name ?? '').replace(/-/g, ' ')
+  const list = caught.map((c) => `${c.nickname || (c.pokemon_name ?? '?').replace(/-/g, ' ')}${players.length > 1 ? ` (${players.find((p) => p.id === c.player_id)?.name ?? '?'})` : ''}${c.status === 'dead' ? ' †' : ''}`).join(', ')
+  return (
+    <div role="alert" className={`rounded border px-3 py-2 text-xs ${dupeClause ? 'border-amber-500/30 bg-amber-500/10 text-amber-400' : 'border-border text-text-muted'}`}>
+      <p>
+        {dupeClause ? 'Dupes clause: the ' : 'The '}<span className="capitalize">{line}</span> line is already caught in this run:{' '}
+        <span className="capitalize">{list}</span>.
+      </p>
+      {!dupeClause && <p className="mt-0.5">The dupes clause is off for this run, so it can be logged as usual.</p>}
+    </div>
+  )
+}
 
 interface LogCatchModalProps {
   open: boolean
@@ -98,8 +117,9 @@ function LogCatchModal({ open, onClose, routeId, player, runId, defaultLevel, on
       <div className="space-y-3">
         <PokemonAutocomplete
           value={pokemonName}
-          onChange={(name, id) => { setPokemonName(name); if (id) setPokemonId(id) }}
+          onChange={(name, id) => { setPokemonName(name); setPokemonId(id) }}
         />
+        <LineCaughtWarning species={resolved?.id ?? pokemonId ?? 0} />
         <Input
           label="Notes"
           placeholder="Optional"
