@@ -7,12 +7,13 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { PokemonSprite } from '../pokemon/PokemonSprite'
 import { TypeBadge } from '../pokemon/TypeBadge'
 import { MoveLink } from '../pokemon/MoveDetailModal'
-import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, usePokemonSpecies, useEvolutionChain, type PokemonData, type ChainLink } from '../../api/pokeapi'
+import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, type PokemonData } from '../../api/pokeapi'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { useLivePlayer } from '../../hooks/useLive'
+import { useLineCaught } from '../../hooks/useLineCaught'
 import { runRoutes, routesForLocation, gen4LocationName } from '../../data/gen4Locations'
 import { MapPin, Target } from 'lucide-react'
 import { Modal } from '../ui/Modal'
@@ -206,22 +207,6 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
       })}
     </div>
   )
-}
-
-function chainIds(link: ChainLink, out = new Set<number>()): Set<number> {
-  const id = Number(link.species.url.match(/\/(\d+)\/?$/)?.[1])
-  if (id) out.add(id)
-  link.evolves_to.forEach((l) => chainIds(l, out))
-  return out
-}
-
-/** The run's catches of a species' evolution line; `ready` once the line is known */
-function useLineCaught(species: number) {
-  const catches = useAppStore((s) => s.catches)
-  const { data: speciesData } = usePokemonSpecies(species)
-  const { data: chain } = useEvolutionChain(speciesData?.evolution_chain?.url ?? '')
-  const family = useMemo(() => (chain ? chainIds(chain.chain) : new Set([species])), [chain, species])
-  return { ready: !!chain, speciesData, caught: catches.filter((c) => c.pokemon_id && family.has(c.pokemon_id) && c.status !== 'failed') }
 }
 
 /** For a wild Pokémon: has anyone in the run already caught one of its evolution line? */

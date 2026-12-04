@@ -200,7 +200,7 @@ export function EditPokemonModal({
           <PokemonAutocomplete
             key={catch_.id}
             value={pokemonName}
-            onChange={(name, id) => { setPokemonName(name); if (id) setPokemonId(id) }}
+            onChange={(name, id) => { setPokemonName(name); setPokemonId(id) }}
           />
         </section>
 

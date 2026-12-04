@@ -129,3 +129,16 @@ export function evoStopOptions(chain: ChainLink, caughtName: string): string[] {
   walk(start)
   return out
 }
+
+/**
+ * True when `name` is at or past the level of one of its level-up evolutions
+ * but hasn't evolved: in the game that means the player cancelled it (or it
+ * holds an Everstone), so it shouldn't be projected further.
+ */
+export function evolutionHeldBack(chain: ChainLink, name: string, level: number): boolean {
+  const node = findNode(chain, name)
+  if (!node) return false
+  return node.evolves_to.some((next) => next.evolution_details.some(
+    (d) => d.trigger.name === 'level-up' && d.min_level !== null && d.min_level <= level,
+  ))
+}

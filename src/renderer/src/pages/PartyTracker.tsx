@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, createContext, useContext, memo } from 
 import { useSessionState } from '../hooks/useSessionState'
 import { useCatchMeta, gameSpeciesOf } from '../hooks/useCatchEvolution'
 import { useCatchStrength, coverageCount, type CatchStrength } from '../hooks/useCatchStrength'
-import { Plus, X, Link2, AlertTriangle, PauseCircle } from 'lucide-react'
+import { Plus, X, Link2, AlertTriangle, PauseCircle, TrendingUp } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
@@ -56,6 +56,8 @@ interface PartyData {
   catchById: Map<string, Catch>
   /** Keyed by catch ID (each catch can have its own evolution stop) */
   resolved: Map<string, ResolvedPokemon>
+  /** As they'd be at the level cap (see useResolvedPokemon's projectGame): used for scores and suggestions */
+  projected: Map<string, ResolvedPokemon>
   resolvedLoaded: boolean
   players: Player[]
   generation: number
@@ -84,10 +86,12 @@ function usePartyData(): PartyData {
 
 type CardTone = 'party' | 'new' | 'existing'
 
-const SlotCard = memo(function SlotCard({ link, catch_, resolved, tone, onRemove, removeTitle }: {
+const SlotCard = memo(function SlotCard({ link, catch_, resolved, projectedFrom, tone, onRemove, removeTitle }: {
   link: SoulLink
   catch_?: Catch
   resolved?: ResolvedPokemon
+  /** Shown as its level-cap evolution: what it is in the game */
+  projectedFrom?: string
   tone: CardTone
   onRemove?: (catchId: string) => void
   removeTitle?: string
@@ -133,6 +137,11 @@ const SlotCard = memo(function SlotCard({ link, catch_, resolved, tone, onRemove
           <PauseCircle className="w-3.5 h-3.5 text-amber-400" />
         </span>
       )}
+      {projectedFrom && !evoStop && (
+        <span className="absolute top-1 left-1" title={`${projectedFrom} in your game; counted as its evolution at the level cap`}>
+          <TrendingUp className="w-3.5 h-3.5 text-accent-teal" />
+        </span>
+      )}
       <PokemonSprite
         pokemonId={displayId}
         pokemonName={displayName}
@@ -166,15 +175,18 @@ interface GridRow {
   catchFor: (link: SoulLink) => Catch | undefined
 }
 
-function LinkGrid({ links, rows, toneFor, onRemove, removeTitle, mutedHeader }: {
+function LinkGrid({ links, rows, toneFor, onRemove, removeTitle, mutedHeader, projectedView }: {
   links: SoulLink[]
   rows: GridRow[]
   toneFor: (link: SoulLink) => CardTone
   onRemove?: (catchId: string) => void
   removeTitle?: string
   mutedHeader?: (link: SoulLink) => boolean
+  /** Show Pokémon as they'd be at the level cap (suggestions) */
+  projectedView?: boolean
 }) {
-  const { resolved } = usePartyData()
+  const { resolved: actual, projected } = usePartyData()
+  const resolved = projectedView ? projected : actual
   return (
     <>
       {/* Soul link column headers — spacer matches the player label width exactly */}
@@ -211,6 +223,8 @@ function LinkGrid({ links, rows, toneFor, onRemove, removeTitle, mutedHeader }: 
                     link={link}
                     catch_={c}
                     resolved={c?.pokemon_id ? resolved.get(c.id) : undefined}
+                    projectedFrom={projectedView && c?.pokemon_id && projected.get(c.id)?.display.id !== actual.get(c.id)?.display.id
+                      ? formatPokemonName(actual.get(c.id)?.display.name ?? '') : undefined}
                     tone={toneFor(link)}
                     onRemove={onRemove}
                     removeTitle={removeTitle}
@@ -421,7 +435,7 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
   const rows = useMemo(() => playerRows(players, catchById, (p) => {
     const avg = avgScoreByPlayer.get(p.id) ?? 0
     return avg > 0
-      ? <span className="text-xs font-semibold text-text-primary leading-none pl-4" title="Average stat score: see the Suggestions tab">avg {avg.toLocaleString()}</span>
+      ? <span className="text-xs font-semibold text-text-primary leading-none pl-4" title="Average stat score, as they would be at the level cap: see the Suggestions tab">avg {avg.toLocaleString()}</span>
       : null
   }), [players, catchById, avgScoreByPlayer])
 
@@ -762,7 +776,8 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
   maxSharedTypeCount: number
   maxSameTeamTypeCount: number
 }) {
-  const { catchById, resolved, players, generation, strength, strengthLoaded, coverTypes, scoreLevel } = usePartyData()
+  // Pokémon as they'd be at the level cap, so one waiting in the box isn't scored as its first stage
+  const { catchById, projected: resolved, players, generation, strength, strengthLoaded, coverTypes, scoreLevel } = usePartyData()
   const [applying, setApplying] = useState(false)
   const optimisticAddLink = useAppStore((s) => s.optimisticAddLink)
   const api = useApi()
@@ -925,6 +940,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
             rows={playerRows(players, catchById)}
             toneFor={(link) => (addedIds.has(link.id) ? 'new' : 'existing')}
             mutedHeader={(link) => !addedIds.has(link.id)}
+            projectedView
           />
         </div>
       </div>
@@ -958,7 +974,8 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
     <div className="space-y-3">
       <p className="text-[11px] text-text-muted leading-relaxed">
         <b className="text-text-secondary">Stat score</b>: HP, Defense, Sp. Def, Speed and the attacking stat its moves use, at Lv. {scoreLevel}
-        {' '}as the species it's shown as (the one it is in the game, once read from it). <b className="text-text-secondary">Hits</b>: how many types a player's party has a super-effective move against.
+        {' '}as the species it would be by then: evolved from what it is now, unless it was stopped from evolving (here, or in the game
+        {' '}past its evolution level). One already past Lv. {scoreLevel} counts at its real level. <b className="text-text-secondary">Hits</b>: how many types a player's party has a super-effective move against.
         {' '}{fromGame.n > 0
           ? `${fromGame.n} of ${fromGame.of} Pokémon were read from the game, so they use their real IVs, EVs, nature and moves; the rest assume typical IVs and their latest level-up moves.`
           : 'Pokémon read from the game on the Live Game page use their real IVs, EVs, nature and moves; until then, typical IVs and their latest level-up moves are assumed.'}
@@ -1243,18 +1260,26 @@ export function PartyTracker() {
     return [...ids].map((id) => catchById.get(id)).filter((c): c is Catch => !!c)
   }, [activeLinks, partySlots, battleRecords, savedParties, catchById])
   const resolveEntries = useMemo(
-    () => pageCatches.map((c) => ({ key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: catchMeta?.[c.id]?.evoStop, gameSpecies: gameSpeciesOf(catchMeta?.[c.id]) })),
+    () => pageCatches.map((c) => {
+      const meta = catchMeta?.[c.id]
+      return { key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: meta?.evoStop, gameSpecies: gameSpeciesOf(meta), gameLevel: meta?.level }
+    }),
     [pageCatches, catchMeta],
   )
 
-  const { map: resolved, allLoaded: resolvedLoaded } = useResolvedPokemon(resolveEntries, { levelCap, guaranteedLevel, generation })
-  const { strength, movesLoaded, types: coverTypes, scoreLevel } = useCatchStrength(pageCatches, resolved, {
+  // As they are (the species in the game once read from it), for the party as it stands
+  const { map: resolved, allLoaded: actualLoaded } = useResolvedPokemon(resolveEntries, { levelCap, guaranteedLevel, generation })
+  // As they'd be at the level cap, for scores and suggestions: a Pokémon waiting in the
+  // box still counts as its evolution unless it was stopped from evolving
+  const { map: projected, allLoaded: projectedLoaded } = useResolvedPokemon(resolveEntries, { levelCap, guaranteedLevel, generation, projectGame: true })
+  const resolvedLoaded = actualLoaded && projectedLoaded
+  const { strength, movesLoaded, types: coverTypes, scoreLevel } = useCatchStrength(pageCatches, projected, {
     catchMeta, levelCap, gameId: activeRun?.game ?? '', generation,
   })
 
   const partyData = useMemo<PartyData>(
-    () => ({ catchById, resolved, resolvedLoaded, players, generation, strength, strengthLoaded: resolvedLoaded && movesLoaded, coverTypes, scoreLevel }),
-    [catchById, resolved, resolvedLoaded, players, generation, strength, movesLoaded, coverTypes, scoreLevel],
+    () => ({ catchById, resolved, projected, resolvedLoaded, players, generation, strength, strengthLoaded: resolvedLoaded && movesLoaded, coverTypes, scoreLevel }),
+    [catchById, resolved, projected, resolvedLoaded, players, generation, strength, movesLoaded, coverTypes, scoreLevel],
   )
 
   const runId = activeRun?.id

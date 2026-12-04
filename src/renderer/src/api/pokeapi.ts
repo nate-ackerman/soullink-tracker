@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery, useQueries, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { getTypeMatchups } from '../data/typeColors'
-import { resolveCatchEvolution } from '../utils/evolutionUtils'
+import { resolveCatchEvolution, evolutionHeldBack } from '../utils/evolutionUtils'
 
 const BASE_URL = 'https://pokeapi.co/api/v2'
 
@@ -645,13 +645,23 @@ export function useResolvedPokemon(
     evoStop?: string | null
     /** The species it is in the game, when read from it: shown as that instead of evolving it to the level cap */
     gameSpecies?: number | null
+    /** Its level in the game (with `gameSpecies`), for `projectGame` */
+    gameLevel?: number | null
   }[],
-  opts: { levelCap: number | null; guaranteedLevel: number | null; generation: number; enabled?: boolean },
+  opts: {
+    levelCap: number | null; guaranteedLevel: number | null; generation: number; enabled?: boolean
+    /**
+     * Evolve Pokémon read from the game to the level cap too, from the species
+     * they are there, unless the game shows one held back from evolving (at or
+     * past its evolution level and still unevolved). For planning a party.
+     */
+    projectGame?: boolean
+  },
 ): { map: Map<string, ResolvedPokemon>; allLoaded: boolean } {
-  const { levelCap, guaranteedLevel, generation, enabled = true } = opts
+  const { levelCap, guaranteedLevel, generation, enabled = true, projectGame = false } = opts
   const evolveEnabled = levelCap !== null || guaranteedLevel !== null
 
-  const entryKey = entries.map((e) => `${e.key}:${e.id ?? 0}:${e.name ?? ''}:${e.evoStop ?? ''}:${e.gameSpecies ?? ''}`).join(',')
+  const entryKey = entries.map((e) => `${e.key}:${e.id ?? 0}:${e.name ?? ''}:${e.evoStop ?? ''}:${e.gameSpecies ?? ''}:${e.gameLevel ?? ''}`).join(',')
   const { ids, nameById, valid, gameIds } = useMemo(() => {
     // id → caught species name (first one wins; same id ⇒ same species)
     const nameById = new Map<number, string>()
@@ -705,16 +715,26 @@ export function useResolvedPokemon(
     if (!evolveEnabled) return map
     const chainByUrl = new Map<string, ChainLink>()
     chainUrls.forEach((url, i) => { const d = chainData[i]; if (d) chainByUrl.set(url, d.chain) })
+    const gameName = new Map<number, string>()
+    gameIds.forEach((id, i) => { const d = gameData[i]; if (d) gameName.set(id, d.name) })
     for (const e of valid) {
-      if (e.gameSpecies) continue   // shown as its species in the game
-      const name = nameById.get(e.id!)
       const chain = chainByUrl.get(speciesData[ids.indexOf(e.id!)]?.evolution_chain?.url ?? '')
+      if (e.gameSpecies) {
+        // Shown as its species in the game, or when planning, evolved on from there
+        const name = gameName.get(e.gameSpecies)
+        if (!projectGame || !name || !chain) continue
+        const heldBack = e.gameLevel != null && evolutionHeldBack(chain, name, e.gameLevel)
+        const evolved = resolveCatchEvolution(chain, name, { levelCap, guaranteedLevel, evoStop: heldBack ? name : e.evoStop })
+        if (evolved !== name) map.set(e.key, evolved)
+        continue
+      }
+      const name = nameById.get(e.id!)
       if (!name || !chain) continue
       const evolved = resolveCatchEvolution(chain, name, { levelCap, guaranteedLevel, evoStop: e.evoStop })
       if (evolved !== name) map.set(e.key, evolved)
     }
     return map
-  }, [valid, ids, nameById, speciesData, chainUrls, chainData, levelCap, guaranteedLevel, evolveEnabled])
+  }, [valid, ids, nameById, speciesData, chainUrls, chainData, levelCap, guaranteedLevel, evolveEnabled, gameIds, gameData, projectGame])
 
   const evolvedNames = useMemo(() => [...new Set(evolvedNameByKey.values())], [evolvedNameByKey])
   const evolvedResults = useQueries({
@@ -745,7 +765,7 @@ export function useResolvedPokemon(
       const base = baseById.get(e.id!)
       if (!base) continue
       const evolvedName = evolvedNameByKey.get(e.key)
-      const display = (e.gameSpecies && gameById.get(e.gameSpecies)) || (evolvedName && evolvedByName.get(evolvedName.toLowerCase())) || base
+      const display = (evolvedName && evolvedByName.get(evolvedName.toLowerCase())) || (e.gameSpecies && gameById.get(e.gameSpecies)) || base
       out.set(e.key, {
         base,
         display,

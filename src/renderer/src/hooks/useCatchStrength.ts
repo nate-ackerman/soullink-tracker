@@ -68,7 +68,8 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
       if (!r || !moves) continue
       const meta = catchMeta?.[c.id]
       const data = moves.map((m) => moveData.get(m))
-      const stats = catchStats(r.display, meta, scoreLevel)
+      // At the level cap, or its real level if it's already past it
+      const stats = catchStats(r.display, meta, Math.max(scoreLevel, meta?.syncedAt ? meta.level ?? 0 : 0))
       let coverage = 0
       for (const m of data) {
         if (!givesTypeCoverage(m)) continue
