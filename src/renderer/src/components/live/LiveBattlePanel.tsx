@@ -213,13 +213,16 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
 export interface BattleMatchup {
   targets: { name: string; types: string[] }[]
   threats: { move: MoveData; user: string }[]
+  /** Every opponent move's details have loaded (until then `threats` may be missing some) */
+  threatsLoaded: boolean
 }
 
 /** What the party cards need to show matchups against the opponent's active Pokémon (null outside a battle) */
 export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | null {
   const foes = useMemo(() => battle?.battlers.filter((b) => b.side === 'opponent' && b.hp > 0) ?? [], [battle])
   const species = useSpecies(useMemo(() => [...new Set(foes.map((b) => b.species))], [foes]))
-  const moveData = useMoveDetailsBatch([...new Set(foes.flatMap((b) => b.moves))].map(String))
+  const moveIds = [...new Set(foes.flatMap((b) => b.moves))].map(String)
+  const moveData = useMoveDetailsBatch(moveIds)
   if (!battle || !foes.length) return null
   const nameOf = (b: LiveBattleMon) => species.get(b.species)?.name ?? `#${b.species}`
   return {
@@ -230,6 +233,7 @@ export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | nul
     threats: foes.flatMap((b) => b.moves.map((id) => moveData.get(String(id)))
       .filter((m): m is MoveData => !!m && isDamagingMove(m))
       .map((move) => ({ move, user: nameOf(b) }))),
+    threatsLoaded: moveIds.every((id) => moveData.has(id)),
   }
 }
 
@@ -241,22 +245,38 @@ export function MatchupBadges({ move, targets }: { move: MoveData; targets: Batt
   ))}</>
 }
 
-/** How the opponent's damaging moves would hit a Pokémon of these types: only the ones that aren't neutral */
+/**
+ * The opponent's most effective damaging move(s) against a Pokémon of these
+ * types: all the moves at the highest multiplier (4×, else 2×, 1×, ½×, ¼×), or
+ * "none" when no move can hurt it (or the opponent has no damaging moves)
+ */
 export function ThreatLine({ types, threats }: { types: string[]; threats: BattleMatchup['threats'] }) {
-  if (!threats.length || !types.length) return null
-  const taken = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, GEN) }))
-    .filter((t) => t.mult !== 1).sort((a, b) => b.mult - a.mult)
+  if (!types.length) return null
+  const scored = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, GEN) }))
+  const top = Math.max(0, ...scored.map((t) => t.mult))
+  // The same move from two opponents (doubles) shows once, with both names
+  const best = new Map<string, { move: MoveData; users: string[] }>()
+  for (const t of scored) {
+    if (top === 0 || t.mult !== top) continue
+    const b = best.get(t.move.name)
+    if (b) { if (!b.users.includes(t.user)) b.users.push(t.user) } else best.set(t.move.name, { move: t.move, users: [t.user] })
+  }
   const showUser = new Set(threats.map((t) => t.user)).size > 1
   return (
     <p className="text-[10px] text-text-muted flex items-center gap-1 flex-wrap">
-      <span>Their moves:</span>
-      {taken.length === 0
-        ? <span>all neutral</span>
-        : taken.map((t, i) => (
-          <span key={i} className="inline-flex items-center gap-0.5 capitalize" title={`${formatName(t.user)}'s ${formatName(t.move.name)}`}>
-            {formatName(t.move.name)}{showUser && <span className="normal-case">({formatName(t.user)})</span>} <MultBadge mult={t.mult} />
-          </span>
-        ))}
+      <span>{best.size > 1 ? 'Their best moves:' : 'Their best move:'}</span>
+      {best.size === 0
+        ? <span>none</span>
+        : <>
+          {[...best.values()].map((b, i, all) => (
+            <span key={b.move.name} className="capitalize" title={b.users.map((u) => `${formatName(u)}'s ${formatName(b.move.name)}`).join(', ')}>
+              {formatName(b.move.name)}{showUser && <span className="normal-case"> ({b.users.map(formatName).join(', ')})</span>}{i < all.length - 1 && ','}
+            </span>
+          ))}
+          {top === 1
+            ? <span className="text-[10px] font-bold px-1 rounded border text-text-secondary border-border">1×</span>
+            : <MultBadge mult={top} />}
+        </>}
     </p>
   )
 }

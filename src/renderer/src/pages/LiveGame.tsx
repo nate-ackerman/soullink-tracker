@@ -118,7 +118,7 @@ function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
           )
         })}
       </div>
-      {showMatchup && data && <ThreatLine types={getPokemonTypes(data, 4)} threats={matchup.threats} />}
+      {showMatchup && data && matchup.threatsLoaded && <ThreatLine types={getPokemonTypes(data, 4)} threats={matchup.threats} />}
       <p className="text-[10px] text-text-muted">
         Met at Lv. {mon.metLevel || '?'} · {gen4LocationName(mon.metLocation) ?? `location #${mon.metLocation}`}
       </p>
