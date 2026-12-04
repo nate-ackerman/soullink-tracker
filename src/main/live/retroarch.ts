@@ -22,17 +22,35 @@ interface Pending {
 
 export class RetroArchError extends Error {}
 
+/**
+ * Read sizes to try, largest first. RetroArch serves up to 16384 bytes at a
+ * time; a reply is 3 characters per byte in one datagram, and macOS by default
+ * won't send a datagram over 9216 bytes, so there 3000 is the largest that fits.
+ */
+const CHUNK_SIZES = [16384, 3000, 1024, 512]
+/** Bytes asked for at once, across parallel reads: RetroArch answers every waiting read once a frame */
+const BYTES_IN_FLIGHT = 64 * 1024
+const MAX_IN_FLIGHT = 24
+/** Asking for this much socket buffer keeps a burst of replies from being dropped */
+const RECV_BUFFER = 4 * 1024 * 1024
+
 export class RetroArchClient {
   private socket: dgram.Socket | null = null
   private pending: Pending[] = []
   /** Bytes per read; shrinks automatically if RetroArch rejects or drops big reads */
-  chunkSize = 16384
+  chunkSize = CHUNK_SIZES[0]
+  /** A read of chunkSize has worked: a missing reply now is a dropped one, not one too big to send */
+  private chunkWorks = false
+  /** Parallel reads, lowered if replies get dropped */
+  private maxInFlight = MAX_IN_FLIGHT
 
   constructor(readonly host = '127.0.0.1', readonly port = 55355) {}
 
   private ensureSocket(): dgram.Socket {
     if (this.socket) return this.socket
     const socket = dgram.createSocket('udp4')
+    // Bound by the first send; the system may cap or refuse the size, which only means more retries
+    socket.on('listening', () => { try { socket.setRecvBufferSize(RECV_BUFFER) } catch { /* keep the default */ } })
     socket.on('message', (msg) => this.onReply(msg.toString('latin1').trim()))
     socket.on('error', (err) => {
       for (const p of this.pending.splice(0)) { clearTimeout(p.timer); p.reject(err) }
@@ -76,31 +94,55 @@ export class RetroArchClient {
     return this.send('VERSION', (r) => !r.startsWith('READ_CORE'), timeoutMs)
   }
 
-  /** Reads `length` bytes at `address` (any size; chunked, up to 4 requests in flight). */
-  async readMemory(address: number, length: number): Promise<Uint8Array> {
+  /** How many reads to have waiting at once for the current chunk size */
+  get parallelReads(): number { return this.inFlight() }
+
+  private inFlight(): number {
+    return Math.max(2, Math.min(this.maxInFlight, Math.round(BYTES_IN_FLIGHT / this.chunkSize)))
+  }
+
+  /**
+   * Reads `length` bytes at `address` (any size; split into chunks, several in
+   * flight). Aborting `signal` stops it asking for more (it then rejects).
+   */
+  async readMemory(address: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
     const out = new Uint8Array(length)
     let next = 0
     const worker = async () => {
       while (next < length) {
+        if (signal?.aborted) throw new RetroArchError('Read cancelled')
         const start = next
         const n = Math.min(this.chunkSize, length - start)
         next += n
-        try {
-          out.set(await this.readChunk(address + start, n), start)
-        } catch (err) {
-          // Too big for RetroArch or for one datagram: retry this piece smaller
-          if (err instanceof RetroArchError && this.chunkSize > 512 && n > 512) {
-            // (parallel requests fail together: shrink relative to this request, not repeatedly)
-            this.chunkSize = Math.min(this.chunkSize, Math.max(512, n >> 1))
-            out.set(await this.readMemory(address + start, n), start)
-          } else {
-            throw err
-          }
-        }
+        out.set(await this.readPiece(address + start, n), start)
       }
     }
-    await Promise.all(Array.from({ length: Math.min(4, Math.ceil(length / this.chunkSize)) }, worker))
+    await Promise.all(Array.from({ length: Math.min(this.inFlight(), Math.ceil(length / this.chunkSize)) }, worker))
     return out
+  }
+
+  /** One chunk, retried smaller if it was too big, or again if its reply was lost */
+  private async readPiece(address: number, length: number): Promise<Uint8Array> {
+    for (let attempt = 0; ; attempt++) {
+      const size = this.chunkSize
+      try {
+        const bytes = await this.readChunk(address, length)
+        if (length >= size) this.chunkWorks = true
+        return bytes
+      } catch (err) {
+        if (!(err instanceof RetroArchError) || !/No reply/.test(err.message)) throw err
+        // The size went down while this was waiting: read it in smaller pieces
+        if (length > this.chunkSize) return this.readMemory(address, length)
+        // No reply: too big to send (until a read this size has worked), or dropped
+        const smaller = CHUNK_SIZES.find((c) => c < length)
+        if (!this.chunkWorks && smaller && (length > CHUNK_SIZES[1] || attempt >= 2)) {
+          this.chunkSize = smaller
+          return this.readMemory(address, length)
+        }
+        if (attempt >= 2) throw err
+        this.maxInFlight = Math.max(2, this.maxInFlight >> 1)
+      }
+    }
   }
 
   private async readChunk(address: number, length: number): Promise<Uint8Array> {

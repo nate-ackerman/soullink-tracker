@@ -13,10 +13,12 @@ import { findMapTable, pointerWindows, fieldsMatching, fieldGives, locationOf, D
  * works whatever the region, ROM revision or randomizer. Once found, only that
  * ~1.4 KB block is read each second.
  *
- * Battles: while tracking, the whole of RAM is searched every few seconds for
- * the game's in-battle working copies of the active Pokémon (see battle.ts).
- * Once found, just that ~770-byte array and the opponent's party are read
- * each second until it stops looking like a battle.
+ * Battles: while tracking, the whole of RAM is searched every couple of
+ * seconds for the game's in-battle working copies of the active Pokémon (see
+ * battle.ts), and the places earlier battles were found are checked every
+ * second (the game tends to reuse them). Once found, just that ~770-byte array
+ * and the opponent's party are read each second until it stops looking like a
+ * battle.
  */
 
 const MAIN_RAM = 0x02000000
@@ -24,8 +26,10 @@ const MAIN_RAM_SIZE = 0x400000
 const PARTY_BYTES = 8 + 6 * PARTY_MON_SIZE
 const POLL_MS = 1000
 const RETRY_MS = 2000
-/** Shortest gap between whole-RAM searches for a battle (longer if a search is slow) */
-const BATTLE_SCAN_MIN_MS = 4000
+/** Shortest gap between whole-RAM searches for a battle (as long as the search took, if longer) */
+const BATTLE_SCAN_MIN_MS = 2000
+/** Where battles were found before, checked every poll: the game tends to put a battle in the same place */
+const BATTLE_HINTS = 4
 
 export interface PartyCandidate {
   address: number
@@ -100,9 +104,16 @@ export interface LocationLearning {
 }
 
 /** Persists what was learned about the location field between sessions */
+export interface Learned {
+  fields: LocationField[]
+  catches: number
+  /** Addresses where battles were found, newest first */
+  battleArrays?: number[]
+}
+
 export interface LearnedStore {
-  load(): { fields: LocationField[]; catches: number } | null
-  save(value: { fields: LocationField[]; catches: number }): void
+  load(): Learned | null
+  save(value: Learned): void
 }
 
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
@@ -186,11 +197,22 @@ export class LiveGameService {
   private opponentPartyAddress: number | null = null
   private nextBattleScanAt = 0
   private lastBattleScan: (BattleScan & { at: number; ms: number }) | null = null
+  private battleHints: number[] = []
+  /** Searches started for the details of a battle found at a known spot */
+  private detailSearches = 0
+  /** The whole-RAM battle search in progress, if any */
+  private search: Promise<boolean> | null = null
+  private searchAbort: AbortController | null = null
+  /** Bumped when battle tracking resets, so a search started before doesn't report a battle after */
+  private battleEpoch = 0
+  /** How the last battle was found, for the debug dump */
+  private lastBattleFound: { how: 'hint' | 'search'; at: number } | null = null
 
   constructor(private readonly emit: (state: LiveState) => void, private readonly store?: LearnedStore) {
     const saved = store?.load()
+    this.battleHints = (saved?.battleArrays ?? []).filter((a) => Number.isInteger(a)).slice(0, BATTLE_HINTS)
     if (saved?.fields.length) {
-      this.learned = saved
+      this.learned = { fields: saved.fields, catches: saved.catches }
       this.state = { ...this.state, locationLearning: { catches: saved.catches, fields: saved.fields.length, mapTable: null } }
     }
   }
@@ -222,6 +244,9 @@ export class LiveGameService {
   }
 
   private resetBattle(): void {
+    this.battleEpoch++
+    this.searchAbort?.abort()
+    this.search = null
     this.battleAddress = null
     this.opponentPartyAddress = null
     this.nextBattleScanAt = 0
@@ -246,7 +271,7 @@ export class LiveGameService {
   async debugDump(): Promise<string> {
     const s = this.state
     const lines = [
-      `status: ${s.status}  retroarch: ${s.version ?? '-'}  chunk: ${this.client?.chunkSize ?? '-'}`,
+      `status: ${s.status}  retroarch: ${s.version ?? '-'}  chunk: ${this.client?.chunkSize ?? '-'} × ${this.client?.parallelReads ?? '-'}`,
       `message: ${s.message ?? '-'}`,
       `party address: ${s.partyAddress !== null ? '0x' + s.partyAddress.toString(16) : '-'}`,
       `candidates: ${s.candidates.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}]`).join('  ') || '-'}`,
@@ -262,6 +287,7 @@ export class LiveGameService {
     if (scan) {
       lines.push(
         `last battle search: ${Math.round((Date.now() - scan.at) / 1000)}s ago, took ${scan.ms} ms, array ${scan.arrayAddress !== null ? '0x' + scan.arrayAddress.toString(16) : 'not found'}`,
+        `battle spots checked each second: ${this.battleHints.map((a) => '0x' + a.toString(16)).join('  ') || '-'}  last found by: ${this.lastBattleFound ? `${this.lastBattleFound.how === 'hint' ? 'a known spot' : 'a full search'}, ${Math.round((Date.now() - this.lastBattleFound.at) / 1000)}s ago` : '-'}`,
         `other parties: ${scan.otherParties.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}] pids[${c.pids.map((p) => p.toString(16)).join(',')}]`).join('  ') || '-'}`,
         ...scan.hits.map((h) => `pid hit 0x${h.address.toString(16)} ${h.side} ${h.pid.toString(16)} (from -0xc0):\n${h.context.replace(/(.{96})/g, '$1\n')}`),
       )
@@ -375,7 +401,7 @@ export class LiveGameService {
     if (fields.length === 0) { fields = matching; catches = 1 }  // what we had was wrong: start again from this catch
     this.learned = { fields, catches }
     this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: ${matching.length} matched, ${fields.length} left`
-    this.store?.save(this.learned)
+    this.persist()
     this.update({ locationLearning: { ...this.state.locationLearning, catches, fields: fields.length } })
   }
 
@@ -429,6 +455,23 @@ export class LiveGameService {
     return opponentParty.every((m) => `${m.otId}:${m.otSecretId}` === ot) ? 'wild' : 'trainer'
   }
 
+  private persist(): void {
+    this.store?.save({ ...this.learned, battleArrays: this.battleHints })
+  }
+
+  /** A battle that has started where one was found before (a few small reads), if any */
+  private async battleAtHint(client: RetroArchClient, token: number, playerPids: Set<number>): Promise<{ address: number; battlers: BattleMon[] } | null> {
+    if (!this.battleHints.length || !playerPids.size) return null
+    const hints = this.battleHints
+    const bufs = await Promise.all(hints.map((a) => client.readMemory(a, BATTLE_ARRAY_BYTES)))
+    if (token !== this.runToken) return null
+    for (let i = 0; i < hints.length; i++) {
+      const battlers = decodeBattleArray(bufs[i], 0, playerPids)
+      if (battlers) return { address: hints[i], battlers }
+    }
+    return null
+  }
+
   private async checkBattle(client: RetroArchClient, token: number): Promise<void> {
     const playerPids = new Set(this.knownPids)
 
@@ -443,6 +486,7 @@ export class LiveGameService {
         if (this.state.battle?.kind === 'wild') this.pendingWildEnd = { battle: this.state.battle, polls: 0 }
         this.battleAddress = null
         this.opponentPartyAddress = null
+        this.detailSearches = 0
         this.nextBattleScanAt = Date.now() + BATTLE_SCAN_MIN_MS
         this.update({ battle: null })
         return
@@ -455,22 +499,66 @@ export class LiveGameService {
         opponentParty = party && party.some((m) => battlers.some((b) => b.pid === m.pid)) ? party : null
       }
       this.update({ battle: { arrayAddress, battlers, opponentParty, kind: this.battleKind(opponentParty), location: this.state.battle?.location ?? null } })
+      // Found at a known spot and the search for its details missed: try again (a couple of times)
+      if (this.opponentPartyAddress === null && !this.search && this.detailSearches > 0 && this.detailSearches < 3) {
+        this.detailSearches++
+        this.startSearch(client, token, arrayAddress)
+      }
       return
     }
 
-    // Not in a battle: search all of RAM for one every few seconds
-    if (Date.now() < this.nextBattleScanAt) return
+    // Not in a battle: search all of RAM for one every couple of seconds, in the
+    // background, and meanwhile check every poll where battles were found before
+    if (!this.search && Date.now() >= this.nextBattleScanAt) this.startSearch(client, token, null)
+    const hit = await this.battleAtHint(client, token, playerPids)
+    if (!hit || token !== this.runToken || this.battleAddress !== null) return
+    // A battle where one was before: show it now, and fill in the opponent's
+    // team, the kind of battle and where it is from a fresh search
+    this.battleAddress = hit.address
+    this.opponentPartyAddress = null
+    this.lastBattleFound = { how: 'hint', at: Date.now() }
+    this.detailSearches = 1
+    this.searchAbort?.abort()   // a search running now is for a battle we have
+    this.update({ battle: { arrayAddress: hit.address, battlers: hit.battlers, opponentParty: null, kind: null, location: null } })
+    this.startSearch(client, token, hit.address)
+  }
+
+  /**
+   * Starts a whole-RAM search in the background: for a battle (`follow` null),
+   * or for the details of the one already found at `follow`. Resolves to
+   * whether it found what it was looking for.
+   */
+  private startSearch(client: RetroArchClient, token: number, follow: number | null): Promise<boolean> {
+    const epoch = this.battleEpoch
+    const abort = new AbortController()
+    this.searchAbort = abort
+    const job = this.searchForBattle(client, token, epoch, follow, abort.signal)
+      .catch(() => false)   // a failed read: the next poll reports the connection problem
+      .finally(() => { if (this.search === job) this.search = null })
+    this.search = job
+    return job
+  }
+
+  private async searchForBattle(client: RetroArchClient, token: number, epoch: number, follow: number | null, signal: AbortSignal): Promise<boolean> {
+    const playerPids = new Set(this.knownPids)
+    if (!playerPids.size) return false
     const t0 = Date.now()
-    const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
-    if (token !== this.runToken) return
+    const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE, signal)
+    // Stale: disconnected, rescanned, or the battle was found (or ended) another way meanwhile
+    if (token !== this.runToken || epoch !== this.battleEpoch || this.battleAddress !== follow) return false
     const ms = Date.now() - t0
-    this.nextBattleScanAt = Date.now() + Math.max(BATTLE_SCAN_MIN_MS, ms * 3)
+    this.nextBattleScanAt = Date.now() + Math.max(BATTLE_SCAN_MIN_MS, ms)
     const parties = findParties(ram, MAIN_RAM)
     const scan = scanForBattle(ram, MAIN_RAM, parties, playerPids)
     this.lastBattleScan = { ...scan, at: Date.now(), ms }
-    if (scan.arrayAddress === null) return
+    if (scan.arrayAddress === null || (follow !== null && scan.arrayAddress !== follow)) return false
     const opp = scan.otherParties.find((p) => p.pids.includes(scan.battlers[1].pid))
     this.battleAddress = scan.arrayAddress
+    if (follow === null) this.lastBattleFound = { how: 'search', at: Date.now() }
+    if (this.battleHints[0] !== scan.arrayAddress) {
+      this.battleHints = [scan.arrayAddress, ...this.battleHints.filter((a) => a !== scan.arrayAddress)].slice(0, BATTLE_HINTS)
+      this.persist()
+    }
     this.opponentPartyAddress = opp?.address ?? null
     const opponentParty = opp ? readParty(ram, opp.address - MAIN_RAM) : null
 
@@ -487,8 +575,11 @@ export class LiveGameService {
     this.battleSnapshots = [...this.battleSnapshots, { pids: opponentPids, windows }].slice(-6)
     const location = this.learned.fields.length ? locationOf(this.learned.fields, windows, this.mapTable) : null
 
+    // (when filling in details, the battlers read since are newer)
+    const battlers = (follow !== null && this.state.battle?.battlers) || scan.battlers
     this.update({
-      battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: this.battleKind(opponentParty), location },
+      battle: { arrayAddress: scan.arrayAddress, battlers, opponentParty, kind: this.battleKind(opponentParty), location },
     })
+    return true
   }
 }
