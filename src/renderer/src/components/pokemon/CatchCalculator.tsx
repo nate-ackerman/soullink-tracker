@@ -41,7 +41,7 @@ export function CatchCalculator({ pokemonData, speciesData, generation, gameId, 
   /** Wild Pokémon's level */
   level: number
   storagePrefix?: string
-  /** Read from the game: HP and status are shown instead of being set by hand */
+  /** Read from the game: HP (as a bar only) and status are shown instead of being set by hand */
   live?: LiveCatchTarget
 }) {
   const [storedTurns, setStoredTurns] = useSessionState(`${storagePrefix}catchcalc_turns`, '1')
@@ -117,7 +117,7 @@ export function CatchCalculator({ pokemonData, speciesData, generation, gameId, 
               <div>
                 <p className="text-xs font-medium text-text-secondary mb-1">HP <span className="text-[10px] font-normal text-text-muted">(from the game)</span></p>
                 <ProgressBar value={currentHp} max={maxHp} color={currentHp / maxHp > 0.5 ? '#22c55e' : currentHp / maxHp > 0.2 ? '#f59e0b' : '#ef4444'} />
-                <p className="text-[11px] text-text-secondary mt-0.5">{currentHp} / {maxHp} ({Math.round((currentHp / maxHp) * 100)}%)</p>
+                <p className="text-[10px] text-text-muted mt-0.5">The odds use its exact HP; only the bar is shown, as in the game.</p>
               </div>
               <div>
                 <p className="text-xs font-medium text-text-secondary mb-1">Status <span className="text-[10px] font-normal text-text-muted">(from the game)</span></p>
@@ -164,7 +164,7 @@ export function CatchCalculator({ pokemonData, speciesData, generation, gameId, 
           <ProgressBar value={mainResult.probability * 100} max={100} color={getProbColor(mainResult.probability)} showPercent={false} />
           <div className="flex gap-4 text-sm">
             <div><p className="text-text-muted text-xs">Expected balls</p><p className="font-medium text-text-primary">{mainResult.probability >= 1 ? '1' : mainResult.expectedBalls.toFixed(1)}</p></div>
-            <div><p className="text-text-muted text-xs">{live ? 'HP' : 'HP (approx)'}</p><p className="font-medium text-text-primary">{currentHp} / {maxHp}</p></div>
+            {!live && <div><p className="text-text-muted text-xs">HP (approx)</p><p className="font-medium text-text-primary">{currentHp} / {maxHp}</p></div>}
             <div><p className="text-text-muted text-xs">Catch rate</p><p className="font-medium text-text-primary">{catchRate}</p></div>
           </div>
         </CardContent>

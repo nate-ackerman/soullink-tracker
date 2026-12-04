@@ -7,7 +7,7 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { PokemonSprite } from '../pokemon/PokemonSprite'
 import { TypeBadge } from '../pokemon/TypeBadge'
 import { MoveLink } from '../pokemon/MoveDetailModal'
-import { fetchPokemon, getPokemonTypes, useMoveDetailsBatch, usePokemonSpecies, useEvolutionChain, type PokemonData, type ChainLink } from '../../api/pokeapi'
+import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, usePokemonSpecies, useEvolutionChain, type PokemonData, type ChainLink } from '../../api/pokeapi'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
@@ -18,10 +18,58 @@ import { MapPin, Target } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { CatchCalculator } from '../pokemon/CatchCalculator'
+import { AbilityLink, abilityLabel, useAbility } from '../pokemon/AbilityDetailModal'
 
 const GEN = 4
 const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
 const formatName = (n: string) => n.replace(/-/g, ' ')
+const VERSION_GROUPS = getVersionGroups('platinum', GEN)
+
+const BASE_STAT_ROWS: [string, string][] = [
+  ['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['special-attack', 'SpA'], ['special-defense', 'SpD'], ['speed', 'Spe'],
+]
+const baseStatColor = (v: number) => v < 50 ? 'bg-red-400/80' : v < 80 ? 'bg-orange-400/80' : v < 100 ? 'bg-yellow-400/80' : v < 120 ? 'bg-green-400/80' : 'bg-teal-400/80'
+
+/** The species' base stats: what anyone can look up, unlike the opponent's actual stats */
+function BaseStats({ data }: { data: PokemonData }) {
+  const value = (k: string) => data.stats.find((s) => s.stat.name === k)?.base_stat ?? 0
+  const total = BASE_STAT_ROWS.reduce((sum, [k]) => sum + value(k), 0)
+  return (
+    <div className="space-y-0.5">
+      <p className="text-[10px] uppercase tracking-wide text-text-muted">Base stats <span className="normal-case tracking-normal">· total {total}</span></p>
+      {BASE_STAT_ROWS.map(([k, label]) => (
+        <div key={k} className="flex items-center gap-2 text-[11px]">
+          <span className="w-8 shrink-0 text-text-secondary">{label}</span>
+          <div className="flex-1 h-1.5 rounded-full bg-elevated overflow-hidden">
+            <div className={`h-full rounded-full ${baseStatColor(value(k))}`} style={{ width: `${Math.min(100, (value(k) / 180) * 100)}%` }} />
+          </div>
+          <span className="w-7 shrink-0 text-right tabular-nums text-text-primary">{value(k)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function AbilityName({ name }: { name: string }) {
+  const { data } = useAbility(name)
+  return (
+    <AbilityLink data={data} versionGroups={VERSION_GROUPS} generation={GEN} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
+      {abilityLabel(name)}
+    </AbilityLink>
+  )
+}
+
+/** The abilities its species could have in Gen 4: which one it has isn't shown in the game */
+function PossibleAbilities({ data }: { data: PokemonData }) {
+  const list = getPokemonAbilities(data, GEN)
+  if (list.length === 0) return null
+  return (
+    <p className="text-[11px] text-text-secondary flex items-center gap-1 flex-wrap">
+      {list.length === 1 ? 'Ability' : 'Possible abilities'}
+      {list.map((a, i) => <span key={a.ability.name} className="flex items-center gap-1">{i > 0 && <span className="text-text-muted">/</span>}<AbilityName name={a.ability.name} /></span>)}
+    </p>
+  )
+}
 
 export function statusLabel(status: number | undefined): string | null {
   if (!status) return null
@@ -86,6 +134,8 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
   const types = data ? getPokemonTypes(data, GEN) : []
   const cond = statusLabel(b.status)
   const fainted = b.hp === 0
+  // The opponent's exact HP and actual stats aren't shown in the game (remaining PP can be counted)
+  const mine = b.side === 'player'
   const stages = (b.statStages ?? []).map((v, i) => ({ v, label: STAGE_LABELS[i] })).filter((s) => s.v !== 0)
 
   return (
@@ -104,10 +154,11 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
         </div>
       </div>
       <div>
-        <ProgressBar value={b.hp} max={b.maxHp || 1} color={hpColor(b.hp, b.maxHp)} />
-        <p className="text-[10px] text-text-muted text-right mt-0.5">{b.hp} / {b.maxHp} HP</p>
+        <ProgressBar value={b.hp} max={b.maxHp || 1} color={hpColor(b.hp, b.maxHp)} showPercent={false} />
+        {mine && <p className="text-[10px] text-text-muted text-right mt-0.5">{b.hp} / {b.maxHp} HP</p>}
       </div>
       {extra}
+      {!mine && data && <PossibleAbilities data={data} />}
       {stages.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {stages.map((s) => (
@@ -117,6 +168,7 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
           ))}
         </div>
       )}
+      {!mine && data && <BaseStats data={data} />}
       <div className="space-y-1">
         {b.moves.map((id, i) => {
           const m = moves.get(String(id))
@@ -145,7 +197,7 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
         return (
           <div
             key={m.pid}
-            title={`${formatName(name)} Lv. ${m.level ?? '?'} · ${m.hp}/${m.maxHp} HP`}
+            title={`${formatName(name)} Lv. ${m.level ?? '?'}${m.hp === 0 ? ' · fainted' : ''}`}
             className={`rounded-md border p-0.5 ${activePids.has(m.pid) ? 'border-red-500/60 bg-red-500/10' : 'border-border'}`}
           >
             <PokemonSprite pokemonId={m.species} pokemonName={name} size={32} grayscale={m.hp === 0} />

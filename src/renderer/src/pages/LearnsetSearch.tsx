@@ -9,7 +9,7 @@ import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
-import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM } from '../api/pokeapi'
+import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, getPokemonAbilities, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM } from '../api/pokeapi'
 import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData } from '../api/pokeapi'
 import { PartyMatchups } from '../components/pokemon/PartyMatchups'
 import { MoveDetailModal } from '../components/pokemon/MoveDetailModal'
@@ -264,11 +264,7 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
   //   Gen 1–2: no abilities at all
   //   Gen 3–4: regular abilities only (hidden ability mechanic added in Gen 5)
   //   Gen 5+:  all abilities
-  const abilityEntries = useMemo(() => {
-    if (!pokemonData || generation <= 2) return []
-    const all = pokemonData.abilities
-    return generation <= 4 ? all.filter(a => !a.is_hidden) : all
-  }, [pokemonData, generation])
+  const abilityEntries = useMemo(() => (pokemonData ? getPokemonAbilities(pokemonData, generation) : []), [pokemonData, generation])
   const abilityNames = useMemo(() => abilityEntries.map(a => a.ability.name), [abilityEntries])
   const abilityDataMap = useAbilityBatch(abilityNames)
 

@@ -68,6 +68,7 @@ export function slimPokemon(raw: any): PokemonData {
     base_experience: raw.base_experience,
     species: raw.species,
     abilities: raw.abilities,
+    past_abilities: raw.past_abilities ?? [],
   } as PokemonData
 }
 
@@ -181,7 +182,34 @@ export interface PokemonData {
   weight: number
   base_experience: number
   species: { name: string; url: string }
-  abilities: { ability: { name: string; url: string }; is_hidden: boolean; slot: number }[]
+  abilities: PokemonAbilityEntry[]
+  /** Abilities a species had up to and including a generation, by slot (missing from data cached by older versions) */
+  past_abilities?: { generation: { name: string }; abilities: { ability: { name: string; url: string } | null; is_hidden: boolean; slot: number }[] }[]
+}
+
+export interface PokemonAbilityEntry { ability: { name: string; url: string }; is_hidden: boolean; slot: number }
+
+/**
+ * The abilities a Pokémon could have in a generation: none before Gen 3, no
+ * hidden abilities before Gen 5, and the old ability where one was changed later.
+ */
+export function getPokemonAbilities(data: PokemonData, generation: number): PokemonAbilityEntry[] {
+  if (generation <= 2) return []
+  const bySlot = new Map(data.abilities.map((a) => [a.slot, a]))
+  // Each past entry gives the slots as they were up to its generation: apply
+  // the ones at or after this generation, latest first, so the earliest wins
+  const past = (data.past_abilities ?? [])
+    .map((p) => ({ gen: GEN_NAME_TO_NUM[p.generation.name] ?? 99, abilities: p.abilities }))
+    .filter((p) => p.gen >= generation)
+    .sort((a, b) => b.gen - a.gen)
+  for (const p of past) {
+    for (const a of p.abilities) {
+      if (a.ability) bySlot.set(a.slot, { ability: a.ability, is_hidden: a.is_hidden, slot: a.slot })
+      else bySlot.delete(a.slot)
+    }
+  }
+  const all = [...bySlot.values()].sort((a, b) => a.slot - b.slot)
+  return generation <= 4 ? all.filter((a) => !a.is_hidden) : all
 }
 
 export interface AbilityData {
