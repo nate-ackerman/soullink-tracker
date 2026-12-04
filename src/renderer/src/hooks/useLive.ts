@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../store/appStore'
-import type { Catch, CatchMeta, Player, StatSpread } from '../types'
+import type { Catch, CatchMeta, Player, SoulLink, StatSpread } from '../types'
 import { useMoveDetailsBatch, useAbilityBatch } from '../api/pokeapi'
 import { NATURE_NAMES } from '../data/natures'
 import { STAT_KEYS } from '../utils/stats'
@@ -60,6 +60,9 @@ export const faintKey = (f: LiveFaint) => `faint:${f.pid}:${f.at}`
 export interface DeathSuggestion { mon: LiveMon | null; catch_: Catch; faint: LiveFaint }
 export interface FailedSuggestion { end: LiveWildEnd; route: RouteInfo }
 export const wildKey = (e: LiveWildEnd) => `wild:${e.key}`
+/** The in-game nickname of a linked Pokémon, offered as its soul link's nickname */
+export interface NicknameSuggestion { mon: LiveMon; link: SoulLink; nickname: string }
+export const nickKey = (n: NicknameSuggestion) => `nick:${n.link.id}:${n.nickname}`
 
 export interface LiveSuggestions {
   player: Player | null
@@ -74,19 +77,21 @@ export interface LiveSuggestions {
   deaths: DeathSuggestion[]
   /** This player's alive catches that aren't linked to a game Pokémon */
   unlinked: Catch[]
+  /** Linked Pokémon whose in-game nickname isn't their soul link's nickname */
+  nicknames: NicknameSuggestion[]
   dismiss: (k: string) => void
   count: number
 }
 
 export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
-  const { activeRun, players, catches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches })))
+  const { activeRun, players, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks })))
   const runId = activeRun?.id ?? null
   const [player, setPlayer] = useLivePlayer(runId, players)
   const [dismissed, dismiss] = useLiveDismissed(runId)
   const catchMeta = activeRun?.ruleset.catchMeta
 
   return useMemo(() => {
-    const empty = { player, setPlayer, newMons: [], inPc: new Set<number>(), failed: [], deaths: [], unlinked: [], dismiss, count: 0 }
+    const empty = { player, setPlayer, newMons: [], inPc: new Set<number>(), failed: [], deaths: [], unlinked: [], nicknames: [], dismiss, count: 0 }
     if (!state || state.status !== 'tracking' || !activeRun || !player) return empty
 
     const byPid = new Map<number, Catch>()
@@ -121,11 +126,24 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
       deaths.push({ mon: state.party.find((m) => m.pid === f.pid) ?? null, catch_: c, faint: f })
     }
 
+    // A nickname given in the game, offered for the soul link (skipped when a
+    // character couldn't be read: the text table only covers Latin letters and digits)
+    const nicknames: NicknameSuggestion[] = []
+    for (const mon of state.party) {
+      const nickname = mon.nickname.trim()
+      const c = byPid.get(mon.pid)
+      if (!mon.isNicknamed || mon.isEgg || !nickname || nickname.includes('?') || !c || c.player_id !== player.id || c.status !== 'alive') continue
+      const link = soulLinks.find((l) => l.catch_ids.includes(c.id))
+      if (!link || link.nickname === nickname) continue
+      const n = { mon, link, nickname }
+      if (!dismissed.has(nickKey(n))) nicknames.push(n)
+    }
+
     const linkedIds = new Set([...byPid.values()].map((c) => c.id))
     const unlinked = catches.filter((c) => c.player_id === player.id && c.status === 'alive' && !linkedIds.has(c.id) && !c.id.startsWith('optimistic-'))
-    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, dismiss, count: newMons.length + deaths.length + failed.length }
+    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, nicknames, dismiss, count: newMons.length + deaths.length + failed.length + nicknames.length }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, activeRun, player, catches, catchMeta, dismissed])
+  }, [state, activeRun, player, catches, catchMeta, dismissed, soulLinks])
 }
 
 // ── Keeping the run's catches in step with the game ──────────────────────────

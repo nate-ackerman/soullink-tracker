@@ -197,9 +197,10 @@ export function LiveGame() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-text-muted">
-            Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches
-            and faints are suggested under Run updates; nothing in your run changes until you confirm one. This is a beta, so compare
-            it with your game screen and use “Copy debug info” to report anything that looks wrong.
+            Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
+            faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
+            catch, its moves, ability, nature and stats are kept up to date in the run. This is a beta, so compare it with your game
+            screen and use “Copy debug info” to report anything that looks wrong.
           </p>
           <div className="flex items-end gap-2 flex-wrap">
             <div className="w-40"><Input label="RetroArch address" value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>

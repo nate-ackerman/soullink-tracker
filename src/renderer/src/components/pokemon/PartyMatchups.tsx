@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Swords, ShieldAlert } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
+import { gameSpeciesOf } from '../../hooks/useCatchEvolution'
 import { useResolvedPokemon, useMoveDetailsBatch, type MoveData, type ResolvedPokemon } from '../../api/pokeapi'
 import { recentLevelUpMovesFor, isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
 import { PokemonSprite } from './PokemonSprite'
@@ -81,7 +82,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
   }, [partySlots, catches, players])
 
   const entries = useMemo(
-    () => partyCatches.map((c) => ({ key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: catchMeta?.[c.id]?.evoStop })),
+    () => partyCatches.map((c) => ({ key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: catchMeta?.[c.id]?.evoStop, gameSpecies: gameSpeciesOf(catchMeta?.[c.id]) })),
     [partyCatches, catchMeta],
   )
   const { map: resolved } = useResolvedPokemon(entries, { levelCap, guaranteedLevel, generation })

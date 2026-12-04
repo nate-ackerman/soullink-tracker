@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Sparkles, Link2, Plus, Skull, X, XCircle } from 'lucide-react'
+import { Sparkles, Link2, Plus, Skull, X, XCircle, Tag } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { PokemonSprite } from '../pokemon/PokemonSprite'
@@ -8,7 +8,7 @@ import { useAppStore } from '../../store/appStore'
 import { useApi } from '../../lib/useApi'
 import { usePokemonById } from '../../api/pokeapi'
 import { runRoutes, routesForLocation, starterRoute, gen4LocationName } from '../../data/gen4Locations'
-import { faintKey, wildKey, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion } from '../../hooks/useLive'
+import { faintKey, wildKey, nickKey, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion, type NicknameSuggestion } from '../../hooks/useLive'
 import type { RouteInfo } from '../../data/games'
 import type { Catch, Player } from '../../types'
 import type { LiveMon } from '../../types/live'
@@ -231,6 +231,50 @@ function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Pla
   )
 }
 
+function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes: RouteInfo[]; onDismiss: () => void }) {
+  const api = useApi()
+  const refreshAll = useRefreshAll()
+  const { data } = usePokemonById(s.mon.species)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const route = routes.find((r) => r.id === s.link.route_id)?.name ?? formatName(s.link.route_id)
+
+  // Same as renaming the link on the Soul Links page: the link and each of its catches
+  async function apply() {
+    setBusy(true); setError(null)
+    try {
+      await api.soulLinks.update(s.link.id, { nickname: s.nickname })
+      for (const id of s.link.catch_ids) await api.catches.update(id, { nickname: s.nickname })
+      await refreshAll()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-elevated/40 p-3 space-y-2">
+      <div className="flex items-center gap-3">
+        <PokemonSprite pokemonId={s.mon.species} pokemonName={data?.name ?? `#${s.mon.species}`} size={48} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-text-primary">
+            Nicknamed “{s.nickname}” in your game
+          </p>
+          <p className="text-[11px] text-text-muted">
+            Its {route} soul link {s.link.nickname ? <>is called “{s.link.nickname}”</> : 'has no nickname'}.
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button size="sm" onClick={apply} disabled={busy}><Tag className="w-3.5 h-3.5" /> Name the link “{s.nickname}”</Button>
+        <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>{s.link.nickname ? `Keep “${s.link.nickname}”` : 'Leave it unnamed'}</Button>
+      </div>
+      {error && <p className="text-[11px] text-red-400">{error}</p>}
+    </div>
+  )
+}
+
 /** Run updates suggested from the live game: new catches to log or link, and faints to confirm. */
 export function LiveSuggestions({ s }: { s: Suggestions }) {
   const { activeRun, players, catches } = useAppStore(useShallow((st) => ({ activeRun: st.activeRun, players: st.players, catches: st.catches })))
@@ -265,12 +309,14 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
           <p className="text-xs text-text-muted">Choose who you're playing as to see catches and faints for your encounters.</p>
         ) : s.count === 0 ? (
           <p className="text-xs text-text-muted">
-            Everything in your game party is in the run. New catches, faints and failed encounters will show up here for you to confirm. Nothing is changed in the run until you click.
+            Everything in your game party is in the run. New catches, faints, failed encounters and nicknames will show up here for you to confirm.
+            Linked Pokémon's moves, ability, nature and stats are kept up to date in the run as you play.
           </p>
         ) : (
           <>
             {s.deaths.map((d) => <DeathCard key={faintKey(d.faint)} s={d} onDismiss={() => s.dismiss(faintKey(d.faint))} />)}
             {s.failed.map((f) => <FailedCard key={f.end.key} s={f} player={s.player!} onDismiss={() => s.dismiss(wildKey(f.end))} />)}
+            {s.nicknames.map((n) => <NicknameCard key={nickKey(n)} s={n} routes={routes} onDismiss={() => s.dismiss(nickKey(n))} />)}
             {s.newMons.length > 0 && (
               <p className="text-[11px] text-text-muted">
                 {s.newMons.length === 1 ? 'This Pokémon isn\'t' : 'These Pokémon aren\'t'} in the run yet.
