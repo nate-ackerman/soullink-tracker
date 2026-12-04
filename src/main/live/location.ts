@@ -123,6 +123,15 @@ function labelColumn(ram: Uint8Array, start: number, count: number): { labelOffs
 // ── Learning and using the location field ──────────────────────────────────────
 
 /**
+ * Learned from a real Platinum game: the battle settings hold the location
+ * itself, 336 bytes after their pointer to the opponent's party, which
+ * follows the pointer to the player's. The same code runs on every Platinum
+ * ROM, so this is the starting point; catches still check it and replace it
+ * if it's ever wrong.
+ */
+export const DEFAULT_LOCATION_FIELDS: LocationField[] = ['-4,0|label:2:336']
+
+/**
  * "<shape>|label:<size>:<d>" (holds the location) or "<shape>|map:<size>:<d>"
  * (holds the map number); d is relative to the pointer, shape as in PointerWindow
  */
@@ -134,9 +143,23 @@ function read(w: PointerWindow, d: number, size: number): number | null {
   return size === 2 ? u16(w.bytes, o) : u32(w.bytes, o)
 }
 
+/**
+ * Whether a structure is shaped like the one a field was learned in: it has
+ * party pointers at the same offsets, and none just before them (so in a
+ * double battle, the pointer to the second opponent's party, which has the
+ * first one's just before it, isn't mistaken for the first).
+ */
+function sameShape(learned: string, actual: string): boolean {
+  if (learned === actual) return true
+  if (!learned) return false
+  const want = learned.split(',').map(Number)
+  const have = new Set(actual ? actual.split(',').map(Number) : [])
+  return want.every((o) => have.has(o)) && !have.has(Math.min(...want) - 4)
+}
+
 function locationFrom(field: LocationField, w: PointerWindow, table: MapTable | null): number | null {
   const [shape, spec] = field.split('|')
-  if (shape !== w.shape) return null
+  if (!sameShape(shape, w.shape)) return null
   const [kind, size, d] = spec.split(':')
   const v = read(w, Number(d), Number(size))
   if (v === null) return null
@@ -160,6 +183,11 @@ export function fieldsMatching(windows: PointerWindow[], location: number, table
     }
   }
   return [...out]
+}
+
+/** Whether `field` gives `location` in any of the windows (structures shaped like the one it was learned in). */
+export function fieldGives(field: LocationField, windows: PointerWindow[], location: number, table: MapTable | null): boolean {
+  return windows.some((w) => locationFrom(field, w, table) === location)
 }
 
 /** The location the learned fields agree on, or null if they don't (yet). */

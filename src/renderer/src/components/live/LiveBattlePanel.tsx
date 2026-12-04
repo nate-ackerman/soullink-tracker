@@ -184,7 +184,7 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
     return (
       <p className="text-[11px] text-text-muted flex items-center gap-1.5">
         <MapPin className="w-3.5 h-3.5 shrink-0" />
-        {learning.catches === 0
+        {learning.fields === 0
           ? 'Route detection is still learning: after your next catch or two it will know where the game keeps your location, and show the route here as soon as a battle starts.'
           : learning.fields > 1
             ? `Route detection is still learning (${learning.catches} catch${learning.catches === 1 ? '' : 'es'} so far): one more catch on a different route should settle it.`

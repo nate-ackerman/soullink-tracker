@@ -1,7 +1,7 @@
 import { RetroArchClient, RetroArchError } from './retroarch'
 import { decodeMon, PARTY_MON_SIZE, type DecodedMon } from './pk4'
 import { decodeBattleArray, scanForBattle, BATTLE_ARRAY_BYTES, type BattleMon, type BattleScan } from './battle'
-import { findMapTable, pointerWindows, fieldsMatching, locationOf, type MapTable, type PointerWindow, type LocationField } from './location'
+import { findMapTable, pointerWindows, fieldsMatching, fieldGives, locationOf, DEFAULT_LOCATION_FIELDS, type MapTable, type PointerWindow, type LocationField } from './location'
 
 /**
  * Live game reader (proof of concept: Pokémon Platinum in RetroArch's
@@ -135,9 +135,9 @@ export class LiveGameService {
   private state: LiveState = {
     status: 'off', message: null, host: '127.0.0.1', port: 55355, version: null,
     partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [],
-    locationLearning: { catches: 0, fields: 0, mapTable: null },
+    locationLearning: { catches: 0, fields: DEFAULT_LOCATION_FIELDS.length, mapTable: null },
   }
-  private learned: { fields: LocationField[]; catches: number } = { fields: [], catches: 0 }
+  private learned: { fields: LocationField[]; catches: number } = { fields: [...DEFAULT_LOCATION_FIELDS], catches: 0 }
   private mapTable: MapTable | null = null
   private mapTableSearched = false
   /** Recent battles: the opponent's Pokémon and the structures pointing to its party */
@@ -333,7 +333,7 @@ export class LiveGameService {
     const matching = fieldsMatching(snap.windows, mon.metLocation, this.mapTable)
     if (matching.length === 0) { this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: no field matched`; return }
     const prev = this.learned.fields
-    let fields = prev.length ? prev.filter((f) => matching.includes(f)) : matching
+    let fields = prev.length ? prev.filter((f) => fieldGives(f, snap.windows, mon.metLocation, this.mapTable)) : matching
     let catches = this.learned.catches + 1
     if (fields.length === 0) { fields = matching; catches = 1 }  // what we had was wrong: start again from this catch
     this.learned = { fields, catches }
