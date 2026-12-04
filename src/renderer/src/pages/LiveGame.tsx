@@ -14,10 +14,58 @@ import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
 import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
+import { natureInfo, type NatureStat } from '../data/natures'
 
 const formatName = (n: string) => n.replace(/-/g, ' ')
 
-function LiveMonCard({ mon, inBattle }: { mon: LiveMon; inBattle: boolean }) {
+const STAT_ROWS: { key: 'hp' | NatureStat; label: string }[] = [
+  { key: 'hp', label: 'HP' },
+  { key: 'attack', label: 'Atk' },
+  { key: 'defense', label: 'Def' },
+  { key: 'spAttack', label: 'SpA' },
+  { key: 'spDefense', label: 'SpD' },
+  { key: 'speed', label: 'Spe' },
+]
+const STAT_SHORT = Object.fromEntries(STAT_ROWS.map((r) => [r.key, r.label])) as Record<string, string>
+
+/** Highest stat across the party: every card's bars use the same scale */
+const topStat = (party: LiveMon[]) => Math.max(1, ...party.flatMap((m) => (m.stats && m.maxHp !== undefined ? [m.maxHp, ...Object.values(m.stats)] : [])))
+
+/** The Pokémon's actual stats as the game computed them, with its nature */
+function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
+  if (!mon.stats || mon.maxHp === undefined) return null
+  const nature = natureInfo(mon.nature)
+  const values: Record<string, number> = { hp: mon.maxHp, ...mon.stats }
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] text-text-secondary">
+        <span className="font-semibold text-text-primary">{nature.name}</span> nature
+        {nature.up
+          ? <span className="ml-1.5"><span className="text-red-400">+{STAT_SHORT[nature.up]}</span> <span className="text-sky-400">−{STAT_SHORT[nature.down!]}</span></span>
+          : <span className="ml-1.5 text-text-muted">(neutral)</span>}
+      </p>
+      <div className="space-y-0.5">
+        {STAT_ROWS.map(({ key, label }) => {
+          const v = values[key]
+          const up = nature.up === key, down = nature.down === key
+          return (
+            <div key={key} className="flex items-center gap-2 text-[11px]" title={`IV ${mon.ivs[key]} · EV ${mon.evs[key]}`}>
+              <span className={`w-8 shrink-0 font-medium ${up ? 'text-red-400' : down ? 'text-sky-400' : 'text-text-secondary'}`}>
+                {label}{up ? '↑' : down ? '↓' : ''}
+              </span>
+              <div className="flex-1 h-1.5 rounded-full bg-elevated overflow-hidden">
+                <div className={`h-full rounded-full ${up ? 'bg-red-400/80' : down ? 'bg-sky-400/80' : 'bg-accent-teal/70'}`} style={{ width: `${Math.min(100, (v / top) * 100)}%` }} />
+              </div>
+              <span className="w-8 shrink-0 text-right tabular-nums font-semibold text-text-primary">{v}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function LiveMonCard({ mon, inBattle, statScale }: { mon: LiveMon; inBattle: boolean; statScale: number }) {
   const { data } = usePokemonById(mon.species)
   const moveDetails = useMoveDetailsBatch(mon.moves.map(String))
   const speciesName = data?.name ?? `#${mon.species}`
@@ -46,6 +94,7 @@ function LiveMonCard({ mon, inBattle }: { mon: LiveMon; inBattle: boolean }) {
           <p className="text-[10px] text-text-muted text-right mt-0.5">{mon.hp} / {mon.maxHp} HP</p>
         </div>
       )}
+      {!mon.isEgg && <LiveStats mon={mon} top={statScale} />}
       <div className="grid grid-cols-2 gap-1">
         {mon.moves.map((id, i) => {
           const m = moveDetails.get(String(id))
@@ -171,8 +220,8 @@ export function LiveGame() {
       {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} learning={state.locationLearning} />}
 
       {state.party.length > 0 && (
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} statScale={topStat(state.party)} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
     </div>

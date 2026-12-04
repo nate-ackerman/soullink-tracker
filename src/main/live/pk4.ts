@@ -60,11 +60,28 @@ export interface DecodedMon {
   metLocation: number      // Platinum met-location ID (falls back to the DP field)
   metLevel: number
   ball: number
+  /** Individual values, 0–31 */
+  ivs: StatSpread
+  /** Effort values, 0–255 */
+  evs: StatSpread
+  /** Nature index 0–24 (Hardy … Quirky): the PID mod 25 */
+  nature: number
   /** Party-only fields (undefined for box Pokémon) */
   level?: number
   hp?: number
   maxHp?: number
   status?: number
+  /** The other five stats as the game computed them (party only) */
+  stats?: Omit<StatSpread, 'hp'>
+}
+
+export interface StatSpread {
+  hp: number
+  attack: number
+  defense: number
+  speed: number
+  spAttack: number
+  spDefense: number
 }
 
 /**
@@ -134,6 +151,17 @@ export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boole
     metLocation: metPt || metDp,
     metLevel: blocks[at(0x84)] & 0x7f,
     ball: blocks[at(0x83)],
+    // IVs: 5 bits each in HP, Atk, Def, Spe, SpA, SpD order
+    ivs: {
+      hp: ivWord & 31, attack: (ivWord >>> 5) & 31, defense: (ivWord >>> 10) & 31,
+      speed: (ivWord >>> 15) & 31, spAttack: (ivWord >>> 20) & 31, spDefense: (ivWord >>> 25) & 31,
+    },
+    // EVs: one byte each, same order
+    evs: {
+      hp: blocks[at(0x18)], attack: blocks[at(0x19)], defense: blocks[at(0x1a)],
+      speed: blocks[at(0x1b)], spAttack: blocks[at(0x1c)], spDefense: blocks[at(0x1d)],
+    },
+    nature: u32(raw, offset) % 25,
   }
 
   if (withPartyStats) {
@@ -145,6 +173,7 @@ export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boole
     mon.level = stats[4]
     mon.hp = u16(stats, 6)
     mon.maxHp = u16(stats, 8)
+    mon.stats = { attack: u16(stats, 10), defense: u16(stats, 12), speed: u16(stats, 14), spAttack: u16(stats, 16), spDefense: u16(stats, 18) }
     // Sanity check: corrupt or half-written stats would show nonsense
     if (!mon.level || mon.level > 100 || mon.hp! > mon.maxHp!) return null
   }

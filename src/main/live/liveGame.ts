@@ -250,7 +250,7 @@ export class LiveGameService {
       `message: ${s.message ?? '-'}`,
       `party address: ${s.partyAddress !== null ? '0x' + s.partyAddress.toString(16) : '-'}`,
       `candidates: ${s.candidates.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}]`).join('  ') || '-'}`,
-      `party: ${s.party.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} moves[${m.moves.join(',')}] met${m.metLocation}`).join(' | ') || '-'}`,
+      `party: ${s.party.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} moves[${m.moves.join(',')}] met${m.metLocation} nat${m.nature} stats[${m.stats ? [m.stats.attack, m.stats.defense, m.stats.spAttack, m.stats.spDefense, m.stats.speed].join(',') : '?'}]`).join(' | ') || '-'}`,
       `battle: ${s.battle ? `0x${s.battle.arrayAddress.toString(16)} ` + s.battle.battlers.map((b) => `#${b.battler} ${b.species} lv${b.level} hp${b.hp}/${b.maxHp} st${b.status} stages[${b.statStages?.join(',') ?? '?'}] moves[${b.moves.join(',')}] pp[${b.pp.join(',')}]`).join(' | ') : '-'}`,
       `battle kind: ${s.battle?.kind ?? '-'}  location: ${s.battle?.location ?? '-'}  your OT: ${this.playerOt() ?? '-'}`,
       `map table: ${this.mapTable ? `0x${this.mapTable.address.toString(16)} × ${this.mapTable.length}, name at +${this.mapTable.labelOffset}` : this.mapTableSearched ? 'not found' : 'not searched yet'}`,

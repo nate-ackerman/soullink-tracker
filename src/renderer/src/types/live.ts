@@ -19,10 +19,25 @@ export interface LiveMon {
   metLocation: number
   metLevel: number
   ball: number
+  ivs: LiveStatSpread
+  evs: LiveStatSpread
+  /** 0–24, Hardy … Quirky */
+  nature: number
   level?: number
   hp?: number
   maxHp?: number
   status?: number
+  /** Party only */
+  stats?: Omit<LiveStatSpread, 'hp'>
+}
+
+export interface LiveStatSpread {
+  hp: number
+  attack: number
+  defense: number
+  speed: number
+  spAttack: number
+  spDefense: number
 }
 
 export interface LivePartyCandidate {
