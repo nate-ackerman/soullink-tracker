@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Sparkles, Link2, Plus, Skull, X } from 'lucide-react'
+import { Sparkles, Link2, Plus, Skull, X, XCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { PokemonSprite } from '../pokemon/PokemonSprite'
@@ -8,7 +8,7 @@ import { useAppStore } from '../../store/appStore'
 import { useApi } from '../../lib/useApi'
 import { usePokemonById } from '../../api/pokeapi'
 import { runRoutes, routesForLocation, starterRoute, gen4LocationName } from '../../data/gen4Locations'
-import { faintKey, type LiveSuggestions as Suggestions, type DeathSuggestion } from '../../hooks/useLive'
+import { faintKey, wildKey, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion } from '../../hooks/useLive'
 import type { RouteInfo } from '../../data/games'
 import type { Catch, Player } from '../../types'
 import type { LiveMon } from '../../types/live'
@@ -29,8 +29,10 @@ function useRefreshAll() {
   return () => Promise.all([refreshCatches(), refreshSoulLinks(), refreshParty()])
 }
 
-function NewMonCard({ mon, player, routes, mine, unlinked, onIgnore }: {
+function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
   mon: LiveMon
+  /** Just caught into the PC (party was full) */
+  inPc: boolean
   player: Player
   routes: RouteInfo[]
   /** This player's catches */
@@ -89,7 +91,8 @@ function NewMonCard({ mon, player, routes, mine, unlinked, onIgnore }: {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-text-primary capitalize truncate">{name}</p>
           <p className="text-[11px] text-text-muted">
-            Lv. {mon.level} · met {mon.metLevel ? `at Lv. ${mon.metLevel} ` : ''}{location ? `in ${location}` : `at location #${mon.metLocation}`}
+            {mon.level ? `Lv. ${mon.level} · ` : ''}met {mon.metLevel ? `at Lv. ${mon.metLevel} ` : ''}{location ? `in ${location}` : `at location #${mon.metLocation}`}
+            {inPc && <span className="text-accent-teal"> · sent to the PC</span>}
           </p>
         </div>
         <button onClick={onIgnore} title="Not part of this run (don't ask again)" className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-elevated">
@@ -185,6 +188,49 @@ function DeathCard({ s, onDismiss }: { s: DeathSuggestion; onDismiss: () => void
   )
 }
 
+function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Player; onDismiss: () => void }) {
+  const api = useApi()
+  const activeRun = useAppStore((st) => st.activeRun)
+  const refreshAll = useRefreshAll()
+  const { data } = usePokemonById(s.end.species)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function fail() {
+    setBusy(true); setError(null)
+    try {
+      await api.catches.failEncounter(activeRun!.id, player.id, s.route.id)
+      await refreshAll()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
+      <div className="flex items-center gap-3">
+        <PokemonSprite pokemonId={s.end.species} pokemonName={data?.name ?? `#${s.end.species}`} size={48} grayscale />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-text-primary">
+            Wild <span className="capitalize">{formatName(data?.name ?? `#${s.end.species}`)}</span> on {s.route.name} wasn't caught
+          </p>
+          <p className="text-[11px] text-text-muted">
+            {new Date(s.end.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · Lv. {s.end.level} · it was {player.name}'s first encounter there
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="danger" onClick={fail} disabled={busy}><XCircle className="w-3.5 h-3.5" /> Mark {s.route.name} failed</Button>
+        <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>Doesn't count</Button>
+      </div>
+      <p className="text-[10px] text-text-muted">This marks the route failed for every player, as on the Encounters page.</p>
+      {error && <p className="text-[11px] text-red-400">{error}</p>}
+    </div>
+  )
+}
+
 /** Run updates suggested from the live game: new catches to log or link, and faints to confirm. */
 export function LiveSuggestions({ s }: { s: Suggestions }) {
   const { activeRun, players, catches } = useAppStore(useShallow((st) => ({ activeRun: st.activeRun, players: st.players, catches: st.catches })))
@@ -219,14 +265,15 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
           <p className="text-xs text-text-muted">Choose who you're playing as to see catches and faints for your encounters.</p>
         ) : s.count === 0 ? (
           <p className="text-xs text-text-muted">
-            Everything in your game party is in the run. New catches and faints will show up here for you to confirm. Nothing is changed in the run until you click.
+            Everything in your game party is in the run. New catches, faints and failed encounters will show up here for you to confirm. Nothing is changed in the run until you click.
           </p>
         ) : (
           <>
             {s.deaths.map((d) => <DeathCard key={faintKey(d.faint)} s={d} onDismiss={() => s.dismiss(faintKey(d.faint))} />)}
+            {s.failed.map((f) => <FailedCard key={f.end.key} s={f} player={s.player!} onDismiss={() => s.dismiss(wildKey(f.end))} />)}
             {s.newMons.length > 0 && (
               <p className="text-[11px] text-text-muted">
-                {s.newMons.length === 1 ? 'This Pokémon in your party isn\'t' : 'These Pokémon in your party aren\'t'} in the run yet.
+                {s.newMons.length === 1 ? 'This Pokémon isn\'t' : 'These Pokémon aren\'t'} in the run yet.
                 Log a new catch, or link one you logged earlier so the tracker can follow it.
               </p>
             )}
@@ -234,6 +281,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
               <NewMonCard
                 key={m.pid}
                 mon={m}
+                inPc={s.inPc.has(m.pid)}
                 player={s.player!}
                 routes={routes}
                 mine={mine}

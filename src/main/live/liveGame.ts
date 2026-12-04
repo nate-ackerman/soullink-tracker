@@ -50,7 +50,24 @@ export interface LiveState {
   battle: LiveBattle | null
   /** Each time one of your Pokémon was seen fainting (newest last) */
   faints: FaintEvent[]
+  /** Recent wild battles and how they ended (newest last) */
+  wildEnds: WildBattleEnd[]
   locationLearning: LocationLearning
+}
+
+/** How a wild battle ended, worked out a few seconds after it did */
+export interface WildBattleEnd {
+  /** Unique per battle */
+  key: string
+  at: number
+  species: number
+  level: number
+  /** Gen 4 location ID, if it was read */
+  location: number | null
+  /** 'caught' (in the party), 'caught-pc' (party was full), or 'not-caught' (fled, fainted, ran away…) */
+  outcome: 'caught' | 'caught-pc' | 'not-caught'
+  /** The Pokémon as stored in the PC, for 'caught-pc' */
+  mon: DecodedMon | null
 }
 
 export interface FaintEvent {
@@ -116,6 +133,22 @@ export function findParties(ram: Uint8Array, baseAddress: number): PartyCandidat
   return out
 }
 
+/**
+ * A just-caught Pokémon in the PC: a valid stored Pokémon with one of these
+ * personality values that isn't inside a party (the battle keeps party
+ * copies of the wild Pokémon too) and has catch data filled in.
+ */
+export function findInPc(ram: Uint8Array, pids: Set<number>): DecodedMon | null {
+  const inParty: [number, number][] = findParties(ram, 0).map((p) => [p.address, p.address + PARTY_BYTES])
+  for (let o = 0; o + 136 <= ram.length; o += 4) {
+    if (!pids.has(u32(ram, o))) continue
+    if (inParty.some(([a, b]) => o >= a && o < b)) continue
+    const mon = decodeMon(ram, o, false)
+    if (mon && mon.metLocation > 0) return mon
+  }
+  return null
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function describeError(err: unknown): string {
@@ -134,7 +167,7 @@ export class LiveGameService {
   private lastEmitted = ''
   private state: LiveState = {
     status: 'off', message: null, host: '127.0.0.1', port: 55355, version: null,
-    partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [],
+    partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [], wildEnds: [],
     locationLearning: { catches: 0, fields: DEFAULT_LOCATION_FIELDS.length, mapTable: null },
   }
   private learned: { fields: LocationField[]; catches: number } = { fields: [...DEFAULT_LOCATION_FIELDS], catches: 0 }
@@ -145,6 +178,8 @@ export class LiveGameService {
   /** Caught Pokémon already learned from */
   private learnedFrom = new Set<number>()
   private lastLearnNote = ''
+  /** A wild battle that just ended, waiting to see whether its Pokémon was caught */
+  private pendingWildEnd: { battle: LiveBattle; polls: number } | null = null
   /** Pokémon currently fainted (one faint event each until healed) */
   private faintedNow = new Set<number>()
   private battleAddress: number | null = null
@@ -256,6 +291,8 @@ export class LiveGameService {
         else await this.poll(client, token)
         if (token !== this.runToken) return
         if (this.state.status === 'tracking') await this.checkBattle(client, token)
+        if (token !== this.runToken) return
+        if (this.state.status === 'tracking' && this.pendingWildEnd) await this.resolveWildEnd(client, token)
         await sleep(this.state.partyAddress === null ? RETRY_MS : POLL_MS)
       } catch (err) {
         if (token !== this.runToken) return
@@ -342,6 +379,40 @@ export class LiveGameService {
     this.update({ locationLearning: { ...this.state.locationLearning, catches, fields: fields.length } })
   }
 
+  /**
+   * Was the wild Pokémon caught? Give the party a couple of polls to update,
+   * then look for it there, or in the PC if the party is full.
+   */
+  private async resolveWildEnd(client: RetroArchClient, token: number): Promise<void> {
+    const pending = this.pendingWildEnd!
+    if (++pending.polls < 2) return
+    this.pendingWildEnd = null
+    const foes = pending.battle.battlers.filter((b) => b.side === 'opponent')
+    const pids = new Set(foes.map((b) => b.pid))
+    let outcome: WildBattleEnd['outcome'] = 'not-caught'
+    let mon: DecodedMon | null = null
+    if (this.state.party.some((m) => pids.has(m.pid))) {
+      outcome = 'caught'
+    } else if (this.state.party.length >= 6) {
+      const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
+      if (token !== this.runToken) return
+      mon = findInPc(ram, pids)
+      if (mon) outcome = 'caught-pc'
+    }
+    const first = (mon && foes.find((b) => b.pid === mon!.pid)) ?? foes[0]
+    if (!first) return
+    const end: WildBattleEnd = {
+      key: `${first.pid.toString(16)}-${Date.now()}`,
+      at: Date.now(),
+      species: first.species,
+      level: first.level,
+      location: pending.battle.location,
+      outcome,
+      mon,
+    }
+    this.update({ wildEnds: [...this.state.wildEnds, end].slice(-30) })
+  }
+
   /** Your trainer ID (id + secret id), the one most of your party carries */
   private playerOt(): string | null {
     const counts = new Map<string, number>()
@@ -369,6 +440,7 @@ export class LiveGameService {
       const battlers = decodeBattleArray(buf, 0, playerPids)
       if (!battlers) {
         // The battle ended (its memory was freed and reused)
+        if (this.state.battle?.kind === 'wild') this.pendingWildEnd = { battle: this.state.battle, polls: 0 }
         this.battleAddress = null
         this.opponentPartyAddress = null
         this.nextBattleScanAt = Date.now() + BATTLE_SCAN_MIN_MS

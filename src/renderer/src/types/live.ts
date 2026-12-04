@@ -46,6 +46,7 @@ export interface LiveState {
   updatedAt: number | null
   battle: LiveBattle | null
   faints: LiveFaint[]
+  wildEnds: LiveWildEnd[]
   locationLearning: { catches: number; fields: number; mapTable: boolean | null }
 }
 
@@ -79,4 +80,15 @@ export interface LiveBattle {
   kind: 'wild' | 'trainer' | null
   /** Gen 4 location ID of the battle, once the reader has learned where the game keeps it */
   location: number | null
+}
+
+export interface LiveWildEnd {
+  key: string
+  at: number
+  species: number
+  level: number
+  location: number | null
+  outcome: 'caught' | 'caught-pc' | 'not-caught'
+  /** The Pokémon as stored in the PC (no level or HP), for 'caught-pc' */
+  mon: LiveMon | null
 }
