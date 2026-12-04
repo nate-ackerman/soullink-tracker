@@ -4,6 +4,7 @@ import type {
   Run, Player, Catch, SoulLink, PartySlot, Note, BattleRecord, SavedParty,
   CreateRunInput, CreatePlayerInput, CreateCatchInput, CreateSoulLinkInput, CreateNoteInput
 } from './types'
+import type { LiveState } from './types/live'
 
 interface API {
   runs: {
@@ -62,6 +63,15 @@ interface API {
     getByRun(runId: string): Promise<SavedParty[]>
     create(data: { run_id: string; name: string; party_snapshot: any }): Promise<SavedParty>
     delete(id: string): Promise<void>
+  }
+  live: {
+    getState(): Promise<LiveState>
+    start(host?: string, port?: number): Promise<void>
+    stop(): Promise<void>
+    rescan(): Promise<void>
+    select(address: number): Promise<void>
+    debugDump(): Promise<string>
+    onState(fn: (state: LiveState) => void): () => void
   }
 }
 

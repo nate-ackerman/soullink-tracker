@@ -11,6 +11,7 @@ import { Notes } from './pages/Notes'
 import { Settings } from './pages/Settings'
 import { Graveyard } from './pages/Graveyard'
 import { Info } from './pages/Info'
+import { LiveGame } from './pages/LiveGame'
 import { ErrorBoundary } from './ErrorBoundary'
 import { slimCachedQueryData } from './api/pokeapi'
 
@@ -92,6 +93,7 @@ export default function App() {
               <Route path="/notes" element={<ErrorBoundary><Notes /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
               <Route path="/info" element={<ErrorBoundary><Info /></ErrorBoundary>} />
+              <Route path="/live" element={<ErrorBoundary><LiveGame /></ErrorBoundary>} />
             </Route>
           </Routes>
         </ErrorBoundary>

@@ -62,6 +62,20 @@ const api = {
     getByRun: (runId: string) => ipcRenderer.invoke('savedParties:getByRun', runId),
     create: (data: any) => ipcRenderer.invoke('savedParties:create', data),
     delete: (id: string) => ipcRenderer.invoke('savedParties:delete', id)
+  },
+  live: {
+    getState: () => ipcRenderer.invoke('live:getState'),
+    start: (host?: string, port?: number) => ipcRenderer.invoke('live:start', host, port),
+    stop: () => ipcRenderer.invoke('live:stop'),
+    rescan: () => ipcRenderer.invoke('live:rescan'),
+    select: (address: number) => ipcRenderer.invoke('live:select', address),
+    debugDump: () => ipcRenderer.invoke('live:debugDump'),
+    /** Subscribes to state pushes; returns an unsubscribe function */
+    onState: (fn: (state: unknown) => void) => {
+      const listener = (_e: unknown, state: unknown) => fn(state)
+      ipcRenderer.on('live:state', listener)
+      return () => { ipcRenderer.removeListener('live:state', listener) }
+    }
   }
 }
 

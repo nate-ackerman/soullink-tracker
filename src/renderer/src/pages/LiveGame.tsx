@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react'
+import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { Input } from '../components/ui/Input'
+import { Badge } from '../components/ui/Badge'
+import { ProgressBar } from '../components/ui/ProgressBar'
+import { PokemonSprite } from '../components/pokemon/PokemonSprite'
+import { TypeBadge } from '../components/pokemon/TypeBadge'
+import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
+import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
+
+const formatName = (n: string) => n.replace(/-/g, ' ')
+
+function useLiveState(): LiveState | null {
+  const [state, setState] = useState<LiveState | null>(null)
+  useEffect(() => {
+    let alive = true
+    window.api.live.getState().then((s) => { if (alive) setState(s) })
+    const off = window.api.live.onState(setState)
+    return () => { alive = false; off() }
+  }, [])
+  return state
+}
+
+function statusLabel(status: number | undefined): string | null {
+  if (!status) return null
+  if (status & 0x7) return 'Asleep'
+  if (status & 0x80) return 'Badly poisoned'
+  if (status & 0x8) return 'Poisoned'
+  if (status & 0x10) return 'Burned'
+  if (status & 0x20) return 'Frozen'
+  if (status & 0x40) return 'Paralyzed'
+  return null
+}
+
+function hpColor(hp: number, max: number): string {
+  const pct = max ? hp / max : 0
+  return pct > 0.5 ? '#22c55e' : pct > 0.2 ? '#f59e0b' : '#ef4444'
+}
+
+function LiveMonCard({ mon }: { mon: LiveMon }) {
+  const { data } = usePokemonById(mon.species)
+  const moveDetails = useMoveDetailsBatch(mon.moves.map(String))
+  const speciesName = data?.name ?? `#${mon.species}`
+  const name = mon.isNicknamed && mon.nickname ? mon.nickname : formatName(speciesName)
+  const fainted = mon.hp === 0
+  const cond = statusLabel(mon.status)
+
+  return (
+    <div className={`rounded-lg border bg-card p-3 space-y-2 ${fainted ? 'border-red-800/60' : 'border-border'}`}>
+      <div className="flex items-center gap-3">
+        {mon.isEgg
+          ? <Egg className="w-12 h-12 text-text-muted" />
+          : <PokemonSprite pokemonId={mon.species} pokemonName={speciesName} size={56} grayscale={fainted} />}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-text-primary capitalize truncate">{mon.isEgg ? 'Egg' : name}</p>
+          {mon.isNicknamed && !mon.isEgg && <p className="text-[11px] text-text-muted capitalize">{formatName(speciesName)}</p>}
+          <p className="text-xs text-text-secondary">Lv. {mon.level ?? '?'}{cond && <span className="ml-1.5 text-amber-400">{cond}</span>}{fainted && <span className="ml-1.5 text-red-400">Fainted</span>}</p>
+        </div>
+      </div>
+      {mon.maxHp !== undefined && (
+        <div>
+          <ProgressBar value={mon.hp ?? 0} max={mon.maxHp || 1} color={hpColor(mon.hp ?? 0, mon.maxHp)} />
+          <p className="text-[10px] text-text-muted text-right mt-0.5">{mon.hp} / {mon.maxHp} HP</p>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-1">
+        {mon.moves.map((id, i) => {
+          const m = moveDetails.get(String(id))
+          return (
+            <div key={i} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0">
+              {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
+              <span className="truncate">{m ? formatName(m.name) : `move ${id}`}</span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="text-[10px] text-text-muted">
+        Met at Lv. {mon.metLevel || '?'} · location #{mon.metLocation} · ball #{mon.ball}
+      </p>
+    </div>
+  )
+}
+
+function CandidateRow({ c, onPick }: { c: LivePartyCandidate; onPick: () => void }) {
+  return (
+    <div className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border bg-elevated/50">
+      <span className="text-[11px] font-mono text-text-muted w-24">0x{c.address.toString(16)}</span>
+      <div className="flex gap-1 flex-1">
+        {c.species.map((s, i) => <PokemonSprite key={i} pokemonId={s} pokemonName={`#${s}`} size={32} />)}
+      </div>
+      <Button size="sm" onClick={onPick}>This is my party</Button>
+    </div>
+  )
+}
+
+const STATUS_BADGE: Record<LiveState['status'], { label: string; variant: 'success' | 'info' | 'warning' | 'default' }> = {
+  off: { label: 'Off', variant: 'default' },
+  connecting: { label: 'Connecting', variant: 'warning' },
+  scanning: { label: 'Searching memory', variant: 'info' },
+  choose: { label: 'Pick your party', variant: 'info' },
+  tracking: { label: 'Live', variant: 'success' },
+}
+
+export function LiveGame() {
+  const state = useLiveState()
+  const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
+  const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
+  const [copied, setCopied] = useState(false)
+  const [, setTick] = useState(0)
+
+  // Re-render every second so "updated Ns ago" stays current
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+
+  if (!state) return null
+  const on = state.status !== 'off'
+  const badge = STATUS_BADGE[state.status]
+
+  function connect() {
+    localStorage.setItem('live_host', host)
+    localStorage.setItem('live_port', port)
+    window.api.live.start(host.trim() || '127.0.0.1', Number(port) || 55355)
+  }
+
+  async function copyDebug() {
+    await navigator.clipboard.writeText(await window.api.live.debugDump())
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const ago = state.updatedAt ? Math.max(0, Math.round((Date.now() - state.updatedAt) / 1000)) : null
+
+  return (
+    <div className="p-4 space-y-4 max-w-5xl">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Radio className="w-4 h-4 text-accent-teal" /> Live Game <span className="text-[10px] font-normal uppercase tracking-wide text-amber-400">beta · Platinum</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-text-muted">
+            Reads your party straight from the game while you play, through RetroArch's network commands. Read-only: nothing
+            in your run changes yet. This is a first test, so compare it with your game screen and use “Copy debug info” to report anything that looks wrong.
+          </p>
+          <div className="flex items-end gap-2 flex-wrap">
+            <div className="w-40"><Input label="RetroArch address" value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>
+            <div className="w-24"><Input label="Port" value={port} onChange={(e) => setPort(e.target.value)} disabled={on} /></div>
+            {on
+              ? <Button variant="secondary" onClick={() => window.api.live.stop()}><Unplug className="w-4 h-4" /> Disconnect</Button>
+              : <Button onClick={connect}><Plug className="w-4 h-4" /> Connect</Button>}
+            {on && <Button variant="ghost" onClick={() => window.api.live.rescan()} title="Search memory for the party again"><RefreshCw className="w-4 h-4" /> Rescan</Button>}
+            {on && (
+              <Button variant="ghost" onClick={copyDebug} title="Copies connection details and the raw party bytes, to paste into a bug report">
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? 'Copied' : 'Copy debug info'}
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <Badge variant={badge.variant}>{badge.label}</Badge>
+            {state.version && <span className="text-text-muted">RetroArch {state.version}</span>}
+            {state.partyAddress !== null && <span className="text-text-muted font-mono">party @ 0x{state.partyAddress.toString(16)}</span>}
+            {ago !== null && state.status === 'tracking' && <span className="text-text-muted">updated {ago}s ago</span>}
+          </div>
+          {state.message && <p className="text-xs text-amber-400">{state.message}</p>}
+          {!on && (
+            <ol className="text-xs text-text-secondary list-decimal pl-5 space-y-0.5">
+              <li>In RetroArch, install the core <b>Nintendo - DS (melonDS DS)</b> (Online Updater → Core Downloader).</li>
+              <li>Turn on <b>Settings → Network → Network Commands</b> (port 55355).</li>
+              <li>Load Pokémon Platinum and continue your save, then press Connect.</li>
+            </ol>
+          )}
+        </CardContent>
+      </Card>
+
+      {state.status === 'choose' && (
+        <Card>
+          <CardHeader><CardTitle>Which one is your party?</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {state.candidates.map((c) => <CandidateRow key={c.address} c={c} onPick={() => window.api.live.select(c.address)} />)}
+          </CardContent>
+        </Card>
+      )}
+
+      {state.party.length > 0 && (
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} />)}
+        </div>
+      )}
+    </div>
+  )
+}

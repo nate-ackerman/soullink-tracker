@@ -31,6 +31,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/notes': 'Notes',
   '/settings': 'Settings',
   '/info': 'Info',
+  '/live': 'Live Game',
 }
 
 export function describeEntry(entry: HistoryEntry | undefined): string {

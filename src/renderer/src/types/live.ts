@@ -1,0 +1,47 @@
+// Mirrors src/main/live (main-process types aren't shared across the TS projects)
+
+export interface LiveMon {
+  pid: number
+  species: number
+  heldItem: number
+  otId: number
+  otSecretId: number
+  exp: number
+  friendship: number
+  ability: number
+  moves: number[]
+  pp: number[]
+  isEgg: boolean
+  isNicknamed: boolean
+  nickname: string
+  gender: 'male' | 'female' | 'genderless'
+  form: number
+  metLocation: number
+  metLevel: number
+  ball: number
+  level?: number
+  hp?: number
+  maxHp?: number
+  status?: number
+}
+
+export interface LivePartyCandidate {
+  address: number
+  count: number
+  species: number[]
+  pids: number[]
+}
+
+export type LiveStatus = 'off' | 'connecting' | 'scanning' | 'choose' | 'tracking'
+
+export interface LiveState {
+  status: LiveStatus
+  message: string | null
+  host: string
+  port: number
+  version: string | null
+  partyAddress: number | null
+  candidates: LivePartyCandidate[]
+  party: LiveMon[]
+  updatedAt: number | null
+}
