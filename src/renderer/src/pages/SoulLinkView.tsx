@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search } from 'lucide-react'
+import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Card, CardContent } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -11,8 +11,9 @@ import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { getGameById } from '../data/games'
-import { usePokemonSpecies, useEvolutionChain, usePokemonByName, fetchSpecies } from '../api/pokeapi'
-import { resolveEvolutionAtLevel } from '../utils/evolutionUtils'
+import { fetchSpecies } from '../api/pokeapi'
+import { resolveCatchEvolution } from '../utils/evolutionUtils'
+import { useCatchEvolution } from '../hooks/useCatchEvolution'
 import type { SoulLink, Catch, Player } from '../types'
 
 type FilterMode = 'all' | 'active' | 'broken'
@@ -26,16 +27,9 @@ function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
 }) {
   const navigate = useNavigate()
   const isDead = c.status === 'dead'
-
-  const { data: speciesData } = usePokemonSpecies(c.pokemon_id ?? 0)
-  const { data: chainData } = useEvolutionChain(speciesData?.evolution_chain?.url ?? '')
-  const evolvedName = useMemo(() => {
-    if (!chainData || levelCap === null || !c.pokemon_name) return ''
-    const resolved = resolveEvolutionAtLevel(chainData.chain, c.pokemon_name, levelCap)
-    return resolved !== c.pokemon_name ? resolved : ''
-  }, [chainData, levelCap, c.pokemon_name])
-  const { data: evolvedData } = usePokemonByName(evolvedName)
-  const displayName = evolvedData?.name ?? c.pokemon_name
+  const randomized = useAppStore((s) => s.activeRun?.ruleset.randomized ?? false)
+  const moves = useAppStore((s) => s.activeRun?.ruleset.catchMeta?.[c.id]?.moves)
+  const { displayName, evoStop } = useCatchEvolution({ pokemonId: c.pokemon_id, pokemonName: c.pokemon_name, catchId: c.id, levelCap })
 
   return (
     <div
@@ -48,7 +42,7 @@ function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
         <button
           onClick={(e) => { e.stopPropagation(); onEdit() }}
           className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-card text-text-muted hover:text-text-primary"
-          title="Edit species"
+          title="Edit Pokémon (species, evolution stop, moves)"
         >
           <Pencil className="w-3 h-3" />
         </button>
@@ -60,12 +54,18 @@ function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
         <EvolvedCatchSprite
           pokemonId={c.pokemon_id}
           pokemonName={c.pokemon_name}
+          catchId={c.id}
           levelCap={levelCap}
           size={48}
           grayscale={isDead}
         />
         {isDead && (
           <Skull className="absolute -top-1 -right-1 w-3.5 h-3.5 text-red-400" />
+        )}
+        {!isDead && evoStop && (
+          <span className="absolute -top-1 -right-1" title={`Stopped evolving at ${evoStop.replace(/-/g, ' ')}`}>
+            <PauseCircle className="w-3.5 h-3.5 text-amber-400" />
+          </span>
         )}
       </div>
       <div className="text-center w-full">
@@ -76,6 +76,15 @@ function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
           <span className="text-[10px] px-1 rounded" style={{ color: player.color }}>
             {player.name}
           </span>
+        )}
+        {randomized && onEdit && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onEdit() }}
+            title={moves?.length ? moves.map((m) => m.replace(/-/g, ' ')).join(', ') : 'Add the moves this Pokémon has'}
+            className="block mx-auto text-[10px] text-text-muted hover:text-accent-teal transition-colors"
+          >
+            {moves?.length ? `${moves.length} move${moves.length === 1 ? '' : 's'}` : '+ moves'}
+          </button>
         )}
       </div>
     </div>
@@ -250,6 +259,7 @@ function DeathModal({ link, catches, players, levelCap, onConfirm, onClose }: De
                     <EvolvedCatchSprite
                       pokemonId={m.pokemon_id}
                       pokemonName={m.pokemon_name}
+                      catchId={m.id}
                       levelCap={levelCap}
                       size={32}
                     />
@@ -299,6 +309,8 @@ function DeathModal({ link, catches, players, levelCap, onConfirm, onClose }: De
 
 export function SoulLinkView() {
   const { activeRun, catches, soulLinks, players, levelCap, refreshSoulLinks, refreshParty, refreshCatches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks, players: s.players, levelCap: s.levelCap, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, refreshCatches: s.refreshCatches })))
+  const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
+  const catchMeta = activeRun?.ruleset.catchMeta
   const api = useApi()
   const [filter, setFilter] = useState<FilterMode>('active')
   const [searchQuery, setSearchQuery] = useState('')
@@ -354,7 +366,7 @@ export function SoulLinkView() {
   // catch_id → evolved pokemon name (only set when different from base)
   const evolvedNameByCatchId = useMemo(() => {
     const map = new Map<string, string>()
-    if (levelCap === null) return map
+    if (levelCap === null && guaranteedLevel === null) return map
     linkCatches.forEach((c, _) => {
       if (!c.pokemon_name || !c.pokemon_id) return
       const idx = uniquePokemonIds.indexOf(c.pokemon_id)
@@ -362,11 +374,11 @@ export function SoulLinkView() {
       const chainUrl = species?.evolution_chain?.url
       const chainData = chainUrl ? chainMap.get(chainUrl) : null
       if (!chainData) return
-      const evolved = resolveEvolutionAtLevel(chainData.chain, c.pokemon_name, levelCap)
+      const evolved = resolveCatchEvolution(chainData.chain, c.pokemon_name, { levelCap, guaranteedLevel, evoStop: catchMeta?.[c.id]?.evoStop })
       if (evolved && evolved !== c.pokemon_name) map.set(c.id, evolved)
     })
     return map
-  }, [linkCatches, uniquePokemonIds, speciesResults, chainMap, levelCap])
+  }, [linkCatches, uniquePokemonIds, speciesResults, chainMap, levelCap, guaranteedLevel, catchMeta])
 
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
 

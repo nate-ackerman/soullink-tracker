@@ -508,6 +508,15 @@ export function Home() {
                   />
                 </div>
               )}
+              <div className="border-t border-border/50 pt-3">
+                <Switch
+                  id="randomized"
+                  checked={wizardData.ruleset.randomized ?? false}
+                  onCheckedChange={(v) => setWizardData((d) => ({ ...d, ruleset: { ...d.ruleset, randomized: v } }))}
+                  label="Randomized run"
+                  description="Hides TM/HM and tutor learnsets (they're randomized) and lets you add each Pokémon's moves yourself. You can change this later in Settings."
+                />
+              </div>
             </div>
           )}
 

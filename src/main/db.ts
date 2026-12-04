@@ -754,6 +754,18 @@ export function dbImportRun(data: any) {
   })
 
   doImport()
+
+  // Per-catch extras live in the ruleset keyed by catch ID; point them at the new IDs
+  const catchMeta = data.run.ruleset?.catchMeta
+  if (catchMeta && typeof catchMeta === 'object') {
+    const remapped: Record<string, unknown> = {}
+    for (const [oldId, meta] of Object.entries(catchMeta)) {
+      if (idMap.has(oldId)) remapped[idMap.get(oldId)!] = meta
+    }
+    database.prepare('UPDATE runs SET ruleset = ? WHERE id = ?')
+      .run(JSON.stringify({ ...data.run.ruleset, catchMeta: remapped }), newRunId)
+  }
+
   return dbGetRun(newRunId)!
 }
 

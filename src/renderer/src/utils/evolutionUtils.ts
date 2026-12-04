@@ -63,3 +63,69 @@ export function resolveEvolutionAtLevel(
 
   return walkForward(startNode)
 }
+
+
+function findNode(link: ChainLink, name: string): ChainLink | null {
+  if (link.species.name === name) return link
+  for (const next of link.evolves_to) {
+    const found = findNode(next, name)
+    if (found) return found
+  }
+  return null
+}
+
+/** Species names from `from` down to `to` (both included), or null if `to` doesn't descend from `from`. */
+function pathBetween(chain: ChainLink, from: string, to: string): string[] | null {
+  const start = findNode(chain, from)
+  if (!start) return null
+  function walk(link: ChainLink): string[] | null {
+    if (link.species.name === to) return [link.species.name]
+    for (const next of link.evolves_to) {
+      const rest = walk(next)
+      if (rest) return [link.species.name, ...rest]
+    }
+    return null
+  }
+  return walk(start)
+}
+
+/**
+ * The species a caught Pokémon is shown as: its evolution at the level cap (or
+ * its full evolution once the guaranteed-evolution level is reached), but never
+ * past `evoStop` when the player has stopped it evolving at that stage.
+ */
+export function resolveCatchEvolution(
+  chain: ChainLink,
+  caughtName: string,
+  opts: { levelCap: number | null; guaranteedLevel: number | null; evoStop?: string | null },
+): string {
+  const { levelCap, guaranteedLevel, evoStop } = opts
+  let evolved = caughtName
+  if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
+    evolved = resolveFullEvolution(chain, caughtName)
+  } else if (levelCap !== null) {
+    evolved = resolveEvolutionAtLevel(chain, caughtName, levelCap)
+  }
+  if (evoStop && evolved !== caughtName) {
+    const path = pathBetween(chain, caughtName, evolved)
+    if (path?.includes(evoStop)) return evoStop
+  }
+  return evolved
+}
+
+/**
+ * Stages a caught Pokémon can be stopped at: the caught species and every later
+ * stage that can still evolve further (a final stage needs no stop).
+ */
+export function evoStopOptions(chain: ChainLink, caughtName: string): string[] {
+  const start = findNode(chain, caughtName)
+  if (!start) return []
+  const out: string[] = []
+  function walk(link: ChainLink) {
+    if (link.evolves_to.length === 0) return
+    out.push(link.species.name)
+    link.evolves_to.forEach(walk)
+  }
+  walk(start)
+  return out
+}

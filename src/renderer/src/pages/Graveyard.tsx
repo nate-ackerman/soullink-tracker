@@ -26,6 +26,7 @@ function DeadPokemonCard({ catch_, player, linkedPartners, levelCap }: {
               <EvolvedCatchSprite
                 pokemonId={catch_.pokemon_id}
                 pokemonName={catch_.pokemon_name}
+                catchId={catch_.id}
                 levelCap={levelCap}
                 size={56}
                 grayscale
@@ -79,7 +80,7 @@ function DeadPokemonCard({ catch_, player, linkedPartners, levelCap }: {
               <div className="flex gap-2 flex-wrap">
                 {linkedPartners.map((partner) => (
                   <div key={partner.id} className="flex items-center gap-1">
-                    <EvolvedCatchSprite pokemonId={partner.pokemon_id} pokemonName={partner.pokemon_name} levelCap={levelCap} size={24} grayscale />
+                    <EvolvedCatchSprite pokemonId={partner.pokemon_id} pokemonName={partner.pokemon_name} catchId={partner.id} levelCap={levelCap} size={24} grayscale />
                     <span className="text-xs text-text-muted">{partner.nickname ?? partner.pokemon_name}</span>
                   </div>
                 ))}

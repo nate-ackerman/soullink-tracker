@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery, useQueries, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { getTypeMatchups } from '../data/typeColors'
-import { resolveEvolutionAtLevel, resolveFullEvolution } from '../utils/evolutionUtils'
+import { resolveCatchEvolution } from '../utils/evolutionUtils'
 
 const BASE_URL = 'https://pokeapi.co/api/v2'
 
@@ -322,6 +322,31 @@ export function usePokemonSearch(query: string) {
   })
 }
 
+// Highest national move ID introduced in each generation (PokéAPI move IDs are in
+// release order). Used to keep the move picker to moves that exist in the run's game.
+const LAST_MOVE_ID_BY_GEN: Record<number, number> = { 1: 165, 2: 251, 3: 354, 4: 467, 5: 559, 6: 621, 7: 742, 8: 826, 9: 919 }
+
+/** Moves matching `query` that exist in `generation` (top 20). Spaces match hyphens. */
+export function useMoveSearch(query: string, generation: number) {
+  const maxId = LAST_MOVE_ID_BY_GEN[generation] ?? 9999
+  return useQuery({
+    queryKey: ['move-search-list'],
+    queryFn: () => fetchJson<PokemonListResponse>(`${BASE_URL}/move?limit=2000&offset=0`),
+    staleTime: Infinity,
+    select: (data) => {
+      const q = query.trim().toLowerCase().replace(/\s+/g, '-')
+      const results = data.results.filter((m) => {
+        const id = parseInt(m.url.split('/').filter(Boolean).pop() ?? '0', 10)
+        // '--' marks Z-move variants; IDs past the generation's range don't exist yet
+        return id > 0 && id <= maxId && !m.name.includes('--') && (!q || m.name.includes(q))
+      })
+      // Prefix matches first, then alphabetical
+      results.sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)) || a.name.localeCompare(b.name))
+      return results.slice(0, 20)
+    },
+  })
+}
+
 export function usePokemonSpecies(id: number) {
   return useQuery({
     queryKey: ['pokemon-species', id],
@@ -574,28 +599,30 @@ const bstOf = (d: PokemonData) => d.stats.reduce((sum, s) => sum + s.base_stat, 
 
 /**
  * Fetches and resolves every Pokémon in `entries` in one place: base data,
- * species → evolution chain → evolved form at the level cap. Replaces a set of
- * per-card hooks (3–4 queries per card) with a single batched pipeline whose
- * output has a stable identity between renders.
+ * species → evolution chain → evolved form at the level cap (never past an
+ * entry's `evoStop`). Replaces a set of per-card hooks (3–4 queries per card)
+ * with a single batched pipeline whose output has a stable identity between
+ * renders. Network requests are shared per species; the result is keyed by
+ * each entry's `key` (normally the catch ID), since two catches of the same
+ * species can be shown at different stages.
  *
  * `allLoaded` is true once every entry's base data and evolution (if any) has
  * settled — use it to avoid running expensive calculations twice.
  */
 export function useResolvedPokemon(
-  entries: { id: number | null | undefined; name: string | null | undefined }[],
+  entries: { key: string; id: number | null | undefined; name: string | null | undefined; evoStop?: string | null }[],
   opts: { levelCap: number | null; guaranteedLevel: number | null; generation: number; enabled?: boolean },
-): { map: Map<number, ResolvedPokemon>; allLoaded: boolean } {
+): { map: Map<string, ResolvedPokemon>; allLoaded: boolean } {
   const { levelCap, guaranteedLevel, generation, enabled = true } = opts
   const evolveEnabled = levelCap !== null || guaranteedLevel !== null
 
-  // id → caught species name (first one wins; same id ⇒ same species)
-  const entryKey = entries.map((e) => `${e.id ?? 0}:${e.name ?? ''}`).join(',')
-  const { ids, nameById } = useMemo(() => {
+  const entryKey = entries.map((e) => `${e.key}:${e.id ?? 0}:${e.name ?? ''}:${e.evoStop ?? ''}`).join(',')
+  const { ids, nameById, valid } = useMemo(() => {
+    // id → caught species name (first one wins; same id ⇒ same species)
     const nameById = new Map<number, string>()
-    for (const e of entries) {
-      if (e.id && e.id > 0 && !nameById.has(e.id)) nameById.set(e.id, e.name ?? '')
-    }
-    return { ids: [...nameById.keys()], nameById }
+    const valid = entries.filter((e) => !!e.id && e.id > 0)
+    for (const e of valid) if (!nameById.has(e.id!)) nameById.set(e.id!, e.name ?? '')
+    return { ids: [...nameById.keys()], nameById, valid }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryKey])
 
@@ -632,28 +659,23 @@ export function useResolvedPokemon(
   })
   const chainData = useStableQueryData(chainResults)
 
-  // id → evolved species name ('' when no evolution applies)
-  const evolvedNameById = useMemo(() => {
-    const map = new Map<number, string>()
+  // entry key → evolved species name (absent when no evolution applies)
+  const evolvedNameByKey = useMemo(() => {
+    const map = new Map<string, string>()
     if (!evolveEnabled) return map
     const chainByUrl = new Map<string, ChainLink>()
     chainUrls.forEach((url, i) => { const d = chainData[i]; if (d) chainByUrl.set(url, d.chain) })
-    ids.forEach((id, i) => {
-      const name = nameById.get(id)
-      const chain = chainByUrl.get(speciesData[i]?.evolution_chain?.url ?? '')
-      if (!name || !chain) return
-      let evolved = name
-      if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
-        evolved = resolveFullEvolution(chain, name)
-      } else if (levelCap !== null) {
-        evolved = resolveEvolutionAtLevel(chain, name, levelCap)
-      }
-      if (evolved !== name) map.set(id, evolved)
-    })
+    for (const e of valid) {
+      const name = nameById.get(e.id!)
+      const chain = chainByUrl.get(speciesData[ids.indexOf(e.id!)]?.evolution_chain?.url ?? '')
+      if (!name || !chain) continue
+      const evolved = resolveCatchEvolution(chain, name, { levelCap, guaranteedLevel, evoStop: e.evoStop })
+      if (evolved !== name) map.set(e.key, evolved)
+    }
     return map
-  }, [ids, nameById, speciesData, chainUrls, chainData, levelCap, guaranteedLevel, evolveEnabled])
+  }, [valid, ids, nameById, speciesData, chainUrls, chainData, levelCap, guaranteedLevel, evolveEnabled])
 
-  const evolvedNames = useMemo(() => [...new Set(evolvedNameById.values())], [evolvedNameById])
+  const evolvedNames = useMemo(() => [...new Set(evolvedNameByKey.values())], [evolvedNameByKey])
   const evolvedResults = useQueries({
     queries: evolvedNames.map((name) => ({
       queryKey: ['pokemon', name.toLowerCase()],
@@ -673,22 +695,24 @@ export function useResolvedPokemon(
   const map = useMemo(() => {
     const evolvedByName = new Map<string, PokemonData>()
     evolvedNames.forEach((n, i) => { const d = evolvedData[i]; if (d) evolvedByName.set(n.toLowerCase(), d) })
-    const out = new Map<number, ResolvedPokemon>()
-    ids.forEach((id, i) => {
-      const base = baseData[i]
-      if (!base) return
-      const evolvedName = evolvedNameById.get(id)
+    const baseById = new Map<number, PokemonData>()
+    ids.forEach((id, i) => { const d = baseData[i]; if (d) baseById.set(id, d) })
+    const out = new Map<string, ResolvedPokemon>()
+    for (const e of valid) {
+      const base = baseById.get(e.id!)
+      if (!base) continue
+      const evolvedName = evolvedNameByKey.get(e.key)
       const display = (evolvedName && evolvedByName.get(evolvedName.toLowerCase())) || base
-      out.set(id, {
+      out.set(e.key, {
         base,
         display,
         bst: bstOf(display),
         displayTypes: getPokemonTypes(display, generation),
         baseTypes: getPokemonTypes(base, generation),
       })
-    })
+    }
     return out
-  }, [ids, baseData, evolvedNameById, evolvedNames, evolvedData, generation])
+  }, [valid, ids, baseData, evolvedNameByKey, evolvedNames, evolvedData, generation])
 
   return { map, allLoaded }
 }

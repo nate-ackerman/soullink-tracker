@@ -1,7 +1,8 @@
 import { useState, useMemo, useCallback, createContext, useContext, memo } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
+import { useCatchMeta } from '../hooks/useCatchEvolution'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X, Link2, AlertTriangle } from 'lucide-react'
+import { Plus, X, Link2, AlertTriangle, PauseCircle } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
@@ -52,7 +53,8 @@ function effectivePrimaryType(r: ResolvedPokemon | undefined): string | null {
 
 interface PartyData {
   catchById: Map<string, Catch>
-  resolved: Map<number, ResolvedPokemon>
+  /** Keyed by catch ID (each catch can have its own evolution stop) */
+  resolved: Map<string, ResolvedPokemon>
   resolvedLoaded: boolean
   players: Player[]
   generation: number
@@ -78,6 +80,7 @@ const SlotCard = memo(function SlotCard({ catch_, resolved, tone, onRemove, remo
   removeTitle?: string
 }) {
   const navigate = useNavigate()
+  const evoStop = useCatchMeta(catch_?.id)?.evoStop
 
   if (!catch_) {
     return (
@@ -110,6 +113,11 @@ const SlotCard = memo(function SlotCard({ catch_, resolved, tone, onRemove, remo
         >
           <X className="w-3.5 h-3.5" />
         </button>
+      )}
+      {evoStop && (
+        <span className="absolute top-1 left-1" title={`Stopped evolving at ${formatPokemonName(evoStop)}`}>
+          <PauseCircle className="w-3.5 h-3.5 text-amber-400" />
+        </span>
       )}
       <PokemonSprite
         pokemonId={displayId}
@@ -187,7 +195,7 @@ function LinkGrid({ links, rows, toneFor, onRemove, removeTitle, mutedHeader }: 
                 <div key={link.id} style={{ width: COL_W, flexShrink: 0 }}>
                   <SlotCard
                     catch_={c}
-                    resolved={c?.pokemon_id ? resolved.get(c.pokemon_id) : undefined}
+                    resolved={c?.pokemon_id ? resolved.get(c.id) : undefined}
                     tone={toneFor(link)}
                     onRemove={onRemove}
                     removeTitle={removeTitle}
@@ -235,7 +243,7 @@ function SoulLinkPicker({ onClose, runId, available, onAdded }: {
 
   const typeOfCatch = (cid: string) => {
     const c = catchById.get(cid)
-    return c?.pokemon_id ? effectivePrimaryType(resolved.get(c.pokemon_id)) : null
+    return c?.pokemon_id ? effectivePrimaryType(resolved.get(c.id)) : null
   }
 
   const { partyTypeCounts, playerTypeCounts } = useMemo(() => {
@@ -330,7 +338,7 @@ function SoulLinkPicker({ onClose, runId, available, onAdded }: {
                   <div className="flex items-center gap-3 flex-wrap">
                     {linkedCatches.map((c, idx) => {
                       const p = players.find((pl) => pl.id === c.player_id)
-                      const r = c.pokemon_id ? resolved.get(c.pokemon_id) : undefined
+                      const r = c.pokemon_id ? resolved.get(c.id) : undefined
                       const name = r?.display.name ?? c.pokemon_name
                       return (
                         <div key={c.id} className="flex items-center gap-1.5">
@@ -385,7 +393,7 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
     const sums = new Map<string, { total: number; n: number }>()
     for (const ps of partySlots) {
       const c = catchById.get(ps.catch_id)
-      const r = c?.pokemon_id ? resolved.get(c.pokemon_id) : undefined
+      const r = c?.pokemon_id ? resolved.get(c.id) : undefined
       if (!c || !r) continue
       const acc = sums.get(c.player_id) ?? { total: 0, n: 0 }
       acc.total += r.bst
@@ -433,7 +441,7 @@ function TypeOverlapWarning({ partySlots, limit, perTeamLimit }: {
     const playerCounts = new Map<string, Map<string, number>>()
     for (const ps of partySlots) {
       const c = catchById.get(ps.catch_id)
-      const type = c?.pokemon_id ? effectivePrimaryType(resolved.get(c.pokemon_id)) : null
+      const type = c?.pokemon_id ? effectivePrimaryType(resolved.get(c.id)) : null
       if (!type) continue
       teamCounts.set(type, (teamCounts.get(type) ?? 0) + 1)
       if (!playerCounts.has(ps.player_id)) playerCounts.set(ps.player_id, new Map())
@@ -703,7 +711,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
       map.set(link.id, link.catch_ids.flatMap((cid) => {
         const c = catchById.get(cid)
         if (!c) return []
-        const r = c.pokemon_id ? resolved.get(c.pokemon_id) : undefined
+        const r = c.pokemon_id ? resolved.get(c.id) : undefined
         return [{ playerId: c.player_id, pokemonId: c.pokemon_id ?? null, bst: r?.bst, type: effectivePrimaryType(r) }]
       }))
     }
@@ -732,7 +740,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
         .flatMap((l) => l.catch_ids)
         .map((cid) => catchById.get(cid))
         .filter((c): c is Catch => c?.player_id === player.id && !!c.pokemon_id)
-        .map((c) => resolved.get(c.pokemon_id!))
+        .map((c) => resolved.get(c.id))
         .filter((r): r is ResolvedPokemon => !!r)
         // Full defensive matchups use base form types — good enough for coverage analysis
         .map((r) => getTypeMatchups(r.baseTypes, generation))
@@ -1122,6 +1130,7 @@ export function PartyTracker() {
 
   const generation = activeRun?.generation ?? 6
   const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
+  const catchMeta = activeRun?.ruleset.catchMeta
 
   const catchById = useMemo(() => new Map(catches.map((c) => [c.id, c])), [catches])
 
@@ -1145,8 +1154,8 @@ export function PartyTracker() {
     for (const b of battleRecords) b.party_snapshot.forEach((ps) => ps.slots.forEach((s) => ids.add(s.catch_id)))
     for (const sp of savedParties) sp.party_snapshot.forEach((ps) => ps.slots.forEach((s) => ids.add(s.catch_id)))
     return [...ids].map((id) => catchById.get(id)).filter((c): c is Catch => !!c)
-      .map((c) => ({ id: c.pokemon_id, name: c.pokemon_name }))
-  }, [activeLinks, partySlots, battleRecords, savedParties, catchById])
+      .map((c) => ({ key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: catchMeta?.[c.id]?.evoStop }))
+  }, [activeLinks, partySlots, battleRecords, savedParties, catchById, catchMeta])
 
   const { map: resolved, allLoaded: resolvedLoaded } = useResolvedPokemon(resolveEntries, { levelCap, guaranteedLevel, generation })
 

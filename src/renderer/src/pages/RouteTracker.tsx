@@ -410,7 +410,7 @@ function RouteStatusBadge({ status }: { status: RouteStatus }) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function RouteTracker() {
-  const { activeRun, players, catches, soulLinks, activeRunId, levelCap, battleRecords, refreshRun, refreshCatches, refreshSoulLinks, refreshParty, optimisticAddCatch, optimisticUpdateCatch, optimisticUpdateNickname } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks, activeRunId: s.activeRunId, levelCap: s.levelCap, battleRecords: s.battleRecords, refreshRun: s.refreshRun, refreshCatches: s.refreshCatches, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, optimisticAddCatch: s.optimisticAddCatch, optimisticUpdateCatch: s.optimisticUpdateCatch, optimisticUpdateNickname: s.optimisticUpdateNickname })))
+  const { activeRun, players, catches, soulLinks, activeRunId, levelCap, battleRecords, updateRuleset, refreshCatches, refreshSoulLinks, refreshParty, optimisticAddCatch, optimisticUpdateCatch, optimisticUpdateNickname } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks, activeRunId: s.activeRunId, levelCap: s.levelCap, battleRecords: s.battleRecords, updateRuleset: s.updateRuleset, refreshCatches: s.refreshCatches, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, optimisticAddCatch: s.optimisticAddCatch, optimisticUpdateCatch: s.optimisticUpdateCatch, optimisticUpdateNickname: s.optimisticUpdateNickname })))
   const api = useApi()
   const [selectedRoute, setSelectedRoute] = useSessionState<string | null>('routes_selectedRoute', null)
   const [searchQuery, setSearchQuery] = useSessionState('routes_search', '')
@@ -544,10 +544,7 @@ export function RouteTracker() {
   const activeFailPlayer = failModal.playerId ? players.find((p) => p.id === failModal.playerId) : null
 
   async function saveRuleset(updates: Partial<typeof activeRun.ruleset>) {
-    await api.runs.update(activeRun.id, {
-      ruleset: { ...activeRun.ruleset, ...updates }
-    })
-    await refreshRun()
+    await updateRuleset((r) => ({ ...r, ...updates }))
   }
 
   async function handleClearRoute() {
