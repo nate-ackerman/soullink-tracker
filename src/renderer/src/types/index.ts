@@ -33,6 +33,23 @@ export interface Ruleset {
   hiddenEncounters?: string[]                        // Route IDs to hide from the encounter list
   addedEncounters?: { id: string; name: string }[]  // User-defined extra encounter slots
   renamedEncounters?: Record<string, string>         // Display name overrides keyed by route ID
+
+  // Randomizer: TM/HM and tutor learnsets are unreliable, so those tabs are hidden
+  // and players record the moves each Pokémon actually has (CatchMeta.moves).
+  randomized?: boolean
+
+  // Per-catch extras, keyed by catch ID. Kept in the ruleset (rather than new
+  // catches columns) so they sync for collaborative runs without a schema change.
+  // Write through useAppStore.updateCatchMeta, never by spreading a stale ruleset.
+  catchMeta?: Record<string, CatchMeta>
+}
+
+/** Extra per-catch data stored in Ruleset.catchMeta. */
+export interface CatchMeta {
+  /** Species this catch stays at. It still evolves up to this stage, never past it. */
+  evoStop?: string | null
+  /** Moves the player has given this Pokémon (randomized runs), PokéAPI move names */
+  moves?: string[]
 }
 
 // ── Run ───────────────────────────────────────────────────────────────────────

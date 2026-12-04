@@ -56,7 +56,7 @@ function SliderRow({
 }
 
 export function Settings() {
-  const { activeRun, refreshRun, players } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, refreshRun: s.refreshRun, players: s.players })))
+  const { activeRun, refreshRun, updateRuleset, players } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, refreshRun: s.refreshRun, updateRuleset: s.updateRuleset, players: s.players })))
   const api = useApi()
   const [runName, setRunName] = useState(activeRun?.name ?? '')
   const [maxSharedTypeCount, setMaxSharedTypeCount] = useState(
@@ -80,6 +80,7 @@ export function Settings() {
   const [allowFreeProgressionBattle, setAllowFreeProgressionBattle] = useState(
     activeRun?.ruleset.allowFreeProgressionBattle ?? false
   )
+  const [randomized, setRandomized] = useState(activeRun?.ruleset.randomized ?? false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -96,7 +97,8 @@ export function Settings() {
     currentGuaranteed !== (activeRun.ruleset.guaranteedEvolutionLevel ?? null) ||
     hideNonImportantBattles !== (activeRun.ruleset.hideNonImportantBattles ?? false) ||
     skipNonImportantLevelCaps !== (activeRun.ruleset.skipNonImportantLevelCaps ?? false) ||
-    allowFreeProgressionBattle !== (activeRun.ruleset.allowFreeProgressionBattle ?? false)
+    allowFreeProgressionBattle !== (activeRun.ruleset.allowFreeProgressionBattle ?? false) ||
+    randomized !== (activeRun.ruleset.randomized ?? false)
 
   // When cross-team limit decreases, clamp per-team limit so it never exceeds it
   function handleMaxSharedChange(v: number) {
@@ -108,11 +110,16 @@ export function Settings() {
     if (!runName.trim()) return
     setSaving(true)
     try {
-      await api.runs.update(activeRun!.id, {
-        name: runName.trim(),
-        ruleset: { ...activeRun!.ruleset, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed, hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle },
-      })
-      await refreshRun()
+      if (runName.trim() !== activeRun!.name) {
+        await api.runs.update(activeRun!.id, { name: runName.trim() })
+        await refreshRun()
+      }
+      // Patch only the fields on this page, over the latest saved ruleset, so
+      // per-Pokémon data (catchMeta) and other players' edits are kept.
+      await updateRuleset((r) => ({
+        ...r, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed,
+        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized,
+      }))
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } finally {
@@ -250,6 +257,22 @@ export function Settings() {
               />
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Randomizer */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Randomizer</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Switch
+            id="randomized"
+            checked={randomized}
+            onCheckedChange={setRandomized}
+            label="Randomized run"
+            description="TM/HM and tutor compatibility is randomized, so those tabs are hidden on Pokémon Data. Instead, add the moves each Pokémon actually has from its edit button on the Soul Links page."
+          />
         </CardContent>
       </Card>
 

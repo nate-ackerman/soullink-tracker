@@ -25,7 +25,7 @@
  */
 
 import { create } from 'zustand'
-import type { Run, Player, Catch, SoulLink, PartySlot, Note, BattleRecord, SavedParty } from '../types'
+import type { Run, Player, Catch, SoulLink, PartySlot, Note, BattleRecord, SavedParty, Ruleset, CatchMeta } from '../types'
 import { supabase, supabaseApi, runIdToJoinCode, findRunByJoinCode, hasPendingMutations, onMutationsSettled } from '../lib/supabase'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
@@ -46,6 +46,20 @@ let _removeFocusListener: (() => void) | null = null
 // UI showing the older snapshot.
 const _latestTicket: Record<Resource, number> = { run: 0, catches: 0, soulLinks: 0, party: 0, notes: 0, battles: 0, savedParties: 0 }
 let _loadTicket = 0
+
+// Ruleset edits waiting to be written. Writes run one at a time, each patching a
+// fresh server copy (so two players editing different fields, or different
+// Pokémon's catchMeta, don't overwrite each other). Until a patch is written it
+// is re-applied on top of every run refresh, so the UI never flickers back.
+interface PendingPatch { runId: string; patch: (r: Ruleset) => Ruleset }
+const _pendingRulesetPatches: PendingPatch[] = []
+let _rulesetQueue: Promise<void> = Promise.resolve()
+
+function _withPendingPatches(run: Run | null): Run | null {
+  const mine = run ? _pendingRulesetPatches.filter((p) => p.runId === run.id) : []
+  if (!run || mine.length === 0) return run
+  return { ...run, ruleset: mine.reduce((r, p) => p.patch(r), run.ruleset ?? ({} as Ruleset)) }
+}
 
 function _unsubscribe() {
   if (_realtimeChannel) {
@@ -127,6 +141,12 @@ interface AppState {
   setActiveRoute(routeId: string | null): void
   setActivePlayerId(playerId: string | null): void
   setSidebarCollapsed(collapsed: boolean): void
+
+  // Ruleset writes. Applied to the store at once, then written as a patch over
+  // the latest server copy. Always use these rather than runs.update({ ruleset }).
+  updateRuleset(patch: (r: Ruleset) => Ruleset): Promise<void>
+  /** Merges `patch` into one catch's CatchMeta (null/empty values are removed). */
+  updateCatchMeta(catchId: string, patch: Partial<CatchMeta>): Promise<void>
 
   // Optimistic mutations — update store state immediately without a network call.
   // The caller is responsible for firing the actual API mutation and reconciling via
@@ -215,13 +235,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Another load started, or the user switched runs, while we were fetching
       if (ticket !== _loadTicket || get().activeRunId !== runId) return
 
-      set({ activeRun: run, players, catches, soulLinks, partySlots, notes, battleRecords, savedParties })
+      set({ activeRun: _withPendingPatches(run), players, catches, soulLinks, partySlots, notes, battleRecords, savedParties })
     } catch (err) {
       console.error('Failed to load run data:', err)
     }
   },
 
-  refreshRun: () => _refresh(get, set, 'run', (api, runId) => api.runs.get(runId), (activeRun) => ({ activeRun })),
+  refreshRun: () => _refresh(get, set, 'run', (api, runId) => api.runs.get(runId), (activeRun) => ({ activeRun: _withPendingPatches(activeRun) })),
   refreshCatches: () => _refresh(get, set, 'catches', (api, runId) => api.catches.getByRun(runId), (catches) => ({ catches })),
   refreshSoulLinks: () => _refresh(get, set, 'soulLinks', (api, runId) => api.soulLinks.getByRun(runId), (soulLinks) => ({ soulLinks })),
   refreshParty: () => _refresh(get, set, 'party', (api, runId) => api.party.getByRun(runId), (partySlots) => ({ partySlots })),
@@ -241,6 +261,43 @@ export const useAppStore = create<AppState>((set, get) => ({
   setActivePlayerId: (playerId) => set({ activePlayerId: playerId }),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   setLevelCap: (cap) => set({ levelCap: cap }),
+
+  updateRuleset: (patch) => {
+    const { activeRun } = get()
+    if (!activeRun) return Promise.resolve()
+    const runId = activeRun.id
+    const api = (activeRun.collaborative ? supabaseApi : window.api) as typeof window.api
+    const pending: PendingPatch = { runId, patch }
+    _pendingRulesetPatches.push(pending)
+    _latestTicket.run++  // an in-flight run refresh predates this edit
+    set({ activeRun: { ...activeRun, ruleset: patch(activeRun.ruleset ?? ({} as Ruleset)) } })
+
+    const job = _rulesetQueue.then(async () => {
+      try {
+        const fresh = await api.runs.get(runId)
+        await api.runs.update(runId, { ruleset: patch(fresh?.ruleset ?? activeRun.ruleset) } as any)
+      } catch (err) {
+        console.error('Failed to save run settings:', err)
+      } finally {
+        _pendingRulesetPatches.splice(_pendingRulesetPatches.indexOf(pending), 1)
+      }
+    })
+    _rulesetQueue = job
+    return job.then(async () => {
+      // Reconcile once the last queued write has landed
+      if (!_pendingRulesetPatches.some((p) => p.runId === runId) && get().activeRunId === runId) await get().refreshRun()
+    })
+  },
+
+  updateCatchMeta: (catchId, patch) => get().updateRuleset((r) => {
+    const all = { ...(r.catchMeta ?? {}) }
+    const next: CatchMeta = { ...(all[catchId] ?? {}), ...patch }
+    if (!next.evoStop) delete next.evoStop
+    if (!next.moves?.length) delete next.moves
+    if (Object.keys(next).length) all[catchId] = next
+    else delete all[catchId]
+    return { ...r, catchMeta: all }
+  }),
 
   // Mirrors dbAddSoulLinkToParty: assigns each alive catch in the link to the
   // next available slot (0–5) for their player, without touching the backend.

@@ -49,6 +49,7 @@ export function PokemonCard({ catch_, playerColor, compact, onClick, className }
       <EvolvedCatchSprite
         pokemonId={catch_.pokemon_id}
         pokemonName={catch_.pokemon_name}
+        catchId={catch_.id}
         levelCap={levelCap}
         size={compact ? 40 : 52}
         grayscale={isDead}

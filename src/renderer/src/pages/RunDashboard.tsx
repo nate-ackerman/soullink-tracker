@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Link2, Users, Skull, Sword, ChevronRight, Lock, CheckCircle, X } from 'lucide-react'
@@ -10,8 +10,7 @@ import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { getGameById } from '../data/games'
-import { usePokemonSpecies, useEvolutionChain, usePokemonByName } from '../api/pokeapi'
-import { resolveEvolutionAtLevel } from '../utils/evolutionUtils'
+import { useCatchEvolution } from '../hooks/useCatchEvolution'
 import { TrainerTeamPreview } from '../components/pokemon/TrainerTeamPreview'
 import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
@@ -23,15 +22,7 @@ import type { Catch, SoulLink } from '../types'
 
 function PartyMemberCell({ member, levelCap }: { member: Catch; levelCap: number | null }) {
   const navigate = useNavigate()
-  const { data: speciesData } = usePokemonSpecies(member.pokemon_id ?? 0)
-  const { data: chainData } = useEvolutionChain(speciesData?.evolution_chain?.url ?? '')
-  const evolvedName = useMemo(() => {
-    if (!chainData || levelCap === null || !member.pokemon_name) return ''
-    const resolved = resolveEvolutionAtLevel(chainData.chain, member.pokemon_name, levelCap)
-    return resolved !== member.pokemon_name ? resolved : ''
-  }, [chainData, levelCap, member.pokemon_name])
-  const { data: evolvedData } = usePokemonByName(evolvedName)
-  const displayName = evolvedData?.name ?? member.pokemon_name
+  const { displayName } = useCatchEvolution({ pokemonId: member.pokemon_id, pokemonName: member.pokemon_name, catchId: member.id, levelCap })
 
   return (
     <div
@@ -41,6 +32,7 @@ function PartyMemberCell({ member, levelCap }: { member: Catch; levelCap: number
       <EvolvedCatchSprite
         pokemonId={member.pokemon_id}
         pokemonName={member.pokemon_name}
+        catchId={member.id}
         levelCap={levelCap}
         size={56}
         grayscale={member.status === 'dead'}
@@ -182,6 +174,7 @@ function MarkDeathModal({ activeLinks, prefillRoute, onConfirm, onClose }: MarkD
                           <EvolvedCatchSprite
                             pokemonId={m.pokemon_id}
                             pokemonName={m.pokemon_name}
+                            catchId={m.id}
                             levelCap={levelCap}
                             size={28}
                           />
@@ -685,6 +678,7 @@ export function RunDashboard() {
                             <EvolvedCatchSprite
                               pokemonId={c.pokemon_id}
                               pokemonName={c.pokemon_name}
+                              catchId={c.id}
                               levelCap={levelCap}
                               size={28}
                               grayscale

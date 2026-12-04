@@ -1,13 +1,11 @@
-import { useMemo } from 'react'
 import { PokemonSprite } from './PokemonSprite'
-import { usePokemonSpecies, useEvolutionChain, usePokemonByName } from '../../api/pokeapi'
-import { resolveEvolutionAtLevel, resolveFullEvolution } from '../../utils/evolutionUtils'
-import { useAppStore } from '../../store/appStore'
-import { useShallow } from 'zustand/react/shallow'
+import { useCatchEvolution } from '../../hooks/useCatchEvolution'
 
 interface EvolvedCatchSpriteProps {
   pokemonId: number | null
   pokemonName?: string | null
+  /** The catch being shown, so its evolution stop (if any) is honoured */
+  catchId?: string | null
   levelCap: number | null
   size?: number
   shiny?: boolean
@@ -25,34 +23,14 @@ interface EvolvedCatchSpriteProps {
 export function EvolvedCatchSprite({
   pokemonId,
   pokemonName,
+  catchId,
   levelCap,
   size,
   shiny,
   grayscale,
   className,
 }: EvolvedCatchSpriteProps) {
-  const { data: speciesData } = usePokemonSpecies(pokemonId ?? 0)
-  const chainUrl = speciesData?.evolution_chain?.url ?? ''
-  const { data: chainData } = useEvolutionChain(chainUrl)
-  const { activeRun } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun })))
-  const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
-
-  const evolvedName = useMemo(() => {
-    if (!chainData || !pokemonName) return ''
-    if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
-      const resolved = resolveFullEvolution(chainData.chain, pokemonName)
-      return resolved !== pokemonName ? resolved : ''
-    }
-    if (levelCap === null) return ''
-    const resolved = resolveEvolutionAtLevel(chainData.chain, pokemonName, levelCap)
-    return resolved !== pokemonName ? resolved : ''
-  }, [chainData, levelCap, pokemonName, guaranteedLevel])
-
-  const { data: evolvedData } = usePokemonByName(evolvedName)
-
-  const displayId = evolvedData?.id ?? pokemonId
-  const displayName = evolvedData?.name ?? pokemonName
-
+  const { displayId, displayName } = useCatchEvolution({ pokemonId, pokemonName, catchId, levelCap })
   return (
     <PokemonSprite
       pokemonId={displayId}

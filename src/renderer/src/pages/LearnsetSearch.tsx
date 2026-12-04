@@ -15,6 +15,8 @@ import { useSessionState } from '../hooks/useSessionState'
 import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM, VERSION_GROUP_TO_GEN } from '../api/pokeapi'
 import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData, PokemonSpeciesData } from '../api/pokeapi'
 import { Modal } from '../components/ui/Modal'
+import { PartyMatchups } from '../components/pokemon/PartyMatchups'
+import { recentLevelUpMoves } from '../utils/moveUtils'
 import { getTypeMatchups } from '../data/typeColors'
 import {
   getAvailableBalls, getBallBonus, calculateCatchProbability, calculateAllBalls,
@@ -225,15 +227,20 @@ function MoveDetailModal({ moveName, moveData, open, onClose, generation }: { mo
   )
 }
 
-function MoveRow({ move, moveData, tmNumber, showTmColumn, onClick }: { move: LearnsetMove; moveData: MoveData | undefined; tmNumber?: string; showTmColumn?: boolean; onClick: () => void }) {
+function MoveRow({ move, moveData, tmNumber, showTmColumn, highlight, onClick }: { move: LearnsetMove; moveData: MoveData | undefined; tmNumber?: string; showTmColumn?: boolean; highlight?: boolean; onClick: () => void }) {
   return (
-    <tr onClick={onClick} className="border-b border-border hover:bg-elevated/50 transition-colors cursor-pointer">
+    <tr
+      onClick={onClick}
+      className={`border-b border-border transition-colors cursor-pointer ${
+        highlight ? 'bg-accent-teal/10 hover:bg-accent-teal/15' : 'hover:bg-elevated/50'
+      }`}
+    >
       {showTmColumn ? (
         <td className="px-3 py-2 text-xs font-medium text-text-secondary w-16">
           {tmNumber ?? <span className="text-text-muted">—</span>}
         </td>
       ) : (
-        <td className="px-3 py-2 text-xs text-text-muted w-12">
+        <td className={`px-3 py-2 text-xs w-12 ${highlight ? 'text-accent-teal font-semibold border-l-2 border-accent-teal' : 'text-text-muted'}`}>
           {move.learnMethod === 'level-up' && move.levelLearnedAt > 0 ? move.levelLearnedAt : '—'}
         </td>
       )}
@@ -288,31 +295,24 @@ function getProbColor(prob: number): string {
   return '#ef4444'
 }
 
-function CatchCalcTab({ pokemonData, speciesData, generation, gameId, storagePrefix = '' }: {
+function CatchCalcTab({ pokemonData, speciesData, generation, gameId, level, storagePrefix = '' }: {
   pokemonData: PokemonData | undefined
   speciesData: PokemonSpeciesData | undefined
   generation: number
   gameId: string
+  /** Wild Pokémon's level — set beside the search box */
+  level: number
   storagePrefix?: string
 }) {
-  const { levelCap } = useAppStore(useShallow((s) => ({ levelCap: s.levelCap })))
-  const [wildLevel, setWildLevel] = useSessionState(`${storagePrefix}catchcalc_level`, String(levelCap ?? 5))
   const [turns, setTurns] = useSessionState(`${storagePrefix}catchcalc_turns`, '1')
   const [hpPercent, setHpPercent] = useSessionState(`${storagePrefix}catchcalc_hp`, '100')
   const [status, setStatus] = useSessionState(`${storagePrefix}catchcalc_status`, 'none')
   const [selectedBall, setSelectedBall] = useSessionState(`${storagePrefix}catchcalc_ball`, 'pokeball')
 
-  const prevLevelCap = useRef(levelCap)
-  useEffect(() => {
-    if (levelCap !== null && levelCap !== prevLevelCap.current) setWildLevel(String(levelCap))
-    prevLevelCap.current = levelCap
-  }, [levelCap])
-
   const availableBalls = useMemo(() => getAvailableBalls(gameId, generation), [gameId, generation])
   const activeBallId = availableBalls.some((b) => b.id === selectedBall) ? selectedBall : 'pokeball'
   const selectedBallData = availableBalls.find((b) => b.id === activeBallId) ?? availableBalls[0]
 
-  const level = Math.max(1, Math.min(100, parseInt(wildLevel) || 5))
   const turnCount = Math.max(1, Math.min(99, parseInt(turns) || 1))
   const baseHp = pokemonData?.stats.find((s) => s.stat.name === 'hp')?.base_stat ?? 45
   const maxHp = pokemonData ? Math.floor((2 * baseHp * level) / 100) + level + 10 : 100
@@ -345,7 +345,8 @@ function CatchCalcTab({ pokemonData, speciesData, generation, gameId, storagePre
           {/* Level + Turns */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Input label="Wild Pokémon Level" type="number" min="1" max="100" value={wildLevel} onChange={(e) => setWildLevel(e.target.value)} placeholder="1–100" />
+              <p className="text-xs font-medium text-text-secondary mb-1">Wild Pokémon Level</p>
+              <p className="text-sm text-text-primary py-1.5">Lv. {level} <span className="text-[10px] text-text-muted">(set beside the search box)</span></p>
               <p className="text-[10px] text-text-muted mt-0.5">Max HP: <span className="font-medium text-text-secondary">{maxHp}</span> (base {baseHp})</p>
             </div>
             <div>
@@ -446,11 +447,25 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
   compareData?: PokemonData
   emptyHint: string
 }) {
-  const activeRun = useAppStore((s) => s.activeRun)
+  const { activeRun, levelCap } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, levelCap: s.levelCap })))
+  const randomized = activeRun?.ruleset.randomized ?? false
   const [searchQuery, setSearchQuery] = useState(pokemon)
   const [showDropdown, setShowDropdown] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
-  const [activeTab, setActiveTab] = useSessionState(`${storagePrefix}learnset_tab`, 'level-up')
+  const [storedTab, setActiveTab] = useSessionState(`${storagePrefix}learnset_tab`, 'level-up')
+  // TM/HM and tutor compatibility is randomized in randomizer runs, so those tabs are hidden
+  const visibleTabs = randomized ? LEARN_METHOD_TABS.filter((t) => t.id !== 'machine' && t.id !== 'tutor') : LEARN_METHOD_TABS
+  const activeTab = visibleTabs.some((t) => t.id === storedTab) ? storedTab : 'level-up'
+
+  // Level of the Pokémon being looked at: drives the highlighted level-up moves,
+  // the Matchups tab and the catch calculator. Follows the level cap when it changes.
+  const [levelText, setLevelText] = useSessionState(`${storagePrefix}data_level`, String(levelCap ?? 5))
+  const prevLevelCap = useRef(levelCap)
+  useEffect(() => {
+    if (levelCap !== null && levelCap !== prevLevelCap.current) setLevelText(String(levelCap))
+    prevLevelCap.current = levelCap
+  }, [levelCap])
+  const level = Math.max(1, Math.min(100, parseInt(levelText) || 1))
   const [selectedMoveName, setSelectedMoveName] = useState<string | null>(null)
 
   // Keep the search box in step with the selected Pokémon (Back/Forward, Recent, evo line…)
@@ -532,6 +547,9 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
 
   const isMachineTab = activeTab === 'machine'
 
+  // What it knows at `level` if nobody chose its moves (wild / most trainer Pokémon)
+  const recentMoves = useMemo(() => recentLevelUpMoves(movesByMethod['level-up'] ?? [], level), [movesByMethod, level])
+
   // Sort TM/HM moves by number (TMs first, then HMs); other tabs keep their existing order
   const currentMoves = useMemo(() => {
     const moves = movesByMethod[activeTab] ?? []
@@ -605,6 +623,17 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
               </div>
             )}
           </div>
+          <div className="w-20 shrink-0">
+            <Input
+              label="Level"
+              type="number"
+              min="1"
+              max="100"
+              value={levelText}
+              onChange={(e) => setLevelText(e.target.value)}
+              title="Level of this Pokémon: highlights its 4 most recent level-up moves and sets the catch calculator's level"
+            />
+          </div>
         </div>
 
         {evoLine.length > 1 && (
@@ -675,7 +704,7 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
       ) : (
         <div>
           <Tabs
-            tabs={LEARN_METHOD_TABS.map(t => {
+            tabs={visibleTabs.map(t => {
               if (t.id === 'matchups' || t.id === 'catch-calc') return t
               if (t.id === 'abilities') return { ...t, label: `${t.label} (${abilityEntries.length})` }
               return { ...t, label: `${t.label} (${movesByMethod[t.id]?.length ?? 0})` }
@@ -687,10 +716,22 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
             <TabContent value={activeTab}>
               {activeTab === 'matchups' ? (
                 pokemonData ? (
-                  <TypeMatchupMatrix
-                    types={getPokemonTypes(pokemonData, generation)}
-                    generation={generation}
-                  />
+                  <>
+                    <TypeMatchupMatrix
+                      types={getPokemonTypes(pokemonData, generation)}
+                      generation={generation}
+                    />
+                    {activeRun && (
+                      <PartyMatchups
+                        targetName={pokemonData.name}
+                        targetTypes={getPokemonTypes(pokemonData, generation)}
+                        targetMoves={recentMoves}
+                        targetLevel={level}
+                        generation={generation}
+                        gameId={gameId}
+                      />
+                    )}
+                  </>
                 ) : null
               ) : activeTab === 'abilities' ? (
                 generation <= 2 ? (
@@ -712,7 +753,7 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
                   </div>
                 )
               ) : activeTab === 'catch-calc' ? (
-                <CatchCalcTab pokemonData={pokemonData} speciesData={speciesData} generation={generation} gameId={gameId} storagePrefix={storagePrefix} />
+                <CatchCalcTab pokemonData={pokemonData} speciesData={speciesData} generation={generation} gameId={gameId} level={level} storagePrefix={storagePrefix} />
               ) : movesLoading ? (
                 <div className="flex items-center justify-center py-16">
                   <Spinner size="lg" />
@@ -722,6 +763,13 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
                   No moves via this method in {activeRun?.game ?? `Gen ${generation}`}
                 </div>
               ) : (
+                <>
+                {activeTab === 'level-up' && recentMoves.length > 0 && (
+                  <p className="px-3 py-1.5 text-[11px] text-text-muted border-b border-border">
+                    <span className="inline-block w-2 h-2 rounded-sm bg-accent-teal/60 mr-1.5" />
+                    Highlighted: its {recentMoves.length === 4 ? '4' : recentMoves.length} most recent moves at Lv. {level}, which a wild Pokémon at that level knows.
+                  </p>
+                )}
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-secondary border-b border-border">
                     <tr>
@@ -744,11 +792,13 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
                         moveData={moveDetailsMap.get(move.name)}
                         tmNumber={tmNumberMap.get(move.name)}
                         showTmColumn={isMachineTab}
+                        highlight={activeTab === 'level-up' && recentMoves.includes(move.name)}
                         onClick={() => setSelectedMoveName(move.name)}
                       />
                     ))}
                   </tbody>
                 </table>
+                </>
               )}
             </TabContent>
           </Tabs>
