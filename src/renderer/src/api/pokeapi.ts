@@ -135,7 +135,7 @@ export const fetchPokemon = (idOrName: number | string) =>
   fetchJson<any>(`${BASE_URL}/pokemon/${String(idOrName).toLowerCase()}`).then(slimPokemon)
 export const fetchSpecies = (idOrName: number | string) =>
   fetchJson<any>(`${BASE_URL}/pokemon-species/${idOrName}`).then(slimSpecies)
-const fetchMove = (name: string) => fetchJson<any>(`${BASE_URL}/move/${name}`).then(slimMove)
+export const fetchMove = (name: string) => fetchJson<any>(`${BASE_URL}/move/${name}`).then(slimMove)
 export const fetchAbility = (name: string) => fetchJson<any>(`${BASE_URL}/ability/${name}`).then(slimAbility)
 export const fetchEvolutionChain = (url: string) => fetchJson<EvolutionChainData>(url)
 

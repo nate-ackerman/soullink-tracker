@@ -24,3 +24,10 @@ export function natureInfo(index: number): NatureInfo {
   const down = ORDER[index % 5]
   return { name: NATURE_NAMES[index] ?? '?', up: up === down ? null : up, down: up === down ? null : down }
 }
+
+/** Nature by name, any case ('Adamant', 'adamant'); undefined if unknown */
+export function natureByName(name: string | null | undefined): NatureInfo | undefined {
+  if (!name) return undefined
+  const i = NATURE_NAMES.findIndex((n) => n.toLowerCase() === name.toLowerCase())
+  return i < 0 ? undefined : natureInfo(i)
+}

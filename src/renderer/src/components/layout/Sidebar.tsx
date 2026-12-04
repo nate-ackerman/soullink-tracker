@@ -6,12 +6,15 @@ import {
 import { cn } from '../../utils/cn'
 import { useAppStore } from '../../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
-import { useLiveState, useLiveSuggestions } from '../../hooks/useLive'
+import { useLiveState, useLiveSuggestions, useLiveCatchSync } from '../../hooks/useLive'
 
 export function Sidebar() {
   const { sidebarCollapsed, setSidebarCollapsed, activeRun, setActiveRun, players } = useAppStore(useShallow((s) => ({ sidebarCollapsed: s.sidebarCollapsed, setSidebarCollapsed: s.setSidebarCollapsed, activeRun: s.activeRun, setActiveRun: s.setActiveRun, players: s.players })))
   const isSolo = players.length === 1
-  const liveCount = useLiveSuggestions(useLiveState()).count
+  const liveState = useLiveState()
+  const liveCount = useLiveSuggestions(liveState).count
+  // Keeps linked catches' moves, ability, nature and stats in step with the game, on every page
+  useLiveCatchSync(liveState)
 
   const NAV_ITEMS = [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },

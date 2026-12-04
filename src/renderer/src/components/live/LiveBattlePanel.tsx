@@ -335,6 +335,7 @@ function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: 
         <Target className="w-3.5 h-3.5" /> Catch chances
       </Button>
       <Modal open={open} onOpenChange={setOpen} title={`Catching ${name.replace(/^./, (c) => c.toUpperCase())} · Lv. ${b.level}`} description="Updates live as the battle goes on." size="lg">
+        <div className="overflow-y-auto -mx-4 px-4">
         <CatchCalculator
           pokemonData={data}
           speciesData={speciesData}
@@ -344,6 +345,7 @@ function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: 
           storagePrefix="live_"
           live={{ hp: b.hp, maxHp: b.maxHp, status: catchStatus(b.status), types: getPokemonTypes(data, GEN) }}
         />
+        </div>
       </Modal>
     </>
   )

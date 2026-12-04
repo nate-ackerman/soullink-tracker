@@ -1,7 +1,8 @@
 import { useState, useMemo, useRef } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle } from 'lucide-react'
+import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle, BarChart3, Radio } from 'lucide-react'
+import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
 import { motion } from 'framer-motion'
 import { Card, CardContent } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -107,7 +108,10 @@ function LinkRow({ link, catches, players, routeName, levelCap, onMarkDeath, onR
   const isBroken = link.status === 'broken'
   const [editingNick, setEditingNick] = useState(false)
   const [nickValue, setNickValue] = useState(link.nickname ?? '')
+  const [showDetails, setShowDetails] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const catchMeta = useAppStore((s) => s.activeRun?.ruleset.catchMeta)
+  const anySynced = linkedCatches.some((c) => catchMeta?.[c.id]?.syncedAt)
 
   const api = useApi()
 
@@ -136,7 +140,15 @@ function LinkRow({ link, catches, players, routeName, levelCap, onMarkDeath, onR
             ) : (
               <Badge variant="success">Active</Badge>
             )}
+            <button
+              onClick={() => setShowDetails(true)}
+              className="ml-auto flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary hover:bg-elevated transition-colors"
+              title="Moves, ability, nature and stats"
+            >
+              {anySynced ? <Radio className="w-3 h-3 text-accent-teal" /> : <BarChart3 className="w-3 h-3" />} Details
+            </button>
           </div>
+          <SoulLinkModal link={showDetails ? link : null} onClose={() => setShowDetails(false)} />
 
           {/* Soul link nickname — editable, applies to the whole link */}
           <div className="mb-2">

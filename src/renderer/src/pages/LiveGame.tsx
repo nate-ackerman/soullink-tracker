@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveState, useLiveSuggestions } from '../hooks/useLive'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { gen4LocationName } from '../data/gen4Locations'
 import { MoveLink } from '../components/pokemon/MoveDetailModal'
-import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg } from 'lucide-react'
+import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg, Link2 } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
+import { useAppStore } from '../store/appStore'
+import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
+import type { SoulLink } from '../types'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
@@ -14,7 +18,8 @@ import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
 import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
-import { natureInfo, type NatureStat } from '../data/natures'
+import { NATURE_NAMES } from '../data/natures'
+import { StatBars, NatureLine } from '../components/pokemon/StatBars'
 import { AbilityLink, abilityLabel, useAbility } from '../components/pokemon/AbilityDetailModal'
 import { getVersionGroups } from '../api/pokeapi'
 
@@ -36,55 +41,30 @@ function LiveAbility({ id }: { id: number }) {
 
 const formatName = (n: string) => n.replace(/-/g, ' ')
 
-const STAT_ROWS: { key: 'hp' | NatureStat; label: string }[] = [
-  { key: 'hp', label: 'HP' },
-  { key: 'attack', label: 'Atk' },
-  { key: 'defense', label: 'Def' },
-  { key: 'spAttack', label: 'SpA' },
-  { key: 'spDefense', label: 'SpD' },
-  { key: 'speed', label: 'Spe' },
-]
-const STAT_SHORT = Object.fromEntries(STAT_ROWS.map((r) => [r.key, r.label])) as Record<string, string>
-
 /** Highest stat across the party: every card's bars use the same scale */
 const topStat = (party: LiveMon[]) => Math.max(1, ...party.flatMap((m) => (m.stats && m.maxHp !== undefined ? [m.maxHp, ...Object.values(m.stats)] : [])))
 
-/** The Pokémon's actual stats as the game computed them, with its nature */
+/** The Pokémon's actual stats as the game computed them, with its nature and ability */
 function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
   if (!mon.stats || mon.maxHp === undefined) return null
-  const nature = natureInfo(mon.nature)
-  const values: Record<string, number> = { hp: mon.maxHp, ...mon.stats }
+  const nature = (NATURE_NAMES[mon.nature] ?? '').toLowerCase()
   return (
     <div className="space-y-1.5">
       <LiveAbility id={mon.ability} />
-      <p className="text-[11px] text-text-secondary">
-        <span className="font-semibold text-text-primary">{nature.name}</span> nature
-        {nature.up
-          ? <span className="ml-1.5"><span className="text-red-400">+{STAT_SHORT[nature.up]}</span> <span className="text-sky-400">−{STAT_SHORT[nature.down!]}</span></span>
-          : <span className="ml-1.5 text-text-muted">(neutral)</span>}
-      </p>
-      <div className="space-y-0.5">
-        {STAT_ROWS.map(({ key, label }) => {
-          const v = values[key]
-          const up = nature.up === key, down = nature.down === key
-          return (
-            <div key={key} className="flex items-center gap-2 text-[11px]" title={`IV ${mon.ivs[key]} · EV ${mon.evs[key]}`}>
-              <span className={`w-8 shrink-0 font-medium ${up ? 'text-red-400' : down ? 'text-sky-400' : 'text-text-secondary'}`}>
-                {label}{up ? '↑' : down ? '↓' : ''}
-              </span>
-              <div className="flex-1 h-1.5 rounded-full bg-elevated overflow-hidden">
-                <div className={`h-full rounded-full ${up ? 'bg-red-400/80' : down ? 'bg-sky-400/80' : 'bg-accent-teal/70'}`} style={{ width: `${Math.min(100, (v / top) * 100)}%` }} />
-              </div>
-              <span className="w-8 shrink-0 text-right tabular-nums font-semibold text-text-primary">{v}</span>
-            </div>
-          )
-        })}
-      </div>
+      <NatureLine nature={nature} />
+      <StatBars stats={{ hp: mon.maxHp, ...mon.stats }} nature={nature} ivs={mon.ivs} evs={mon.evs} top={top} />
     </div>
   )
 }
 
-function LiveMonCard({ mon, inBattle, statScale }: { mon: LiveMon; inBattle: boolean; statScale: number }) {
+function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
+  mon: LiveMon
+  inBattle: boolean
+  statScale: number
+  /** The soul link of the run catch this Pokémon is linked to */
+  link: SoulLink | null
+  onOpenLink: (link: SoulLink) => void
+}) {
   const { data } = usePokemonById(mon.species)
   const moveDetails = useMoveDetailsBatch(mon.moves.map(String))
   const speciesName = data?.name ?? `#${mon.species}`
@@ -106,6 +86,15 @@ function LiveMonCard({ mon, inBattle, statScale }: { mon: LiveMon; inBattle: boo
           {mon.isNicknamed && !mon.isEgg && <p className="text-[11px] text-text-muted capitalize">{formatName(speciesName)}</p>}
           <p className="text-xs text-text-secondary">Lv. {mon.level ?? '?'}{cond && <span className="ml-1.5 text-amber-400">{cond}</span>}{fainted && <span className="ml-1.5 text-red-400">Fainted</span>}</p>
         </div>
+        {link && (
+          <button
+            onClick={() => onOpenLink(link)}
+            title="Show its soul link"
+            className={`self-start p-1.5 rounded-md border transition-colors ${link.status === 'broken' ? 'border-red-500/30 text-red-400 hover:bg-red-500/10' : 'border-accent-teal/30 text-accent-teal hover:bg-accent-teal/10'}`}
+          >
+            <Link2 className="w-4 h-4" />
+          </button>
+        )}
       </div>
       {mon.maxHp !== undefined && (
         <div>
@@ -159,6 +148,23 @@ export function LiveGame() {
   const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
   const [copied, setCopied] = useState(false)
   const [, setTick] = useState(0)
+  const [openLink, setOpenLink] = useState<SoulLink | null>(null)
+  const { activeRun, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks })))
+  // Game Pokémon → the soul link of the catch it's linked to (by PID, this computer's player)
+  const linkByPid = useMemo(() => {
+    const out = new Map<number, SoulLink>()
+    const meta = activeRun?.ruleset.catchMeta ?? {}
+    const me = suggestions.player?.id
+    for (const c of catches) {
+      const pid = meta[c.id]?.pid
+      if (pid === undefined || c.player_id !== me) continue
+      const link = soulLinks.find((l) => l.catch_ids.includes(c.id))
+      if (link) out.set(pid, link)
+    }
+    return out
+  }, [activeRun, catches, soulLinks, suggestions.player])
+  // The open pop-up follows the link's latest state
+  const shownLink = openLink ? soulLinks.find((l) => l.id === openLink.id) ?? openLink : null
 
   // Re-render every second so "updated Ns ago" stays current
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
@@ -240,9 +246,10 @@ export function LiveGame() {
 
       {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} statScale={topStat(state.party)} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
+      <SoulLinkModal link={shownLink} onClose={() => setOpenLink(null)} />
     </div>
   )
 }

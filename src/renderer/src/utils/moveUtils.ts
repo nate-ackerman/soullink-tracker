@@ -27,3 +27,15 @@ export function moveMultiplier(moveType: string, defenderTypes: string[], genera
 }
 
 export const formatMultiplier = (m: number) => (m === 0.5 ? '½×' : m === 0.25 ? '¼×' : `${m}×`)
+
+// Damaging moves whose type doesn't decide how much they hurt (fixed or
+// returned damage, one-hit KOs) or whose type isn't known (Hidden Power,
+// Natural Gift): they don't give type coverage.
+const NO_TYPE_COVERAGE = new Set([
+  'seismic-toss', 'night-shade', 'dragon-rage', 'sonic-boom', 'super-fang', 'endeavor', 'psywave',
+  'counter', 'mirror-coat', 'metal-burst', 'bide', 'fissure', 'guillotine', 'horn-drill', 'sheer-cold',
+  'hidden-power', 'natural-gift', 'final-gambit', 'nature-power',
+])
+
+/** A damaging move whose type decides its effectiveness */
+export const givesTypeCoverage = (m: MoveData | undefined) => isDamagingMove(m) && !NO_TYPE_COVERAGE.has(m!.name)

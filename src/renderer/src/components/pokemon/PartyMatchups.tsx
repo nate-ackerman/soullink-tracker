@@ -17,6 +17,8 @@ interface Member {
   r: ResolvedPokemon | undefined
   levelMoves: string[]
   addedMoves: string[]
+  /** The moves were read from the game: they're its whole moveset */
+  fromGame: boolean
 }
 
 function MultBadge({ mult }: { mult: number }) {
@@ -86,14 +88,17 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
 
   const members = useMemo<Member[]>(() => partyCatches.map((c) => {
     const r = resolved.get(c.id)
-    const added = catchMeta?.[c.id]?.moves ?? []
-    const levelMoves = r ? recentLevelUpMovesFor(r.display, gameId, generation, levelCap ?? c.level) : []
+    const meta = catchMeta?.[c.id]
+    const added = meta?.moves ?? []
+    const fromGame = !!meta?.syncedAt
+    const levelMoves = r && !fromGame ? recentLevelUpMovesFor(r.display, gameId, generation, levelCap ?? c.level) : []
     return {
       c,
       player: players.find((p) => p.id === c.player_id),
       r,
       levelMoves: levelMoves.filter((m) => !added.includes(m)),
       addedMoves: added,
+      fromGame,
     }
   }), [partyCatches, resolved, catchMeta, gameId, generation, levelCap, players])
 
@@ -150,7 +155,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
             <span>Your party's super-effective moves vs <span className="capitalize">{formatName(targetName)}</span></span>
           </h3>
           <p className="text-[11px] text-text-muted">
-            Uses each party Pokémon's 4 most recent level-up moves at {lvLabel}
+            Uses the moves read from the game on the Live Game page; for other Pokémon, their 4 most recent level-up moves at {lvLabel}
             {randomized ? ', plus moves you added on the Soul Links page' : ''}.
           </p>
         </div>
@@ -167,7 +172,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
                       <TypeBadge type={h.data.type.name} size="sm" />
                       {formatName(h.name)}
                       <MultBadge mult={h.mult} />
-                      {h.added && <span className="text-[9px] uppercase text-text-muted" title="A move you added">added</span>}
+                      {h.added && !m.fromGame && <span className="text-[9px] uppercase text-text-muted" title="A move you added">added</span>}
                     </span>
                   ))}
                 </div>

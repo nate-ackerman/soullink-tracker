@@ -52,6 +52,30 @@ export interface CatchMeta {
   moves?: string[]
   /** Personality value of this Pokémon in the game, set when it's linked on the Live Game page */
   pid?: number
+  // ── Read from the game on the Live Game page (kept up to date while it's open) ──
+  /** National Dex number of the species it is in the game (it may have evolved since it was caught) */
+  species?: number
+  /** Ability, PokéAPI name */
+  ability?: string
+  /** Nature, lowercase (e.g. 'adamant') */
+  nature?: string
+  /** Level the stats below are for */
+  level?: number
+  /** Actual stats at `level` */
+  stats?: StatSpread
+  ivs?: StatSpread
+  evs?: StatSpread
+  /** When this Pokémon was last read from the game. When set, `moves` is its whole moveset. */
+  syncedAt?: string
+}
+
+export interface StatSpread {
+  hp: number
+  attack: number
+  defense: number
+  spAttack: number
+  spDefense: number
+  speed: number
 }
 
 // ── Run ───────────────────────────────────────────────────────────────────────
