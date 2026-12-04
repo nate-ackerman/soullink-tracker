@@ -52,6 +52,12 @@ export interface CatchMeta {
   moves?: string[]
   /** Personality value of this Pokémon in the game, set when it's linked on the Live Game page */
   pid?: number
+  /**
+   * Its in-game nickname may be offered as its soul link's nickname: set when it
+   * was new to the run as it was linked (not yet in a soul link), cleared once
+   * the offer is taken or turned down
+   */
+  offerNickname?: boolean
   // ── Read from the game on the Live Game page (kept up to date while it's open) ──
   /** National Dex number of the species it is in the game (it may have evolved since it was caught) */
   species?: number

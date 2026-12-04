@@ -15,13 +15,13 @@ import { Badge } from '../components/ui/Badge'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
-import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
-import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
+import { usePokemonById, useMoveDetailsBatch, getVersionGroups } from '../api/pokeapi'
+import { LiveBattlePanel, statusLabel, hpColor, useBattleMatchup, MatchupBadges, ThreatLine, type BattleMatchup } from '../components/live/LiveBattlePanel'
+import { getPokemonTypes } from '../api/pokeapi'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 import { NATURE_NAMES } from '../data/natures'
 import { StatBars, NatureLine } from '../components/pokemon/StatBars'
 import { AbilityLink, abilityLabel, useAbility } from '../components/pokemon/AbilityDetailModal'
-import { getVersionGroups } from '../api/pokeapi'
 
 // The live reader supports Platinum only
 const VERSION_GROUPS = getVersionGroups('platinum', 4)
@@ -57,9 +57,11 @@ function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
   )
 }
 
-function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
+function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
   mon: LiveMon
   inBattle: boolean
+  /** In a battle: the opponent's active Pokémon, to mark how its moves and theirs would hit */
+  matchup: BattleMatchup | null
   statScale: number
   /** The soul link of the run catch this Pokémon is linked to */
   link: SoulLink | null
@@ -71,6 +73,7 @@ function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
   const name = mon.isNicknamed && mon.nickname ? mon.nickname : formatName(speciesName)
   const fainted = mon.hp === 0
   const cond = statusLabel(mon.status)
+  const showMatchup = matchup && !fainted && !mon.isEgg
 
   return (
     <div className={`rounded-lg border bg-card p-3 space-y-2 ${inBattle ? 'border-accent-teal/60' : fainted ? 'border-red-800/60' : 'border-border'}`}>
@@ -110,10 +113,12 @@ function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
             <MoveLink key={i} data={m} generation={4} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0 px-0.5 -mx-0.5">
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="truncate">{m ? formatName(m.name) : `move ${id}`}</span>
+              {m && showMatchup && <MatchupBadges move={m} targets={matchup.targets} />}
             </MoveLink>
           )
         })}
       </div>
+      {showMatchup && data && <ThreatLine types={getPokemonTypes(data, 4)} threats={matchup.threats} />}
       <p className="text-[10px] text-text-muted">
         Met at Lv. {mon.metLevel || '?'} · {gen4LocationName(mon.metLocation) ?? `location #${mon.metLocation}`}
       </p>
@@ -144,6 +149,7 @@ const STATUS_BADGE: Record<LiveState['status'], { label: string; variant: 'succe
 export function LiveGame() {
   const state = useLiveState()
   const suggestions = useLiveSuggestions(state)
+  const matchup = useBattleMatchup(state?.status === 'tracking' ? state.battle : null)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
   const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
   const [copied, setCopied] = useState(false)
@@ -247,7 +253,7 @@ export function LiveGame() {
 
       {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} matchup={matchup} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
       <SoulLinkModal link={shownLink} onClose={() => setOpenLink(null)} />

@@ -209,99 +209,55 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
   )
 }
 
-/** A party Pokémon that isn't out: how its moves would hit the opponent, and how the opponent's would hit it */
-function BenchCard({ m, data, targets, threats }: {
-  m: LiveMon
-  data: PokemonData | undefined
-  /** The opponent's active Pokémon */
+/** The opponent's active Pokémon: their types (for move effectiveness) and their damaging moves */
+export interface BattleMatchup {
   targets: { name: string; types: string[] }[]
-  /** The opponent's active Pokémon's damaging moves */
   threats: { move: MoveData; user: string }[]
-}) {
-  const moves = useMoveDetailsBatch(m.moves.map(String))
-  const speciesName = data?.name ?? `#${m.species}`
-  const types = data ? getPokemonTypes(data, GEN) : []
-  const nickname = m.isNicknamed && m.nickname ? m.nickname : null
-  const fainted = m.hp === 0
-  const cond = statusLabel(m.status)
-  const taken = types.length
-    ? threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, GEN) })).filter((t) => t.mult !== 1)
-      .sort((a, b) => b.mult - a.mult)
-    : []
-  const showUser = new Set(threats.map((t) => t.user)).size > 1
-
-  return (
-    <div className={`rounded-lg border border-border p-2 space-y-1.5 ${fainted ? 'opacity-50' : ''}`}>
-      <div className="flex items-center gap-2">
-        <PokemonSprite pokemonId={m.species} pokemonName={speciesName} size={36} grayscale={fainted} />
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-text-primary capitalize truncate">
-            {nickname || formatName(speciesName)} <span className="font-normal text-text-muted">Lv. {m.level ?? '?'}</span>
-          </p>
-          <div className="flex items-center gap-1 flex-wrap">
-            {types.map((t) => <TypeBadge key={t} type={t} size="sm" />)}
-            {fainted
-              ? <span className="text-[10px] text-red-400">Fainted</span>
-              : m.hp != null && m.maxHp
-                ? <span className="text-[10px] tabular-nums" style={{ color: hpColor(m.hp, m.maxHp) }}>{m.hp}/{m.maxHp} HP</span>
-                : null}
-            {cond && !fainted && <span className="text-[10px] text-amber-400">{cond}</span>}
-          </div>
-        </div>
-      </div>
-      {!fainted && (
-        <>
-          <div className="grid grid-cols-2 gap-x-2">
-            {m.moves.map((id, i) => {
-              const mv = moves.get(String(id))
-              return (
-                <MoveLink key={i} data={mv} generation={GEN} className="flex items-center gap-1 text-[11px] text-text-primary min-w-0 px-1 -mx-1 py-0.5">
-                  {mv ? <TypeBadge type={mv.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
-                  <span className="capitalize truncate">{mv ? formatName(mv.name) : `move ${id}`}</span>
-                  {mv && isDamagingMove(mv) && targets.map((t) => (
-                    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(mv.type.name, t.types, GEN)} /></span>
-                  ))}
-                </MoveLink>
-              )
-            })}
-          </div>
-          {threats.length > 0 && types.length > 0 && (
-            <p className="text-[10px] text-text-muted flex items-center gap-1 flex-wrap">
-              <span>Their moves:</span>
-              {taken.length === 0
-                ? <span>all neutral</span>
-                : taken.map((t, i) => (
-                  <span key={i} className="inline-flex items-center gap-0.5 capitalize" title={`${formatName(t.user)}'s ${formatName(t.move.name)}`}>
-                    {formatName(t.move.name)}{showUser && <span className="normal-case">({formatName(t.user)})</span>} <MultBadge mult={t.mult} />
-                  </span>
-                ))}
-            </p>
-          )}
-        </>
-      )}
-    </div>
-  )
 }
 
-/** The rest of the player's party, for deciding who to switch in */
-function Bench({ mons, species, targets, opponents }: {
-  mons: LiveMon[]
-  species: Map<number, PokemonData>
-  targets: { name: string; types: string[] }[]
-  opponents: { name: string; moves: number[] }[]
-}) {
-  const moveData = useMoveDetailsBatch([...new Set(opponents.flatMap((o) => o.moves))].map(String))
-  const threats = opponents.flatMap((o) => o.moves.map((id) => moveData.get(String(id)))
-    .filter((mv): mv is MoveData => !!mv && isDamagingMove(mv))
-    .map((move) => ({ move, user: o.name })))
-  if (mons.length === 0) return null
+/** What the party cards need to show matchups against the opponent's active Pokémon (null outside a battle) */
+export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | null {
+  const foes = useMemo(() => battle?.battlers.filter((b) => b.side === 'opponent' && b.hp > 0) ?? [], [battle])
+  const species = useSpecies(useMemo(() => [...new Set(foes.map((b) => b.species))], [foes]))
+  const moveData = useMoveDetailsBatch([...new Set(foes.flatMap((b) => b.moves))].map(String))
+  if (!battle || !foes.length) return null
+  const nameOf = (b: LiveBattleMon) => species.get(b.species)?.name ?? `#${b.species}`
+  return {
+    targets: foes.flatMap((b) => {
+      const d = species.get(b.species)
+      return d ? [{ name: nameOf(b), types: getPokemonTypes(d, GEN) }] : []
+    }),
+    threats: foes.flatMap((b) => b.moves.map((id) => moveData.get(String(id)))
+      .filter((m): m is MoveData => !!m && isDamagingMove(m))
+      .map((move) => ({ move, user: nameOf(b) }))),
+  }
+}
+
+/** Badges for how a move of the given type would hit each target */
+export function MatchupBadges({ move, targets }: { move: MoveData; targets: BattleMatchup['targets'] }) {
+  if (!isDamagingMove(move)) return null
+  return <>{targets.map((t) => (
+    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(move.type.name, t.types, GEN)} /></span>
+  ))}</>
+}
+
+/** How the opponent's damaging moves would hit a Pokémon of these types: only the ones that aren't neutral */
+export function ThreatLine({ types, threats }: { types: string[]; threats: BattleMatchup['threats'] }) {
+  if (!threats.length || !types.length) return null
+  const taken = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, GEN) }))
+    .filter((t) => t.mult !== 1).sort((a, b) => b.mult - a.mult)
+  const showUser = new Set(threats.map((t) => t.user)).size > 1
   return (
-    <div className="space-y-1.5">
-      <p className="text-[11px] uppercase tracking-wide text-text-muted">Switch options</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-        {mons.map((m) => <BenchCard key={m.pid} m={m} data={species.get(m.species)} targets={targets} threats={threats} />)}
-      </div>
-    </div>
+    <p className="text-[10px] text-text-muted flex items-center gap-1 flex-wrap">
+      <span>Their moves:</span>
+      {taken.length === 0
+        ? <span>all neutral</span>
+        : taken.map((t, i) => (
+          <span key={i} className="inline-flex items-center gap-0.5 capitalize" title={`${formatName(t.user)}'s ${formatName(t.move.name)}`}>
+            {formatName(t.move.name)}{showUser && <span className="normal-case">({formatName(t.user)})</span>} <MultBadge mult={t.mult} />
+          </span>
+        ))}
+    </p>
   )
 }
 
@@ -434,8 +390,8 @@ function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: 
 
 export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattle | null; party: LiveMon[]; learning: LiveState['locationLearning'] }) {
   const ids = useMemo(
-    () => [...new Set([...(battle?.battlers.map((b) => b.species) ?? []), ...(battle?.opponentParty?.map((m) => m.species) ?? []), ...(battle ? party.map((m) => m.species) : [])])],
-    [battle, party],
+    () => [...new Set([...(battle?.battlers.map((b) => b.species) ?? []), ...(battle?.opponentParty?.map((m) => m.species) ?? [])])],
+    [battle],
   )
   const species = useSpecies(ids)
   const { firstEncounter } = useWildRoute(battle?.kind === 'wild' ? battle.location : null)
@@ -494,12 +450,6 @@ export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattl
             </div>
           ))}
         </div>
-        <Bench
-          mons={party.filter((m) => !m.isEgg && !sides[0].some((b) => b.pid === m.pid))}
-          species={species}
-          targets={sides[1].filter((t) => t.hp > 0).map(typesOf).filter((t) => t.types.length > 0)}
-          opponents={sides[1].filter((t) => t.hp > 0).map((b) => ({ name: typesOf(b).name, moves: b.moves }))}
-        />
         {battle.opponentParty && (
           <OpponentParty party={battle.opponentParty} activePids={new Set(sides[1].map((b) => b.pid))} species={species} />
         )}

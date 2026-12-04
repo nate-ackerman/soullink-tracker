@@ -41,7 +41,7 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
   onIgnore: () => void
 }) {
   const api = useApi()
-  const { activeRun, updateCatchMeta } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, updateCatchMeta: s.updateCatchMeta })))
+  const { activeRun, updateCatchMeta, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, updateCatchMeta: s.updateCatchMeta, soulLinks: s.soulLinks })))
   const refreshAll = useRefreshAll()
   const { data } = usePokemonById(mon.species)
   const speciesName = data?.name
@@ -79,10 +79,11 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
       level: mon.metLevel || mon.level || 5,
     })
     if (!created?.id) throw new Error('The catch could not be saved')
-    await updateCatchMeta(created.id, { pid: mon.pid })
+    await updateCatchMeta(created.id, { pid: mon.pid, offerNickname: true })
     await refreshAll()
   })
-  const link = () => run(() => updateCatchMeta(linkId, { pid: mon.pid }))
+  // A catch already in a soul link keeps the link's name: its in-game nickname isn't offered
+  const link = () => run(() => updateCatchMeta(linkId, { pid: mon.pid, offerNickname: !soulLinks.some((l) => l.catch_ids.includes(linkId)) }))
 
   return (
     <div className="rounded-lg border border-border bg-elevated/40 p-3 space-y-2">
@@ -234,6 +235,9 @@ function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Pla
 function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes: RouteInfo[]; onDismiss: () => void }) {
   const api = useApi()
   const refreshAll = useRefreshAll()
+  const updateCatchMeta = useAppStore((st) => st.updateCatchMeta)
+  // Offered once: taken or turned down, it isn't offered again (even for a later nickname)
+  const done = () => updateCatchMeta(s.catchId, { offerNickname: undefined })
   const { data } = usePokemonById(s.mon.species)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -245,6 +249,7 @@ function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes:
     try {
       await api.soulLinks.update(s.link.id, { nickname: s.nickname })
       for (const id of s.link.catch_ids) await api.catches.update(id, { nickname: s.nickname })
+      await done()
       await refreshAll()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -268,7 +273,7 @@ function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes:
       </div>
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={apply} disabled={busy}><Tag className="w-3.5 h-3.5" /> Name the link “{s.nickname}”</Button>
-        <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>{s.link.nickname ? `Keep “${s.link.nickname}”` : 'Leave it unnamed'}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { onDismiss(); void done() }} disabled={busy}>{s.link.nickname ? `Keep “${s.link.nickname}”` : 'Leave it unnamed'}</Button>
       </div>
       {error && <p className="text-[11px] text-red-400">{error}</p>}
     </div>

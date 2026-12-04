@@ -62,7 +62,7 @@ export interface DeathSuggestion { mon: LiveMon | null; catch_: Catch; faint: Li
 export interface FailedSuggestion { end: LiveWildEnd; route: RouteInfo }
 export const wildKey = (e: LiveWildEnd) => `wild:${e.key}`
 /** The in-game nickname of a linked Pokémon, offered as its soul link's nickname */
-export interface NicknameSuggestion { mon: LiveMon; link: SoulLink; nickname: string }
+export interface NicknameSuggestion { mon: LiveMon; link: SoulLink; nickname: string; catchId: string }
 export const nickKey = (n: NicknameSuggestion) => `nick:${n.link.id}:${n.nickname}`
 
 export interface LiveSuggestions {
@@ -127,16 +127,19 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
       deaths.push({ mon: state.party.find((m) => m.pid === f.pid) ?? null, catch_: c, faint: f })
     }
 
-    // A nickname given in the game, offered for the soul link (skipped when a
-    // character couldn't be read: the text table only covers Latin letters and digits)
+    // A nickname given in the game, offered for the soul link of a Pokémon new
+    // to the run (not one that was already in a soul link when it was linked), once.
+    // Skipped when a character couldn't be read: the text table only covers Latin
+    // letters and digits
     const nicknames: NicknameSuggestion[] = []
     for (const mon of state.party) {
       const nickname = mon.nickname.trim()
       const c = byPid.get(mon.pid)
       if (!mon.isNicknamed || mon.isEgg || !nickname || nickname.includes('?') || !c || c.player_id !== player.id || c.status !== 'alive') continue
+      if (!catchMeta?.[c.id]?.offerNickname) continue
       const link = soulLinks.find((l) => l.catch_ids.includes(c.id))
       if (!link || link.nickname === nickname) continue
-      const n = { mon, link, nickname }
+      const n = { mon, link, nickname, catchId: c.id }
       if (!dismissed.has(nickKey(n))) nicknames.push(n)
     }
 
