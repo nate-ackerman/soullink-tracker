@@ -15,6 +15,24 @@ import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
 import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 import { natureInfo, type NatureStat } from '../data/natures'
+import { AbilityLink, abilityLabel, useAbility } from '../components/pokemon/AbilityDetailModal'
+import { getVersionGroups } from '../api/pokeapi'
+
+// The live reader supports Platinum only
+const VERSION_GROUPS = getVersionGroups('platinum', 4)
+
+function LiveAbility({ id }: { id: number }) {
+  const { data } = useAbility(id || null)
+  if (!id) return null
+  return (
+    <p className="text-[11px] text-text-secondary flex items-center gap-1">
+      Ability
+      <AbilityLink data={data} versionGroups={VERSION_GROUPS} generation={4} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
+        {data ? abilityLabel(data.name) : <span className="inline-block w-14 h-3 rounded bg-elevated animate-pulse align-middle" />}
+      </AbilityLink>
+    </p>
+  )
+}
 
 const formatName = (n: string) => n.replace(/-/g, ' ')
 
@@ -38,6 +56,7 @@ function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
   const values: Record<string, number> = { hp: mon.maxHp, ...mon.stats }
   return (
     <div className="space-y-1.5">
+      <LiveAbility id={mon.ability} />
       <p className="text-[11px] text-text-secondary">
         <span className="font-semibold text-text-primary">{nature.name}</span> nature
         {nature.up

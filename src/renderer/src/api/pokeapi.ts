@@ -135,7 +135,7 @@ export const fetchPokemon = (idOrName: number | string) =>
 export const fetchSpecies = (idOrName: number | string) =>
   fetchJson<any>(`${BASE_URL}/pokemon-species/${idOrName}`).then(slimSpecies)
 const fetchMove = (name: string) => fetchJson<any>(`${BASE_URL}/move/${name}`).then(slimMove)
-const fetchAbility = (name: string) => fetchJson<any>(`${BASE_URL}/ability/${name}`).then(slimAbility)
+export const fetchAbility = (name: string) => fetchJson<any>(`${BASE_URL}/ability/${name}`).then(slimAbility)
 export const fetchEvolutionChain = (url: string) => fetchJson<EvolutionChainData>(url)
 
 // useQueries() returns a brand-new array on every render, so using it as a

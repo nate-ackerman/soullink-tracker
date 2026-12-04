@@ -9,10 +9,11 @@ import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
-import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM, VERSION_GROUP_TO_GEN } from '../api/pokeapi'
+import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM } from '../api/pokeapi'
 import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData } from '../api/pokeapi'
 import { PartyMatchups } from '../components/pokemon/PartyMatchups'
 import { MoveDetailModal } from '../components/pokemon/MoveDetailModal'
+import { abilityText } from '../components/pokemon/AbilityDetailModal'
 import { recentLevelUpMoves } from '../utils/moveUtils'
 import { getTypeMatchups } from '../data/typeColors'
 import { CatchCalculator } from '../components/pokemon/CatchCalculator'
@@ -99,30 +100,7 @@ function AbilityCard({ name, isHidden, data, versionGroups, generation }: {
   versionGroups: string[]
   generation: number
 }) {
-  const { flavorText, fullEffect } = useMemo(() => {
-    if (!data) return { flavorText: null, fullEffect: null }
-
-    const flavor = data.flavor_text_entries.find(
-      e => e.language.name === 'en' && versionGroups.includes(e.version_group.name)
-    )?.flavor_text ?? null
-
-    // Find the most specific effect_changes entry that covers the current generation.
-    // Each entry describes how the ability behaved up to and including that version group.
-    // We want the entry with the smallest gen that is still >= currentGeneration.
-    const applicableChange = data.effect_changes
-      .map(c => ({ gen: VERSION_GROUP_TO_GEN[c.version_group.name] ?? 99, c }))
-      .filter(({ gen }) => gen >= generation)
-      .sort((a, b) => a.gen - b.gen)[0]?.c
-
-    const effect = (
-      applicableChange?.effect_entries.find(e => e.language.name === 'en')?.effect
-      ?? data.effect_entries.find(e => e.language.name === 'en')?.effect
-      ?? data.effect_entries[0]?.effect
-      ?? null
-    )
-
-    return { flavorText: flavor, fullEffect: effect }
-  }, [data, versionGroups, generation])
+  const { flavorText, fullEffect } = useMemo(() => abilityText(data, versionGroups, generation), [data, versionGroups, generation])
 
   return (
     <div className="p-4 border border-border rounded-lg space-y-2">
