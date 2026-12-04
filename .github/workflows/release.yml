@@ -4,15 +4,30 @@ on:
   push:
     tags:
       - 'v*'
+  # Manual trigger: Actions → Release → Run workflow, enter an existing tag
+  # (e.g. v0.8.0). Builds the code at that tag and attaches the installers to
+  # its release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and release (e.g. v0.8.0)'
+        required: true
 
 permissions:
   contents: write
 
+env:
+  RELEASE_REF: ${{ inputs.tag || github.ref }}
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - uses: actions/setup-node@v4
         with:
@@ -38,14 +53,22 @@ jobs:
       - name: Upload Windows installer
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           files: release/*.exe
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Each macOS job builds only its own architecture ("dmg" on the command line
+  # overrides the two-arch target list in package.json), so each DMG ships a
+  # better-sqlite3 binary compiled for the matching CPU.
   build-macos-arm:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - uses: actions/setup-node@v4
         with:
@@ -64,21 +87,29 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Package macOS DMG (Apple Silicon)
-        run: npx electron-builder --mac --arm64 --publish never
+        run: npx electron-builder --mac dmg --arm64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload macOS ARM64 installer
         uses: softprops/action-gh-release@v2
         with:
-          files: release/*.dmg
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release/*-arm64.dmg
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Was on macos-13, which GitHub has retired: the job sat queued for 24h and
+  # was cancelled on every release. The Apple Silicon runner cross-compiles the
+  # native module for x64 instead.
   build-macos-intel:
-    runs-on: macos-13
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - uses: actions/setup-node@v4
         with:
@@ -91,19 +122,24 @@ jobs:
       - name: Rebuild native modules for Electron (x64)
         run: npx electron-rebuild -f -w better-sqlite3 --arch x64
 
+      - name: Check native module architecture
+        run: file node_modules/better-sqlite3/build/Release/better_sqlite3.node | tee /dev/stderr | grep -q x86_64
+
       - name: Build renderer & main
         run: npx electron-vite build
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Package macOS DMG (Intel)
-        run: npx electron-builder --mac --x64 --publish never
+        run: npx electron-builder --mac dmg --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload macOS x64 installer
         uses: softprops/action-gh-release@v2
         with:
-          files: release/*.dmg
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release/*-x64.dmg
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
