@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useLiveState, useLiveSuggestions } from '../hooks/useLive'
+import { LiveSuggestions } from '../components/live/LiveSuggestions'
+import { gen4LocationName } from '../data/gen4Locations'
 import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -12,17 +15,6 @@ import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBa
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 
 const formatName = (n: string) => n.replace(/-/g, ' ')
-
-function useLiveState(): LiveState | null {
-  const [state, setState] = useState<LiveState | null>(null)
-  useEffect(() => {
-    let alive = true
-    window.api.live.getState().then((s) => { if (alive) setState(s) })
-    const off = window.api.live.onState(setState)
-    return () => { alive = false; off() }
-  }, [])
-  return state
-}
 
 function LiveMonCard({ mon, inBattle }: { mon: LiveMon; inBattle: boolean }) {
   const { data } = usePokemonById(mon.species)
@@ -65,7 +57,7 @@ function LiveMonCard({ mon, inBattle }: { mon: LiveMon; inBattle: boolean }) {
         })}
       </div>
       <p className="text-[10px] text-text-muted">
-        Met at Lv. {mon.metLevel || '?'} · location #{mon.metLocation} · ball #{mon.ball}
+        Met at Lv. {mon.metLevel || '?'} · {gen4LocationName(mon.metLocation) ?? `location #${mon.metLocation}`}
       </p>
     </div>
   )
@@ -93,6 +85,7 @@ const STATUS_BADGE: Record<LiveState['status'], { label: string; variant: 'succe
 
 export function LiveGame() {
   const state = useLiveState()
+  const suggestions = useLiveSuggestions(state)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
   const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
   const [copied, setCopied] = useState(false)
@@ -129,8 +122,9 @@ export function LiveGame() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-text-muted">
-            Reads your party straight from the game while you play, through RetroArch's network commands. Read-only: nothing
-            in your run changes yet. This is a first test, so compare it with your game screen and use “Copy debug info” to report anything that looks wrong.
+            Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches
+            and faints are suggested under Run updates; nothing in your run changes until you confirm one. This is a beta, so compare
+            it with your game screen and use “Copy debug info” to report anything that looks wrong.
           </p>
           <div className="flex items-end gap-2 flex-wrap">
             <div className="w-40"><Input label="RetroArch address" value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>
@@ -170,6 +164,8 @@ export function LiveGame() {
           </CardContent>
         </Card>
       )}
+
+      {state.status === 'tracking' && <LiveSuggestions s={suggestions} />}
 
       {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} />}
 

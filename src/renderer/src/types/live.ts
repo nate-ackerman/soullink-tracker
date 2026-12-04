@@ -45,6 +45,14 @@ export interface LiveState {
   party: LiveMon[]
   updatedAt: number | null
   battle: LiveBattle | null
+  faints: LiveFaint[]
+}
+
+export interface LiveFaint {
+  pid: number
+  species: number
+  at: number
+  opponentSpecies: number | null
 }
 
 export interface LiveBattleMon {

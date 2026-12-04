@@ -50,6 +50,8 @@ export interface CatchMeta {
   evoStop?: string | null
   /** Moves the player has given this Pokémon (randomized runs), PokéAPI move names */
   moves?: string[]
+  /** Personality value of this Pokémon in the game, set when it's linked on the Live Game page */
+  pid?: number
 }
 
 // ── Run ───────────────────────────────────────────────────────────────────────

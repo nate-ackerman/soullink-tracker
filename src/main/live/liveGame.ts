@@ -47,6 +47,16 @@ export interface LiveState {
   party: DecodedMon[]
   updatedAt: number | null
   battle: LiveBattle | null
+  /** Each time one of your Pokémon was seen fainting (newest last) */
+  faints: FaintEvent[]
+}
+
+export interface FaintEvent {
+  pid: number
+  species: number
+  at: number
+  /** The opponent's active Pokémon at the time, if it happened in a battle */
+  opponentSpecies: number | null
 }
 
 export interface LiveBattle {
@@ -102,8 +112,10 @@ export class LiveGameService {
   private lastEmitted = ''
   private state: LiveState = {
     status: 'off', message: null, host: '127.0.0.1', port: 55355, version: null,
-    partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null,
+    partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [],
   }
+  /** Pokémon currently fainted (one faint event each until healed) */
+  private faintedNow = new Set<number>()
   private battleAddress: number | null = null
   private opponentPartyAddress: number | null = null
   private nextBattleScanAt = 0
@@ -245,7 +257,25 @@ export class LiveGameService {
     }
     this.invalidPolls = 0
     this.knownPids = party.map((m) => m.pid)
+    for (const m of party) if (!m.isEgg && m.hp !== undefined) this.noteHp(m.pid, m.species, m.hp, 'party')
     this.update({ party, status: 'tracking', message: null, updatedAt: Date.now() })
+  }
+
+  /**
+   * Records a faint the first time a Pokémon is seen at 0 HP. During a battle
+   * the party copy isn't updated until the end, so only the party seen outside
+   * a battle can show it was healed.
+   */
+  private noteHp(pid: number, species: number, hp: number, source: 'party' | 'battle'): void {
+    if (hp > 0) {
+      if (source === 'party' && !this.state.battle) this.faintedNow.delete(pid)
+      return
+    }
+    if (this.faintedNow.has(pid)) return
+    this.faintedNow.add(pid)
+    const opponent = this.state.battle?.battlers.find((b) => b.side === 'opponent')
+    const event: FaintEvent = { pid, species, at: Date.now(), opponentSpecies: opponent?.species ?? null }
+    this.update({ faints: [...this.state.faints, event].slice(-50) })
   }
 
   private async checkBattle(client: RetroArchClient, token: number): Promise<void> {
@@ -265,6 +295,7 @@ export class LiveGameService {
         this.update({ battle: null })
         return
       }
+      for (const b of battlers) if (playerPids.has(b.pid)) this.noteHp(b.pid, b.species, b.hp, 'battle')
       let opponentParty = this.state.battle?.opponentParty ?? null
       if (this.opponentPartyAddress !== null) {
         const party = readParty(await client.readMemory(this.opponentPartyAddress, PARTY_BYTES))
