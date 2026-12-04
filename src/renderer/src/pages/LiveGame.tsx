@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLiveState, useLiveSuggestions } from '../hooks/useLive'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { gen4LocationName } from '../data/gen4Locations'
+import { MoveLink } from '../components/pokemon/MoveDetailModal'
 import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -49,10 +50,10 @@ function LiveMonCard({ mon, inBattle }: { mon: LiveMon; inBattle: boolean }) {
         {mon.moves.map((id, i) => {
           const m = moveDetails.get(String(id))
           return (
-            <div key={i} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0">
+            <MoveLink key={i} data={m} generation={4} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0 px-0.5 -mx-0.5">
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="truncate">{m ? formatName(m.name) : `move ${id}`}</span>
-            </div>
+            </MoveLink>
           )
         })}
       </div>

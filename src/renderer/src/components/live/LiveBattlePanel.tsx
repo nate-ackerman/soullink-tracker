@@ -6,7 +6,10 @@ import { Badge } from '../ui/Badge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { PokemonSprite } from '../pokemon/PokemonSprite'
 import { TypeBadge } from '../pokemon/TypeBadge'
-import { fetchPokemon, getPokemonTypes, useMoveDetailsBatch, type PokemonData } from '../../api/pokeapi'
+import { MoveLink } from '../pokemon/MoveDetailModal'
+import { fetchPokemon, getPokemonTypes, useMoveDetailsBatch, usePokemonSpecies, useEvolutionChain, type PokemonData, type ChainLink } from '../../api/pokeapi'
+import { useShallow } from 'zustand/react/shallow'
+import { useAppStore } from '../../store/appStore'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
 import type { LiveBattle, LiveBattleMon, LiveMon } from '../../types/live'
 
@@ -97,14 +100,14 @@ function BattlerCard({ b, data, nickname, targets }: {
         {b.moves.map((id, i) => {
           const m = moves.get(String(id))
           return (
-            <div key={i} className="flex items-center gap-1.5 text-[11px] text-text-primary min-w-0">
+            <MoveLink key={i} data={m} generation={GEN} className="w-full flex items-center gap-1.5 text-[11px] text-text-primary min-w-0 px-1 -mx-1 py-0.5">
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="capitalize truncate">{m ? formatName(m.name) : `move ${id}`}</span>
               {m && isDamagingMove(m) && targets.map((t) => (
                 <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(m.type.name, t.types, GEN)} /></span>
               ))}
               <span className="ml-auto text-text-muted tabular-nums">{b.pp[i]}{m?.pp ? `/${m.pp}` : ''} PP</span>
-            </div>
+            </MoveLink>
           )
         })}
       </div>
@@ -129,6 +132,42 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
         )
       })}
     </div>
+  )
+}
+
+function chainIds(link: ChainLink, out = new Set<number>()): Set<number> {
+  const id = Number(link.species.url.match(/\/(\d+)\/?$/)?.[1])
+  if (id) out.add(id)
+  link.evolves_to.forEach((l) => chainIds(l, out))
+  return out
+}
+
+/** For a wild Pokémon: has anyone in the run already caught one of its evolution line? */
+function WildDupeInfo({ species, name }: { species: number; name: string }) {
+  const { catches, players } = useAppStore(useShallow((s) => ({ catches: s.catches, players: s.players })))
+  const { data: speciesData } = usePokemonSpecies(species)
+  const { data: chain } = useEvolutionChain(speciesData?.evolution_chain?.url ?? '')
+  const family = useMemo(() => (chain ? chainIds(chain.chain) : new Set([species])), [chain, species])
+  const caught = catches.filter((c) => c.pokemon_id && family.has(c.pokemon_id) && c.status !== 'failed')
+  if (!chain) return null
+  return (
+    <p className="text-xs">
+      {caught.length === 0 ? (
+        <span className="text-green-400">No <span className="capitalize">{formatName(name)}</span> line caught in this run yet.</span>
+      ) : (
+        <span className="text-amber-400">
+          Already caught in this run:{' '}
+          {caught.map((c, i) => (
+            <span key={c.id}>
+              {i > 0 && ', '}
+              <span className="capitalize">{c.nickname || formatName(c.pokemon_name ?? '?')}</span>
+              {players.length > 1 && ` (${players.find((p) => p.id === c.player_id)?.name ?? '?'})`}
+              {c.status === 'dead' && ' †'}
+            </span>
+          ))}
+        </span>
+      )}
+    </p>
   )
 }
 
@@ -164,9 +203,15 @@ export function LiveBattlePanel({ battle, party }: { battle: LiveBattle | null; 
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Swords className="w-4 h-4 text-red-400" /> Battle <Badge variant="danger">In battle</Badge>
+          {battle.kind && (
+            <Badge variant={battle.kind === 'wild' ? 'success' : 'warning'}>{battle.kind === 'wild' ? 'Wild' : 'Trainer'}</Badge>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        {battle.kind === 'wild' && sides[1][0] && (
+          <WildDupeInfo species={sides[1][0].species} name={typesOf(sides[1][0]).name} />
+        )}
         <div className="grid grid-cols-2 gap-3">
           {sides.map((list, i) => (
             <div key={i} className="space-y-2">

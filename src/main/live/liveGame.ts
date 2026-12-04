@@ -64,6 +64,8 @@ export interface LiveBattle {
   battlers: BattleMon[]
   /** The opponent's whole party, if found (a wild Pokémon is a party of one) */
   opponentParty: DecodedMon[] | null
+  /** Wild Pokémon carry your trainer ID until caught; a trainer's don't. Null if unknown. */
+  kind: 'wild' | 'trainer' | null
 }
 
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
@@ -180,7 +182,8 @@ export class LiveGameService {
       `candidates: ${s.candidates.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}]`).join('  ') || '-'}`,
       `party: ${s.party.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} moves[${m.moves.join(',')}] met${m.metLocation}`).join(' | ') || '-'}`,
       `battle: ${s.battle ? `0x${s.battle.arrayAddress.toString(16)} ` + s.battle.battlers.map((b) => `#${b.battler} ${b.species} lv${b.level} hp${b.hp}/${b.maxHp} st${b.status} stages[${b.statStages?.join(',') ?? '?'}] moves[${b.moves.join(',')}] pp[${b.pp.join(',')}]`).join(' | ') : '-'}`,
-      `opponent party: ${s.battle?.opponentParty?.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp}`).join(' | ') ?? '-'}`,
+      `battle kind: ${s.battle?.kind ?? '-'}  your OT: ${this.playerOt() ?? '-'}`,
+      `opponent party: ${s.battle?.opponentParty?.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} ot${m.otId}:${m.otSecretId} met${m.metLocation}`).join(' | ') ?? '-'}`,
     ]
     const scan = this.lastBattleScan
     if (scan) {
@@ -278,6 +281,22 @@ export class LiveGameService {
     this.update({ faints: [...this.state.faints, event].slice(-50) })
   }
 
+  /** Your trainer ID (id + secret id), the one most of your party carries */
+  private playerOt(): string | null {
+    const counts = new Map<string, number>()
+    for (const m of this.state.party) {
+      const k = `${m.otId}:${m.otSecretId}`
+      counts.set(k, (counts.get(k) ?? 0) + 1)
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  }
+
+  private battleKind(opponentParty: DecodedMon[] | null): LiveBattle['kind'] {
+    const ot = this.playerOt()
+    if (!opponentParty?.length || !ot) return null
+    return opponentParty.every((m) => `${m.otId}:${m.otSecretId}` === ot) ? 'wild' : 'trainer'
+  }
+
   private async checkBattle(client: RetroArchClient, token: number): Promise<void> {
     const playerPids = new Set(this.knownPids)
 
@@ -302,7 +321,7 @@ export class LiveGameService {
         if (token !== this.runToken) return
         opponentParty = party && party.some((m) => battlers.some((b) => b.pid === m.pid)) ? party : null
       }
-      this.update({ battle: { arrayAddress, battlers, opponentParty } })
+      this.update({ battle: { arrayAddress, battlers, opponentParty, kind: this.battleKind(opponentParty) } })
       return
     }
 
@@ -319,12 +338,9 @@ export class LiveGameService {
     const opp = scan.otherParties.find((p) => p.pids.includes(scan.battlers[1].pid))
     this.battleAddress = scan.arrayAddress
     this.opponentPartyAddress = opp?.address ?? null
+    const opponentParty = opp ? readParty(ram, opp.address - MAIN_RAM) : null
     this.update({
-      battle: {
-        arrayAddress: scan.arrayAddress,
-        battlers: scan.battlers,
-        opponentParty: opp ? readParty(ram, opp.address - MAIN_RAM) : null,
-      },
+      battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: this.battleKind(opponentParty) },
     })
   }
 }

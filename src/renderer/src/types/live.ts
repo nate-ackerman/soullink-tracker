@@ -75,4 +75,5 @@ export interface LiveBattle {
   arrayAddress: number
   battlers: LiveBattleMon[]
   opponentParty: LiveMon[] | null
+  kind: 'wild' | 'trainer' | null
 }
