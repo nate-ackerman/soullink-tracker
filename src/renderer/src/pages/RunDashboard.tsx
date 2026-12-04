@@ -7,6 +7,7 @@ import { Badge } from '../components/ui/Badge'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { getGameById } from '../data/games'
 import { usePokemonSpecies, useEvolutionChain, usePokemonByName } from '../api/pokeapi'
@@ -125,7 +126,7 @@ interface MarkDeathModalProps {
 }
 
 function MarkDeathModal({ activeLinks, prefillRoute, onConfirm, onClose }: MarkDeathModalProps) {
-  const { catches, players, levelCap } = useAppStore()
+  const { catches, players, levelCap } = useAppStore(useShallow((s) => ({ catches: s.catches, players: s.players, levelCap: s.levelCap })))
   const [selectedLinkId, setSelectedLinkId] = useState<string>('')
   const [route, setRoute] = useState(prefillRoute ?? '')
   const [saving, setSaving] = useState(false)
@@ -242,11 +243,7 @@ const isImportant = (g: { kind?: string }) =>
 
 export function RunDashboard() {
   const navigate = useNavigate()
-  const {
-    activeRun, activeRunId, players, catches, soulLinks, partySlots,
-    loadRunData, levelCap, setLevelCap, battleRecords, refreshBattles,
-    optimisticAddBattle, optimisticUpdateBattle,
-  } = useAppStore()
+  const { activeRun, activeRunId, players, catches, soulLinks, partySlots, loadRunData, refreshRun, refreshCatches, refreshSoulLinks, refreshParty, levelCap, setLevelCap, battleRecords, refreshBattles, optimisticAddBattle, optimisticUpdateBattle } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, activeRunId: s.activeRunId, players: s.players, catches: s.catches, soulLinks: s.soulLinks, partySlots: s.partySlots, loadRunData: s.loadRunData, refreshRun: s.refreshRun, refreshCatches: s.refreshCatches, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, levelCap: s.levelCap, setLevelCap: s.setLevelCap, battleRecords: s.battleRecords, refreshBattles: s.refreshBattles, optimisticAddBattle: s.optimisticAddBattle, optimisticUpdateBattle: s.optimisticUpdateBattle })))
   const api = useApi()
 
   const [showDeathModal, setShowDeathModal] = useState(false)
@@ -255,7 +252,10 @@ export function RunDashboard() {
   const [showTeamModal, setShowTeamModal] = useState(false)
 
   useEffect(() => {
-    if (activeRunId) loadRunData(activeRunId)
+    // setActiveRun() already loads the run; only load here if that hasn't happened
+    // (re-loading on every Dashboard visit refetched every table for nothing)
+    if (activeRunId && activeRun?.id !== activeRunId) loadRunData(activeRunId)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRunId])
 
   // Derive level cap from battle progression whenever run or battles change
@@ -428,13 +428,13 @@ export function RunDashboard() {
     })
     if (allPartyDead) {
       await api.runs.update(activeRunId, { status: 'failed' })
-      if (activeRunId) await loadRunData(activeRunId)
+      await refreshRun()
     }
   }
 
   async function handleMarkDeath(catchId: string, route: string) {
     await api.catches.kill(catchId, route)
-    if (activeRunId) await loadRunData(activeRunId)
+    await Promise.all([refreshCatches(), refreshSoulLinks(), refreshParty()])
   }
 
   function openBattleDeath() {

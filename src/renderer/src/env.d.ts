@@ -37,6 +37,8 @@ interface API {
     delete(id: string): Promise<void>
   }
   party: {
+    getByRun(runId: string): Promise<PartySlot[]>
+    replaceAll(runId: string, slots: { player_id: string; slot: number; catch_id: string }[]): Promise<PartySlot[]>
     getByPlayer(runId: string, playerId: string): Promise<PartySlot[]>
     setSlot(runId: string, playerId: string, slot: number, catchId: string): Promise<PartySlot>
     clearSlot(runId: string, playerId: string, slot: number): Promise<void>

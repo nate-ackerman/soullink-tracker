@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { PokemonAutocomplete } from './PokemonAutocomplete'
 import { useApi } from '../../lib/useApi'
 import { useAppStore } from '../../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { usePokemonByName } from '../../api/pokeapi'
 import type { Catch } from '../../types'
 
@@ -20,7 +21,7 @@ export function EditPokemonModal({
   const [loading, setLoading] = useState(false)
   const prevId = useRef<string | undefined>()
   const api = useApi()
-  const { optimisticUpdateCatch } = useAppStore()
+  const { optimisticUpdateCatch } = useAppStore(useShallow((s) => ({ optimisticUpdateCatch: s.optimisticUpdateCatch })))
   const { data: resolved } = usePokemonByName(pokemonName)
 
   // Reset state when a different catch is opened

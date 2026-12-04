@@ -10,6 +10,7 @@ import { ScrollArea } from '../components/ui/ScrollArea'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { StatusBadge } from '../components/pokemon/StatusBadge'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { getGameById } from '../data/games'
 import type { RouteInfo } from '../data/games'
@@ -61,7 +62,7 @@ function LogCatchModal({ open, onClose, routeId, player, runId, defaultLevel, on
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
   const api = useApi()
-  const { optimisticAddCatch } = useAppStore()
+  const { optimisticAddCatch } = useAppStore(useShallow((s) => ({ optimisticAddCatch: s.optimisticAddCatch })))
 
   const { data: resolved } = usePokemonByName(pokemonName)
 
@@ -409,11 +410,7 @@ function RouteStatusBadge({ status }: { status: RouteStatus }) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function RouteTracker() {
-  const {
-    activeRun, players, catches, soulLinks, activeRunId, levelCap, battleRecords,
-    refreshRun, refreshCatches, refreshSoulLinks, refreshParty,
-    optimisticAddCatch, optimisticUpdateCatch, optimisticUpdateNickname,
-  } = useAppStore()
+  const { activeRun, players, catches, soulLinks, activeRunId, levelCap, battleRecords, refreshRun, refreshCatches, refreshSoulLinks, refreshParty, optimisticAddCatch, optimisticUpdateCatch, optimisticUpdateNickname } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks, activeRunId: s.activeRunId, levelCap: s.levelCap, battleRecords: s.battleRecords, refreshRun: s.refreshRun, refreshCatches: s.refreshCatches, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, optimisticAddCatch: s.optimisticAddCatch, optimisticUpdateCatch: s.optimisticUpdateCatch, optimisticUpdateNickname: s.optimisticUpdateNickname })))
   const api = useApi()
   const [selectedRoute, setSelectedRoute] = useSessionState<string | null>('routes_selectedRoute', null)
   const [searchQuery, setSearchQuery] = useSessionState('routes_search', '')

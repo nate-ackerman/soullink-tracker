@@ -508,6 +508,25 @@ export function dbDeleteSoulLink(id: string) {
 
 // ── Party Slots ───────────────────────────────────────────────────────────────
 
+export function dbGetPartyByRun(runId: string) {
+  const database = getDb()
+  return database
+    .prepare('SELECT * FROM party_slots WHERE run_id = ? ORDER BY slot')
+    .all(runId)
+}
+
+// Replaces every party slot in the run in a single transaction
+// (used when loading a saved party or a past battle party).
+export function dbReplaceParty(runId: string, slots: { player_id: string; slot: number; catch_id: string }[]) {
+  const database = getDb()
+  const insert = database.prepare('INSERT INTO party_slots (id, run_id, player_id, catch_id, slot) VALUES (?, ?, ?, ?, ?)')
+  database.transaction(() => {
+    database.prepare('DELETE FROM party_slots WHERE run_id = ?').run(runId)
+    for (const s of slots) insert.run(uuidv4(), runId, s.player_id, s.catch_id, s.slot)
+  })()
+  return dbGetPartyByRun(runId)
+}
+
 export function dbGetPartyByPlayer(runId: string, playerId: string) {
   const database = getDb()
   return database

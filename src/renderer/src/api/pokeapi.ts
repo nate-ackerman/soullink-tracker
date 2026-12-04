@@ -1,5 +1,7 @@
-import { useQuery, useQueries, type QueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import { useQuery, useQueries, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { getTypeMatchups } from '../data/typeColors'
+import { resolveEvolutionAtLevel, resolveFullEvolution } from '../utils/evolutionUtils'
 
 const BASE_URL = 'https://pokeapi.co/api/v2'
 
@@ -15,6 +17,134 @@ async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`PokéAPI error: ${res.status} ${url}`)
   return res.json()
+}
+
+// ── Payload slimming ──────────────────────────────────────────────────────────
+// PokéAPI responses are large (every sprite variant, every language, every game
+// up to Gen 9, and for moves the full learned_by_pokemon list). They are kept in
+// memory and persisted to localStorage, so storing them whole fills the storage
+// quota after a few dozen entries and makes startup parse megabytes of JSON.
+// These functions keep only the fields this app reads.
+
+// Version groups the app can ever look at (Gen 1–7)
+const SUPPORTED_VERSION_GROUPS = new Set([
+  'red-blue', 'yellow', 'gold-silver', 'crystal', 'ruby-sapphire', 'emerald', 'firered-leafgreen',
+  'diamond-pearl', 'platinum', 'heartgold-soulsilver', 'black-white', 'black-2-white-2',
+  'x-y', 'omega-ruby-alpha-sapphire', 'sun-moon', 'ultra-sun-ultra-moon',
+])
+
+const isEn = (e: { language: { name: string } }) => e.language.name === 'en'
+// Keep English entries; if a resource has none, keep everything so fallbacks still work
+function enOnly<T extends { language: { name: string } }>(entries: T[] | undefined): T[] {
+  if (!entries) return []
+  const en = entries.filter(isEn)
+  return en.length > 0 ? en : entries
+}
+
+export function slimPokemon(raw: any): PokemonData {
+  if (!raw || raw.__slim) return raw
+  return {
+    __slim: true,
+    id: raw.id,
+    name: raw.name,
+    types: raw.types,
+    past_types: raw.past_types ?? [],
+    sprites: { front_default: raw.sprites?.front_default ?? null, front_shiny: raw.sprites?.front_shiny ?? null },
+    stats: (raw.stats ?? []).map((s: any) => ({ base_stat: s.base_stat, stat: { name: s.stat.name } })),
+    moves: (raw.moves ?? [])
+      .map((m: any) => ({
+        move: { name: m.move.name, url: m.move.url },
+        version_group_details: m.version_group_details
+          .filter((d: any) => SUPPORTED_VERSION_GROUPS.has(d.version_group.name))
+          .map((d: any) => ({
+            level_learned_at: d.level_learned_at,
+            move_learn_method: { name: d.move_learn_method.name },
+            version_group: { name: d.version_group.name },
+          })),
+      }))
+      .filter((m: any) => m.version_group_details.length > 0),
+    height: raw.height,
+    weight: raw.weight,
+    base_experience: raw.base_experience,
+    species: raw.species,
+    abilities: raw.abilities,
+  } as PokemonData
+}
+
+function slimSpecies(raw: any): PokemonSpeciesData {
+  if (!raw || raw.__slim) return raw
+  return {
+    __slim: true,
+    id: raw.id,
+    name: raw.name,
+    capture_rate: raw.capture_rate,
+    base_happiness: raw.base_happiness,
+    is_legendary: raw.is_legendary,
+    is_mythical: raw.is_mythical,
+    generation: raw.generation,
+    flavor_text_entries: enOnly(raw.flavor_text_entries),
+    genera: enOnly(raw.genera),
+    evolution_chain: raw.evolution_chain,
+  } as PokemonSpeciesData
+}
+
+function slimMove(raw: any): MoveData {
+  if (!raw || raw.__slim) return raw
+  return {
+    __slim: true,
+    id: raw.id,
+    name: raw.name,
+    type: raw.type,
+    damage_class: raw.damage_class,
+    power: raw.power,
+    accuracy: raw.accuracy,
+    pp: raw.pp,
+    effect_chance: raw.effect_chance,
+    effect_entries: enOnly(raw.effect_entries),
+    effect_changes: (raw.effect_changes ?? []).map((c: any) => ({ version_group: c.version_group, effect_entries: enOnly(c.effect_entries) })),
+    machines: (raw.machines ?? []).filter((m: any) => SUPPORTED_VERSION_GROUPS.has(m.version_group.name)),
+  } as MoveData
+}
+
+function slimAbility(raw: any): AbilityData {
+  if (!raw || raw.__slim) return raw
+  return {
+    __slim: true,
+    id: raw.id,
+    name: raw.name,
+    effect_entries: enOnly(raw.effect_entries),
+    effect_changes: (raw.effect_changes ?? []).map((c: any) => ({ version_group: c.version_group, effect_entries: enOnly(c.effect_entries) })),
+    flavor_text_entries: enOnly(raw.flavor_text_entries),
+  } as AbilityData
+}
+
+/** Slims a cached entry restored from localStorage that was saved before slimming existed. */
+export function slimCachedQueryData(root: string, data: any): any {
+  switch (root) {
+    case 'pokemon': return slimPokemon(data)
+    case 'pokemon-species':
+    case 'pokemon-species-name': return slimSpecies(data)
+    case 'move': return slimMove(data)
+    case 'ability': return slimAbility(data)
+    default: return data
+  }
+}
+
+export const fetchPokemon = (idOrName: number | string) =>
+  fetchJson<any>(`${BASE_URL}/pokemon/${String(idOrName).toLowerCase()}`).then(slimPokemon)
+export const fetchSpecies = (idOrName: number | string) =>
+  fetchJson<any>(`${BASE_URL}/pokemon-species/${idOrName}`).then(slimSpecies)
+const fetchMove = (name: string) => fetchJson<any>(`${BASE_URL}/move/${name}`).then(slimMove)
+const fetchAbility = (name: string) => fetchJson<any>(`${BASE_URL}/ability/${name}`).then(slimAbility)
+export const fetchEvolutionChain = (url: string) => fetchJson<EvolutionChainData>(url)
+
+// useQueries() returns a brand-new array on every render, so using it as a
+// useMemo dependency recomputes on every render. This returns the data array
+// with a stable identity that only changes when some query's data changes.
+export function useStableQueryData<T>(results: UseQueryResult<T>[]): (T | undefined)[] {
+  const signature = results.map((r) => `${r.dataUpdatedAt}`).join('|')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => results.map((r) => r.data), [signature])
 }
 
 export const GEN_NAME_TO_NUM: Record<string, number> = {
@@ -144,7 +274,7 @@ export interface MachineData {
 export function usePokemonByName(name: string) {
   return useQuery({
     queryKey: ['pokemon', name.toLowerCase()],
-    queryFn: () => fetchJson<PokemonData>(`${BASE_URL}/pokemon/${name.toLowerCase()}`),
+    queryFn: () => fetchPokemon(name),
     enabled: !!name && name.length > 0,
     staleTime: Infinity,
     retry: 1
@@ -155,7 +285,7 @@ export function usePokemonByName(name: string) {
 export function prefetchPokemonById(queryClient: QueryClient, id: number): Promise<void> {
   return queryClient.prefetchQuery({
     queryKey: ['pokemon', id],
-    queryFn: () => fetchJson<PokemonData>(`${BASE_URL}/pokemon/${id}`),
+    queryFn: () => fetchPokemon(id),
     staleTime: Infinity,
   })
 }
@@ -163,7 +293,7 @@ export function prefetchPokemonById(queryClient: QueryClient, id: number): Promi
 export function usePokemonById(id: number) {
   return useQuery({
     queryKey: ['pokemon', id],
-    queryFn: () => fetchJson<PokemonData>(`${BASE_URL}/pokemon/${id}`),
+    queryFn: () => fetchPokemon(id),
     enabled: !!id && id > 0,
     staleTime: Infinity,
     retry: 1
@@ -195,7 +325,7 @@ export function usePokemonSearch(query: string) {
 export function usePokemonSpecies(id: number) {
   return useQuery({
     queryKey: ['pokemon-species', id],
-    queryFn: () => fetchJson<PokemonSpeciesData>(`${BASE_URL}/pokemon-species/${id}`),
+    queryFn: () => fetchSpecies(id),
     enabled: !!id && id > 0,
     staleTime: Infinity,
     retry: 1
@@ -207,7 +337,7 @@ export function usePokemonSpeciesBatch(names: string[]): Map<string, PokemonSpec
   const results = useQueries({
     queries: names.map((name) => ({
       queryKey: ['pokemon-species-name', name],
-      queryFn: () => fetchJson<PokemonSpeciesData>(`${BASE_URL}/pokemon-species/${name}`),
+      queryFn: () => fetchSpecies(name),
       staleTime: Infinity,
       enabled: !!name,
     })),
@@ -226,7 +356,7 @@ export function usePokemonByNameBatch(names: string[]): Map<string, PokemonData>
   const results = useQueries({
     queries: names.map((name) => ({
       queryKey: ['pokemon', name.toLowerCase()],
-      queryFn: () => fetchJson<PokemonData>(`${BASE_URL}/pokemon/${name.toLowerCase()}`),
+      queryFn: () => fetchPokemon(name),
       staleTime: Infinity,
       enabled: !!name,
       retry: 1,
@@ -346,7 +476,7 @@ export function extractMovesForGeneration(data: PokemonData, gameId: string, gen
 export function useMoveDetails(moveName: string) {
   return useQuery({
     queryKey: ['move', moveName],
-    queryFn: () => fetchJson<MoveData>(`${BASE_URL}/move/${moveName}`),
+    queryFn: () => fetchMove(moveName),
     enabled: !!moveName,
     staleTime: Infinity
   })
@@ -376,7 +506,7 @@ export function useMoveDetailsBatch(moveNames: string[]): Map<string, MoveData> 
   const results = useQueries({
     queries: moveNames.map((name) => ({
       queryKey: ['move', name],
-      queryFn: () => fetchJson<MoveData>(`${BASE_URL}/move/${name}`),
+      queryFn: () => fetchMove(name),
       staleTime: Infinity,
       enabled: !!name,
     })),
@@ -393,7 +523,7 @@ export function useAbilityBatch(abilityNames: string[]): Map<string, AbilityData
   const results = useQueries({
     queries: abilityNames.map((name) => ({
       queryKey: ['ability', name],
-      queryFn: () => fetchJson<AbilityData>(`${BASE_URL}/ability/${name}`),
+      queryFn: () => fetchAbility(name),
       staleTime: Infinity,
       enabled: !!name,
     })),
@@ -418,9 +548,147 @@ export function useTypeMatchup(types: string[], generation = 6) {
 export function useEvolutionChain(url: string) {
   return useQuery({
     queryKey: ['evolution-chain', url],
-    queryFn: () => fetchJson<EvolutionChainData>(url),
+    queryFn: () => fetchEvolutionChain(url),
     enabled: !!url,
     staleTime: Infinity,
     retry: 1,
   })
+}
+
+// ── Resolved (evolution-aware) Pokémon data for a list of catches ─────────────
+
+export interface ResolvedPokemon {
+  /** Data for the species as caught */
+  base: PokemonData
+  /** Form the Pokémon will be at the current level cap (or `base` if none / still loading) */
+  display: PokemonData
+  /** Base stat total of `display` */
+  bst: number
+  /** Generation-correct types of `display` */
+  displayTypes: string[]
+  /** Generation-correct types of `base` */
+  baseTypes: string[]
+}
+
+const bstOf = (d: PokemonData) => d.stats.reduce((sum, s) => sum + s.base_stat, 0)
+
+/**
+ * Fetches and resolves every Pokémon in `entries` in one place: base data,
+ * species → evolution chain → evolved form at the level cap. Replaces a set of
+ * per-card hooks (3–4 queries per card) with a single batched pipeline whose
+ * output has a stable identity between renders.
+ *
+ * `allLoaded` is true once every entry's base data and evolution (if any) has
+ * settled — use it to avoid running expensive calculations twice.
+ */
+export function useResolvedPokemon(
+  entries: { id: number | null | undefined; name: string | null | undefined }[],
+  opts: { levelCap: number | null; guaranteedLevel: number | null; generation: number; enabled?: boolean },
+): { map: Map<number, ResolvedPokemon>; allLoaded: boolean } {
+  const { levelCap, guaranteedLevel, generation, enabled = true } = opts
+  const evolveEnabled = levelCap !== null || guaranteedLevel !== null
+
+  // id → caught species name (first one wins; same id ⇒ same species)
+  const entryKey = entries.map((e) => `${e.id ?? 0}:${e.name ?? ''}`).join(',')
+  const { ids, nameById } = useMemo(() => {
+    const nameById = new Map<number, string>()
+    for (const e of entries) {
+      if (e.id && e.id > 0 && !nameById.has(e.id)) nameById.set(e.id, e.name ?? '')
+    }
+    return { ids: [...nameById.keys()], nameById }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryKey])
+
+  const baseResults = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['pokemon', id],
+      queryFn: () => fetchPokemon(id),
+      staleTime: Infinity,
+      enabled,
+    })),
+  })
+  const speciesResults = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['pokemon-species', id],
+      queryFn: () => fetchSpecies(id),
+      staleTime: Infinity,
+      enabled: enabled && evolveEnabled,
+    })),
+  })
+  const baseData = useStableQueryData(baseResults)
+  const speciesData = useStableQueryData(speciesResults)
+
+  const chainUrls = useMemo(
+    () => [...new Set(speciesData.map((d) => d?.evolution_chain?.url).filter((u): u is string => !!u))],
+    [speciesData],
+  )
+  const chainResults = useQueries({
+    queries: chainUrls.map((url) => ({
+      queryKey: ['evolution-chain', url],
+      queryFn: () => fetchEvolutionChain(url),
+      staleTime: Infinity,
+      enabled,
+    })),
+  })
+  const chainData = useStableQueryData(chainResults)
+
+  // id → evolved species name ('' when no evolution applies)
+  const evolvedNameById = useMemo(() => {
+    const map = new Map<number, string>()
+    if (!evolveEnabled) return map
+    const chainByUrl = new Map<string, ChainLink>()
+    chainUrls.forEach((url, i) => { const d = chainData[i]; if (d) chainByUrl.set(url, d.chain) })
+    ids.forEach((id, i) => {
+      const name = nameById.get(id)
+      const chain = chainByUrl.get(speciesData[i]?.evolution_chain?.url ?? '')
+      if (!name || !chain) return
+      let evolved = name
+      if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
+        evolved = resolveFullEvolution(chain, name)
+      } else if (levelCap !== null) {
+        evolved = resolveEvolutionAtLevel(chain, name, levelCap)
+      }
+      if (evolved !== name) map.set(id, evolved)
+    })
+    return map
+  }, [ids, nameById, speciesData, chainUrls, chainData, levelCap, guaranteedLevel, evolveEnabled])
+
+  const evolvedNames = useMemo(() => [...new Set(evolvedNameById.values())], [evolvedNameById])
+  const evolvedResults = useQueries({
+    queries: evolvedNames.map((name) => ({
+      queryKey: ['pokemon', name.toLowerCase()],
+      queryFn: () => fetchPokemon(name),
+      staleTime: Infinity,
+      enabled,
+    })),
+  })
+  const evolvedData = useStableQueryData(evolvedResults)
+
+  const settled = (r: UseQueryResult<unknown>) => r.data !== undefined || r.isError
+  const allLoaded =
+    enabled &&
+    baseResults.every(settled) &&
+    (!evolveEnabled || (speciesResults.every(settled) && chainResults.every(settled) && evolvedResults.every(settled)))
+
+  const map = useMemo(() => {
+    const evolvedByName = new Map<string, PokemonData>()
+    evolvedNames.forEach((n, i) => { const d = evolvedData[i]; if (d) evolvedByName.set(n.toLowerCase(), d) })
+    const out = new Map<number, ResolvedPokemon>()
+    ids.forEach((id, i) => {
+      const base = baseData[i]
+      if (!base) return
+      const evolvedName = evolvedNameById.get(id)
+      const display = (evolvedName && evolvedByName.get(evolvedName.toLowerCase())) || base
+      out.set(id, {
+        base,
+        display,
+        bst: bstOf(display),
+        displayTypes: getPokemonTypes(display, generation),
+        baseTypes: getPokemonTypes(base, generation),
+      })
+    })
+    return out
+  }, [ids, baseData, evolvedNameById, evolvedNames, evolvedData, generation])
+
+  return { map, allLoaded }
 }

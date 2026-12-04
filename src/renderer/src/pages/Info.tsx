@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Tabs, TabContent } from '../components/ui/Tabs'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { getTypeMatchups, getTypesForGeneration, getTypeColor } from '../data/typeColors'
 
 // ── Type abbreviations for column headers ─────────────────────────────────────
@@ -227,7 +228,7 @@ const INFO_TABS = [
 ]
 
 export function Info() {
-  const { activeRun } = useAppStore()
+  const { activeRun } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun })))
   const generation = activeRun?.generation ?? 6
   const [activeTab, setActiveTab] = useState('type-chart')
 

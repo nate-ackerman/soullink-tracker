@@ -34,6 +34,9 @@ const api = {
     delete: (id: string) => ipcRenderer.invoke('soulLinks:delete', id)
   },
   party: {
+    getByRun: (runId: string) => ipcRenderer.invoke('party:getByRun', runId),
+    replaceAll: (runId: string, slots: { player_id: string; slot: number; catch_id: string }[]) =>
+      ipcRenderer.invoke('party:replaceAll', runId, slots),
     getByPlayer: (runId: string, playerId: string) => ipcRenderer.invoke('party:getByPlayer', runId, playerId),
     setSlot: (runId: string, playerId: string, slot: number, catchId: string) =>
       ipcRenderer.invoke('party:setSlot', runId, playerId, slot, catchId),

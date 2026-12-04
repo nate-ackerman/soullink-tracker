@@ -1,27 +1,25 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback, createContext, useContext, memo } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
 import { useNavigate } from 'react-router-dom'
 import { Plus, X, Link2, AlertTriangle } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 
-import { useQueries } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { Tabs, TabContent } from '../components/ui/Tabs'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
-import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { useAppStore } from '../store/appStore'
 import { useApi } from '../lib/useApi'
-import { usePokemonById, usePokemonSpecies, useEvolutionChain, usePokemonByName, getPokemonTypes } from '../api/pokeapi'
-import type { PokemonData, PokemonSpeciesData, EvolutionChainData } from '../api/pokeapi'
+import { useResolvedPokemon } from '../api/pokeapi'
+import type { ResolvedPokemon } from '../api/pokeapi'
 import { formatPokemonName } from '../utils/cn'
-import { resolveEvolutionAtLevel, resolveFullEvolution } from '../utils/evolutionUtils'
 import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
 import { getGameById } from '../data/games'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
 import type { GymLeader } from '../data/games'
-import type { Catch, Player, SoulLink, PartySlot, BattleRecord, SavedParty } from '../types'
+import type { Catch, Player, SoulLink, PartySlot, BattleRecord, SavedParty, PartySnapshot } from '../types'
 
 // Rating thresholds based on net-weak type count (weaknesses.length after netting)
 const RATING_THRESHOLDS: [number, string, string][] = [
@@ -32,159 +30,236 @@ const RATING_THRESHOLDS: [number, string, string][] = [
   [Infinity, 'Below Average',      'bg-red-500/20 text-red-400 border-red-500/30'],
 ]
 
+// Layout constants shared by every link grid on this page
+const LABEL_W = 96   // px — player name column
+const COL_W   = 120  // px — each soul link column
+const GAP     = 10   // px — gap between columns
+const CARD_H  = 150  // px — slot card height
+
 // Normal/Flying Pokémon are treated as Flying primary for type-overlap purposes.
-// Uses generation-correct types so e.g. Granbull counts as Normal in Gen 1-5.
-function getEffectivePrimaryType(data: PokemonData, generation: number): string | null {
-  const types = getPokemonTypes(data, generation)
-  const primary = types[0] ?? null
-  const secondary = types[1] ?? null
+// Uses generation-correct types of the caught form so e.g. Granbull counts as Normal in Gen 1-5.
+function effectivePrimaryType(r: ResolvedPokemon | undefined): string | null {
+  if (!r) return null
+  const [primary = null, secondary = null] = r.baseTypes
   if (primary === 'normal' && secondary === 'flying') return 'flying'
   return primary
 }
 
-// ── Type badge loader ─────────────────────────────────────────────────────────
+// ── Shared page data ──────────────────────────────────────────────────────────
+// Everything the page's sub-components need to look up a catch or its resolved
+// Pokémon data. Computed once in PartyTracker instead of each card running its
+// own chain of PokéAPI queries.
 
-function PokemonTypes({ pokemonId }: { pokemonId: number | null }) {
-  const { data } = usePokemonById(pokemonId ?? 0)
-  const { activeRun } = useAppStore()
-  const generation = activeRun?.generation ?? 6
-  if (!data || !pokemonId) return null
-  const types = getPokemonTypes(data, generation)
+interface PartyData {
+  catchById: Map<string, Catch>
+  resolved: Map<number, ResolvedPokemon>
+  resolvedLoaded: boolean
+  players: Player[]
+  generation: number
+}
+
+const PartyDataContext = createContext<PartyData | null>(null)
+
+function usePartyData(): PartyData {
+  const ctx = useContext(PartyDataContext)
+  if (!ctx) throw new Error('usePartyData must be used inside PartyTracker')
+  return ctx
+}
+
+// ── Slot card ─────────────────────────────────────────────────────────────────
+
+type CardTone = 'party' | 'new' | 'existing'
+
+const SlotCard = memo(function SlotCard({ catch_, resolved, tone, onRemove, removeTitle }: {
+  catch_?: Catch
+  resolved?: ResolvedPokemon
+  tone: CardTone
+  onRemove?: (catchId: string) => void
+  removeTitle?: string
+}) {
+  const navigate = useNavigate()
+
+  if (!catch_) {
+    return (
+      <div className="rounded-lg border border-dashed border-border bg-elevated/20 flex items-center justify-center" style={{ height: CARD_H }}>
+        <span className="text-text-muted text-xs opacity-30">—</span>
+      </div>
+    )
+  }
+
+  const displayId = resolved?.display.id ?? catch_.pokemon_id
+  const displayName = resolved?.display.name ?? catch_.pokemon_name
+  const types = resolved?.displayTypes ?? []
+
+  const toneClass =
+    tone === 'party' ? 'border-accent-teal/30 pt-4'
+    : tone === 'new' ? 'border-accent-teal/50 pt-3'
+    : 'border-border opacity-60 pt-3'
+
   return (
-    <div className="flex gap-0.5 flex-wrap mt-0.5 justify-center">
-      {types.map((t) => <TypeBadge key={t} type={t} size="sm" />)}
+    <div
+      onClick={() => displayName && navigate('/learnset', { state: { pokemon: displayName } })}
+      className={`relative rounded-lg border bg-card px-2 pb-2 flex flex-col items-center gap-1 cursor-pointer hover:opacity-75 transition-opacity overflow-hidden ${toneClass}`}
+      style={{ height: CARD_H }}
+    >
+      {onRemove && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onRemove(catch_.id) }}
+          className="absolute top-1 right-1 p-0.5 rounded text-text-muted hover:text-red-400 hover:bg-elevated transition-colors"
+          title={removeTitle}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+      <PokemonSprite
+        pokemonId={displayId}
+        pokemonName={displayName}
+        size={56}
+        grayscale={catch_.status !== 'alive'}
+      />
+      <div className="text-center w-full flex flex-col items-center gap-0.5">
+        <p className="text-xs font-medium text-text-primary truncate capitalize w-full">
+          {formatPokemonName(displayName)}
+        </p>
+        {/* Fixed-height type area — always 2 rows tall so all cards match */}
+        <div className="flex justify-center gap-0.5 flex-wrap" style={{ minHeight: 38, alignContent: 'flex-start' }}>
+          {types.length > 0 && (
+            <div className="flex gap-0.5 flex-wrap mt-0.5 justify-center">
+              {types.map((t) => <TypeBadge key={t} type={t} size="sm" />)}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
+  )
+})
+
+// ── Link grid (soul links as columns, players as rows) ────────────────────────
+
+interface GridRow {
+  key: string
+  name: string
+  color: string
+  sub?: React.ReactNode
+  catchFor: (link: SoulLink) => Catch | undefined
+}
+
+function LinkGrid({ links, rows, toneFor, onRemove, removeTitle, mutedHeader }: {
+  links: SoulLink[]
+  rows: GridRow[]
+  toneFor: (link: SoulLink) => CardTone
+  onRemove?: (catchId: string) => void
+  removeTitle?: string
+  mutedHeader?: (link: SoulLink) => boolean
+}) {
+  const { resolved } = usePartyData()
+  return (
+    <>
+      {/* Soul link column headers — spacer matches the player label width exactly */}
+      <div className="flex mb-2" style={{ gap: GAP }}>
+        <div style={{ width: LABEL_W, flexShrink: 0 }} />
+        {links.map((link) => {
+          const muted = mutedHeader?.(link) ?? false
+          return (
+            <div key={link.id} style={{ width: COL_W, flexShrink: 0 }} className="flex items-center justify-center px-1">
+              {link.nickname
+                ? <span className={`text-xs font-semibold text-center leading-snug ${muted ? 'text-text-muted' : 'text-text-primary'}`}>"{link.nickname}"</span>
+                : <Link2 className={`w-3.5 h-3.5 ${muted ? 'text-text-muted' : 'text-accent-teal'}`} />}
+            </div>
+          )
+        })}
+      </div>
+
+      {/* One row per player */}
+      <div className="flex flex-col" style={{ gap: GAP }}>
+        {rows.map((row) => (
+          <div key={row.key} className="flex items-center" style={{ gap: GAP }}>
+            <div style={{ width: LABEL_W, flexShrink: 0 }} className="flex flex-col gap-1 pr-2">
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: row.color }} />
+                <span className="text-sm font-semibold truncate" style={{ color: row.color }}>{row.name}</span>
+              </div>
+              {row.sub}
+            </div>
+            {links.map((link) => {
+              const c = row.catchFor(link)
+              return (
+                <div key={link.id} style={{ width: COL_W, flexShrink: 0 }}>
+                  <SlotCard
+                    catch_={c}
+                    resolved={c?.pokemon_id ? resolved.get(c.pokemon_id) : undefined}
+                    tone={toneFor(link)}
+                    onRemove={onRemove}
+                    removeTitle={removeTitle}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 
-// ── Evolution lookup hook (3 hooks — call 6× for fixed count) ────────────────
-
-function useSlotEvolution(pokemonId: number, pokemonName: string | undefined, levelCap: number | null): PokemonData | null {
-  const { data: speciesData } = usePokemonSpecies(pokemonId)
-  const chainUrl = speciesData?.evolution_chain?.url ?? ''
-  const { data: chainData } = useEvolutionChain(chainUrl)
-  const { activeRun } = useAppStore()
-  const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
-
-  const evolvedName = useMemo(() => {
-    if (!chainData || !pokemonName) return ''
-    if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
-      const resolved = resolveFullEvolution(chainData.chain, pokemonName)
-      return resolved !== pokemonName ? resolved : ''
-    }
-    if (levelCap === null) return ''
-    const resolved = resolveEvolutionAtLevel(chainData.chain, pokemonName, levelCap)
-    return resolved !== pokemonName ? resolved : ''
-  }, [chainData, levelCap, pokemonName, guaranteedLevel])
-
-  const { data: evolvedData } = usePokemonByName(evolvedName)
-  return evolvedName && evolvedData ? evolvedData : null
+// Rows for the given players, with each link's member found by player id
+function playerRows(players: Player[], catchById: Map<string, Catch>, sub?: (p: Player) => React.ReactNode): GridRow[] {
+  return players.map((p) => ({
+    key: p.id,
+    name: p.name,
+    color: p.color,
+    sub: sub?.(p),
+    catchFor: (link) => {
+      const cid = link.catch_ids.find((id) => catchById.get(id)?.player_id === p.id)
+      return cid ? catchById.get(cid) : undefined
+    },
+  }))
 }
-
 
 // ── Soul link pair picker modal ───────────────────────────────────────────────
 
-interface SoulLinkPickerProps {
-  open: boolean
+function SoulLinkPicker({ onClose, runId, available, onAdded }: {
   onClose: () => void
   runId: string
+  available: SoulLink[]
   onAdded: (link: SoulLink) => void
-}
-
-function EvolvedPickerName({ c, levelCap }: { c: Catch; levelCap: number | null }) {
-  const evolvedData = useSlotEvolution(c.pokemon_id ?? 0, c.pokemon_name ?? undefined, levelCap)
-  const name = evolvedData?.name ?? c.pokemon_name
-  return <span className="text-xs font-medium text-text-primary capitalize">{formatPokemonName(name)}</span>
-}
-
-function SoulLinkPicker({ open, onClose, runId, onAdded }: SoulLinkPickerProps) {
-  const { soulLinks, catches, players, partySlots, activeRun, levelCap, refreshParty } = useAppStore()
+}) {
+  const { catchById, resolved, players } = usePartyData()
+  const { soulLinks, partySlots, activeRun, levelCap, refreshParty } = useAppStore(useShallow((s) => ({
+    soulLinks: s.soulLinks, partySlots: s.partySlots, activeRun: s.activeRun, levelCap: s.levelCap, refreshParty: s.refreshParty,
+  })))
   const api = useApi()
 
   const maxTypeLimit = activeRun?.ruleset.maxSharedTypeCount ?? 0
   const perTeamLimit = activeRun?.ruleset.maxSameTeamTypeCount ?? 0
 
-  const available = useMemo(() => {
-    const partyLinkIds = new Set(
-      soulLinks
-        .filter((sl) => sl.catch_ids.some((cid) => partySlots.some((ps) => ps.catch_id === cid)))
-        .map((sl) => sl.id)
-    )
-    return soulLinks.filter((sl) => sl.status === 'active' && !partyLinkIds.has(sl.id))
-  }, [soulLinks, partySlots])
+  const typeOfCatch = (cid: string) => {
+    const c = catchById.get(cid)
+    return c?.pokemon_id ? effectivePrimaryType(resolved.get(c.pokemon_id)) : null
+  }
 
-  // Load primary types for all party + available link Pokémon (cache hits after sprites load)
-  const allPokemonIds = useMemo(() => {
-    const partyIds = partySlots
-      .map((ps) => catches.find((c) => c.id === ps.catch_id)?.pokemon_id ?? 0)
-      .filter((id) => id > 0)
-    const linkIds = available.flatMap((link) =>
-      link.catch_ids.map((cid) => catches.find((c) => c.id === cid)?.pokemon_id ?? 0)
-    ).filter((id) => id > 0)
-    return [...new Set([...partyIds, ...linkIds])]
-  }, [partySlots, catches, available])
-
-  const typeResults = useQueries({
-    queries: allPokemonIds.map((id) => ({
-      queryKey: ['pokemon', id],
-      queryFn: async (): Promise<PokemonData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: open && id > 0,
-    })),
-  })
-
-  const generation = activeRun?.generation ?? 6
-
-  const primaryTypeMap = useMemo(() => {
-    const map = new Map<number, string>()
-    allPokemonIds.forEach((id, i) => {
-      const data = typeResults[i]?.data
-      if (data) {
-        const type = getEffectivePrimaryType(data, generation)
-        if (type) map.set(id, type)
-      }
-    })
-    return map
-  }, [typeResults, allPokemonIds])
-
-  const partyTypeCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    partySlots.forEach((ps) => {
-      const pokemonId = catches.find((c) => c.id === ps.catch_id)?.pokemon_id
-      if (!pokemonId) return
-      const type = primaryTypeMap.get(pokemonId)
-      if (type) counts.set(type, (counts.get(type) ?? 0) + 1)
-    })
-    return counts
-  }, [partySlots, catches, primaryTypeMap])
-
-  // Per-player type counts: Map<playerId, Map<type, count>>
-  const playerTypeCounts = useMemo(() => {
-    const map = new Map<string, Map<string, number>>()
-    partySlots.forEach((ps) => {
-      const catch_ = catches.find((c) => c.id === ps.catch_id)
-      if (!catch_?.pokemon_id) return
-      const type = primaryTypeMap.get(catch_.pokemon_id)
-      if (!type) return
-      if (!map.has(catch_.player_id)) map.set(catch_.player_id, new Map())
-      const counts = map.get(catch_.player_id)!
+  const { partyTypeCounts, playerTypeCounts } = useMemo(() => {
+    const team = new Map<string, number>()
+    const perPlayer = new Map<string, Map<string, number>>()
+    for (const ps of partySlots) {
+      const c = catchById.get(ps.catch_id)
+      const type = typeOfCatch(ps.catch_id)
+      if (!c || !type) continue
+      team.set(type, (team.get(type) ?? 0) + 1)
+      if (!perPlayer.has(c.player_id)) perPlayer.set(c.player_id, new Map())
+      const counts = perPlayer.get(c.player_id)!
       counts.set(type, (counts.get(type) ?? 0) + 1)
-    })
-    return map
-  }, [partySlots, catches, primaryTypeMap])
+    }
+    return { partyTypeCounts: team, playerTypeCounts: perPlayer }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partySlots, catchById, resolved])
 
   // Returns a violation message, or null if the link can safely be added
   function wouldViolate(link: SoulLink): string | null {
     if (maxTypeLimit) {
       const counts = new Map(partyTypeCounts)
       for (const cid of link.catch_ids) {
-        const pokemonId = catches.find((c) => c.id === cid)?.pokemon_id
-        if (!pokemonId) continue
-        const type = primaryTypeMap.get(pokemonId)
+        const type = typeOfCatch(cid)
         if (!type) continue
         const newCount = (counts.get(type) ?? 0) + 1
         if (newCount > maxTypeLimit) return `${type} (team-wide)`
@@ -196,12 +271,11 @@ function SoulLinkPicker({ open, onClose, runId, onAdded }: SoulLinkPickerProps) 
         [...playerTypeCounts.entries()].map(([pid, m]) => [pid, new Map(m)])
       )
       for (const cid of link.catch_ids) {
-        const catch_ = catches.find((c) => c.id === cid)
-        if (!catch_?.pokemon_id) continue
-        const type = primaryTypeMap.get(catch_.pokemon_id)
-        if (!type) continue
-        if (!perPlayer.has(catch_.player_id)) perPlayer.set(catch_.player_id, new Map())
-        const counts = perPlayer.get(catch_.player_id)!
+        const c = catchById.get(cid)
+        const type = typeOfCatch(cid)
+        if (!c || !type) continue
+        if (!perPlayer.has(c.player_id)) perPlayer.set(c.player_id, new Map())
+        const counts = perPlayer.get(c.player_id)!
         const newCount = (counts.get(type) ?? 0) + 1
         if (newCount > perTeamLimit) return `${type} (per-team)`
         counts.set(type, newCount)
@@ -220,7 +294,7 @@ function SoulLinkPicker({ open, onClose, runId, onAdded }: SoulLinkPickerProps) 
   const isSolo = players.length === 1
 
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={isSolo ? 'Add Pokémon to Party' : 'Add Soul Link to Party'} size="md">
+    <Modal open onOpenChange={(o) => !o && onClose()} title={isSolo ? 'Add Pokémon to Party' : 'Add Soul Link to Party'} size="md">
       <div className="space-y-2 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-text-muted text-center py-6">
@@ -231,7 +305,7 @@ function SoulLinkPicker({ open, onClose, runId, onAdded }: SoulLinkPickerProps) 
         ) : (
           available.map((link) => {
             const linkedCatches = link.catch_ids
-              .map((cid) => catches.find((c) => c.id === cid))
+              .map((cid) => catchById.get(cid))
               .filter(Boolean) as Catch[]
             const violation = wouldViolate(link)
             const blocked = violation !== null
@@ -256,12 +330,14 @@ function SoulLinkPicker({ open, onClose, runId, onAdded }: SoulLinkPickerProps) 
                   <div className="flex items-center gap-3 flex-wrap">
                     {linkedCatches.map((c, idx) => {
                       const p = players.find((pl) => pl.id === c.player_id)
+                      const r = c.pokemon_id ? resolved.get(c.pokemon_id) : undefined
+                      const name = r?.display.name ?? c.pokemon_name
                       return (
                         <div key={c.id} className="flex items-center gap-1.5">
                           {idx > 0 && <span className="text-text-muted text-xs">↔</span>}
-                          <EvolvedCatchSprite pokemonId={c.pokemon_id} pokemonName={c.pokemon_name} levelCap={levelCap} size={32} />
+                          <PokemonSprite pokemonId={r?.display.id ?? c.pokemon_id} pokemonName={name} size={32} />
                           <div>
-                            <EvolvedPickerName c={c} levelCap={levelCap} />
+                            <span className="text-xs font-medium text-text-primary capitalize">{formatPokemonName(name)}</span>
                             <div className="flex items-center gap-1">
                               <span className="text-[10px] text-text-muted">Lv. {levelCap ?? 5}</span>
                               {p && (
@@ -288,352 +364,56 @@ function SoulLinkPicker({ open, onClose, runId, onAdded }: SoulLinkPickerProps) 
   )
 }
 
-// ── Party slot card ───────────────────────────────────────────────────────────
-
-function PartySlotCard({
-  catch_,
-  onRemove,
-  evolvedTo,
-}: {
-  catch_?: Catch
-  onRemove: () => void
-  evolvedTo?: PokemonData
-  levelCap: number | null
-}) {
-  const CARD_H = 150
-  const navigate = useNavigate()
-  const { players } = useAppStore()
-
-  if (!catch_) {
-    return (
-      <div className="rounded-lg border border-dashed border-border bg-elevated/20 flex items-center justify-center" style={{ height: CARD_H }}>
-        <span className="text-text-muted text-xs opacity-30">—</span>
-      </div>
-    )
-  }
-
-  const displayId = evolvedTo?.id ?? catch_.pokemon_id
-  const displayName = evolvedTo?.name ?? catch_.pokemon_name
-
-  return (
-    <div
-      onClick={() => navigate('/learnset', { state: { pokemon: displayName ?? catch_.pokemon_name } })}
-      className="relative rounded-lg border border-accent-teal/30 bg-card px-2 pt-4 pb-2 flex flex-col items-center gap-1 cursor-pointer hover:opacity-75 transition-opacity overflow-hidden"
-      style={{ height: CARD_H }}
-    >
-      <button
-        onClick={(e) => { e.stopPropagation(); onRemove() }}
-        className="absolute top-1 right-1 p-0.5 rounded text-text-muted hover:text-red-400 hover:bg-elevated transition-colors"
-        title={players.length === 1 ? 'Remove from party' : 'Remove soul link from party'}
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
-      <PokemonSprite
-        pokemonId={displayId}
-        pokemonName={displayName}
-        size={56}
-        grayscale={catch_.status !== 'alive'}
-      />
-      <div className="text-center w-full flex flex-col items-center gap-0.5">
-        <p className="text-xs font-medium text-text-primary truncate capitalize w-full">
-          {formatPokemonName(displayName)}
-        </p>
-        {/* Fixed-height type area — always 2 rows tall so all cards match */}
-        <div className="flex justify-center gap-0.5 flex-wrap" style={{ minHeight: 38, alignContent: 'flex-start' }}>
-          <PokemonTypes pokemonId={displayId} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ── Evolving slot card (component so hooks are per-instance, not per-render) ──
-
-function EvolvingSlotCard({ catch_, onRemove, levelCap }: {
-  catch_?: Catch
-  onRemove: () => void
-  levelCap: number | null
-}) {
-  const evolvedTo = useSlotEvolution(catch_?.pokemon_id ?? 0, catch_?.pokemon_name ?? undefined, levelCap)
-  return <PartySlotCard catch_={catch_} onRemove={onRemove} evolvedTo={evolvedTo ?? undefined} levelCap={levelCap} />
-}
-
-// ── Read-only combo slot card (for suggested party combos) ────────────────────
-
-function ComboSlotCard({ catch_, isNew, evolvedTo }: {
-  catch_?: Catch
-  isNew: boolean
-  evolvedTo?: PokemonData
-}) {
-  const navigate = useNavigate()
-  const CARD_H = 150
-
-  if (!catch_) {
-    return (
-      <div
-        className="rounded-lg border border-dashed border-border bg-elevated/20 flex items-center justify-center"
-        style={{ height: CARD_H }}
-      >
-        <span className="text-text-muted text-xs opacity-30">—</span>
-      </div>
-    )
-  }
-
-  const displayId = evolvedTo?.id ?? catch_.pokemon_id
-  const displayName = evolvedTo?.name ?? catch_.pokemon_name
-
-  return (
-    <div
-      onClick={() => displayName && navigate('/learnset', { state: { pokemon: displayName } })}
-      className={`rounded-lg border bg-card px-2 pt-3 pb-2 flex flex-col items-center gap-1 overflow-hidden cursor-pointer hover:opacity-75 transition-opacity ${
-        isNew ? 'border-accent-teal/50' : 'border-border opacity-60'
-      }`}
-      style={{ height: CARD_H }}
-    >
-      <PokemonSprite
-        pokemonId={displayId}
-        pokemonName={displayName}
-        size={56}
-        grayscale={catch_.status !== 'alive'}
-      />
-      <div className="text-center w-full flex flex-col items-center gap-0.5">
-        <p className="text-xs font-medium text-text-primary truncate capitalize w-full">
-          {formatPokemonName(displayName)}
-        </p>
-        <div className="flex justify-center gap-0.5 flex-wrap" style={{ minHeight: 38, alignContent: 'flex-start' }}>
-          <PokemonTypes pokemonId={displayId} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function EvolvingComboCard({ catch_, isNew, levelCap }: {
-  catch_?: Catch
-  isNew: boolean
-  levelCap: number | null
-}) {
-  const evolvedTo = useSlotEvolution(catch_?.pokemon_id ?? 0, catch_?.pokemon_name ?? undefined, levelCap)
-  return <ComboSlotCard catch_={catch_} isNew={isNew} evolvedTo={evolvedTo ?? undefined} />
-}
-
 // ── Party link table ──────────────────────────────────────────────────────────
 
-function PartyLinkTable({ players, partySlots, catches, soulLinks, levelCap, onRemove }: {
-  players: Player[]
+function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
+  inPartyLinks: SoulLink[]
   partySlots: PartySlot[]
-  catches: Catch[]
-  soulLinks: SoulLink[]
-  levelCap: number | null
   onRemove: (catchId: string) => void
 }) {
-  const inPartyLinks = soulLinks.filter((sl) =>
-    sl.status === 'active' && sl.catch_ids.some((cid) => partySlots.some((ps) => ps.catch_id === cid))
-  )
+  const { catchById, resolved, players } = usePartyData()
 
   // Order links by the earliest slot number across all players
-  const orderedLinks = [...inPartyLinks].sort((a, b) => {
-    const minSlot = (link: SoulLink) =>
-      Math.min(...link.catch_ids.map((cid) => partySlots.find((ps) => ps.catch_id === cid)?.slot ?? 99))
-    return minSlot(a) - minSlot(b)
-  })
+  const orderedLinks = useMemo(() => {
+    const slotByCatch = new Map(partySlots.map((ps) => [ps.catch_id, ps.slot]))
+    const minSlot = (link: SoulLink) => Math.min(...link.catch_ids.map((cid) => slotByCatch.get(cid) ?? 99))
+    return [...inPartyLinks].sort((a, b) => minSlot(a) - minSlot(b))
+  }, [inPartyLinks, partySlots])
 
-  const { activeRun } = useAppStore()
-  const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
+  // Average effective BST (evolved form at the level cap) per player
+  const avgBstByPlayer = useMemo(() => {
+    const sums = new Map<string, { total: number; n: number }>()
+    for (const ps of partySlots) {
+      const c = catchById.get(ps.catch_id)
+      const r = c?.pokemon_id ? resolved.get(c.pokemon_id) : undefined
+      if (!c || !r) continue
+      const acc = sums.get(c.player_id) ?? { total: 0, n: 0 }
+      acc.total += r.bst
+      acc.n += 1
+      sums.set(c.player_id, acc)
+    }
+    return new Map([...sums].map(([pid, { total, n }]) => [pid, Math.round(total / n)]))
+  }, [partySlots, catchById, resolved])
 
-  // Unique pokemon IDs for all party slots
-  const partyPokemonIds = useMemo(() => {
-    return [...new Set(
-      partySlots
-        .map((ps) => catches.find((c) => c.id === ps.catch_id)?.pokemon_id)
-        .filter((id): id is number => id != null && id > 0)
-    )]
-  }, [partySlots, catches])
-
-  // pokemon_id → pokemon_name needed for evolution resolution
-  const pokemonNameMap = useMemo(() => {
-    const map = new Map<number, string>()
-    partySlots.forEach((ps) => {
-      const c = catches.find((x) => x.id === ps.catch_id)
-      if (c?.pokemon_id && c.pokemon_name) map.set(c.pokemon_id, c.pokemon_name)
-    })
-    return map
-  }, [partySlots, catches])
-
-  // Base pokemon data (BST fallback + species URL)
-  const bstResults = useQueries({
-    queries: partyPokemonIds.map((id) => ({
-      queryKey: ['pokemon', id],
-      queryFn: async (): Promise<PokemonData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-    })),
-  })
-
-  // Species data for evolution chain URL (only when level cap or guaranteed level is set)
-  const speciesResults = useQueries({
-    queries: partyPokemonIds.map((id) => ({
-      queryKey: ['pokemon-species', id],
-      queryFn: async (): Promise<PokemonSpeciesData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${id}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: id > 0 && (levelCap !== null || guaranteedLevel !== null),
-    })),
-  })
-
-  const chainUrls = useMemo(() => {
-    const urls = new Set<string>()
-    speciesResults.forEach((r) => { if (r.data?.evolution_chain?.url) urls.add(r.data.evolution_chain.url) })
-    return [...urls]
-  }, [speciesResults])
-
-  const chainResults = useQueries({
-    queries: chainUrls.map((url) => ({
-      queryKey: ['evolution-chain', url],
-      queryFn: async (): Promise<EvolutionChainData> => {
-        const res = await fetch(url)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-    })),
-  })
-
-  const chainMap = useMemo(() => {
-    const map = new Map<string, EvolutionChainData['chain']>()
-    chainUrls.forEach((url, i) => { const d = chainResults[i]?.data; if (d) map.set(url, d.chain) })
-    return map
-  }, [chainResults, chainUrls])
-
-  // Resolve the evolved name for each pokemon at the current level cap
-  const evolvedNameMap = useMemo(() => {
-    if (levelCap === null && guaranteedLevel === null) return new Map<number, string>()
-    const map = new Map<number, string>()
-    partyPokemonIds.forEach((id, i) => {
-      const name = pokemonNameMap.get(id)
-      if (!name) return
-      const chainUrl = speciesResults[i]?.data?.evolution_chain?.url ?? ''
-      const chain = chainMap.get(chainUrl)
-      if (!chain) return
-      let evolved: string
-      if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
-        evolved = resolveFullEvolution(chain, name)
-      } else if (levelCap !== null) {
-        evolved = resolveEvolutionAtLevel(chain, name, levelCap)
-      } else {
-        return
-      }
-      if (evolved !== name) map.set(id, evolved)
-    })
-    return map
-  }, [partyPokemonIds, pokemonNameMap, speciesResults, chainMap, levelCap, guaranteedLevel])
-
-  // Fetch evolved-form data so we can read its BST
-  const evolvedNames = useMemo(() => [...new Set(evolvedNameMap.values())], [evolvedNameMap])
-
-  const evolvedResults = useQueries({
-    queries: evolvedNames.map((name) => ({
-      queryKey: ['pokemon', name.toLowerCase()],
-      queryFn: async (): Promise<PokemonData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${name.toLowerCase()}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-    })),
-  })
-
-  const evolvedBstByName = useMemo(() => {
-    const map = new Map<string, number>()
-    evolvedNames.forEach((name, i) => {
-      const data = evolvedResults[i]?.data
-      if (data) map.set(name.toLowerCase(), data.stats.reduce((s, x) => s + x.base_stat, 0))
-    })
-    return map
-  }, [evolvedResults, evolvedNames])
-
-  // Effective BST: use evolved form's BST when available, fall back to base form
-  const effectiveBstMap = useMemo(() => {
-    const map = new Map<number, number>()
-    partyPokemonIds.forEach((id, i) => {
-      const data = bstResults[i]?.data
-      if (!data) return
-      const evolvedName = evolvedNameMap.get(id)
-      const evolvedBst = evolvedName ? evolvedBstByName.get(evolvedName.toLowerCase()) : undefined
-      map.set(id, evolvedBst ?? data.stats.reduce((s, x) => s + x.base_stat, 0))
-    })
-    return map
-  }, [bstResults, partyPokemonIds, evolvedNameMap, evolvedBstByName])
+  const rows = useMemo(() => playerRows(players, catchById, (p) => {
+    const avg = avgBstByPlayer.get(p.id) ?? 0
+    return avg > 0
+      ? <span className="text-xs font-semibold text-text-primary leading-none pl-4">avg {avg.toLocaleString()}</span>
+      : null
+  }), [players, catchById, avgBstByPlayer])
 
   if (orderedLinks.length === 0) return null
-
-  const LABEL_W = 96   // px — player name column
-  const COL_W   = 120  // px — each soul link column
-  const GAP     = 10   // px — gap between columns (gap-2.5)
 
   return (
     <Card>
       <CardContent className="pt-4 pb-3 px-4 overflow-x-auto">
-        {/* Soul link column headers — spacer matches the player label width exactly */}
-        <div className="flex mb-3" style={{ gap: GAP }}>
-          <div style={{ width: LABEL_W, flexShrink: 0 }} />
-          {orderedLinks.map((link) => (
-            <div key={link.id} style={{ width: COL_W, flexShrink: 0 }} className="flex items-center justify-center px-1">
-              {link.nickname
-                ? <span className="text-xs font-semibold text-text-primary text-center leading-snug">"{link.nickname}"</span>
-                : <Link2 className="w-3.5 h-3.5 text-accent-teal" />}
-            </div>
-          ))}
-        </div>
-
-        {/* One row per player */}
-        <div className="flex flex-col" style={{ gap: GAP }}>
-          {players.map((p) => {
-            const playerSlots = partySlots.filter((ps) => catches.find((c) => c.id === ps.catch_id)?.player_id === p.id)
-            const playerBst = playerSlots.reduce((sum, ps) => {
-              const pokemonId = catches.find((c) => c.id === ps.catch_id)?.pokemon_id
-              return sum + (pokemonId ? (effectiveBstMap.get(pokemonId) ?? 0) : 0)
-            }, 0)
-            const bstCount = playerSlots.filter((ps) => {
-              const pokemonId = catches.find((c) => c.id === ps.catch_id)?.pokemon_id
-              return pokemonId && effectiveBstMap.has(pokemonId)
-            }).length
-            const avgBst = bstCount > 0 ? Math.round(playerBst / bstCount) : 0
-            return (
-            <div key={p.id} className="flex items-center" style={{ gap: GAP }}>
-              {/* Player label */}
-              <div style={{ width: LABEL_W, flexShrink: 0 }} className="flex flex-col gap-1 pr-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
-                  <span className="text-sm font-semibold truncate" style={{ color: p.color }}>{p.name}</span>
-                </div>
-                {avgBst > 0 && (
-                  <span className="text-xs font-semibold text-text-primary leading-none pl-4">avg {avgBst.toLocaleString()}</span>
-                )}
-              </div>
-              {/* One card per soul link */}
-              {orderedLinks.map((link) => {
-                const catchId = link.catch_ids.find((cid) => catches.find((x) => x.id === cid)?.player_id === p.id)
-                const c = catchId ? catches.find((x) => x.id === catchId) : undefined
-                return (
-                  <div key={link.id} style={{ width: COL_W, flexShrink: 0 }}>
-                    <EvolvingSlotCard
-                      catch_={c}
-                      onRemove={() => c && onRemove(c.id)}
-                      levelCap={levelCap}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          )})}
-        </div>
+        <LinkGrid
+          links={orderedLinks}
+          rows={rows}
+          toneFor={() => 'party'}
+          onRemove={onRemove}
+          removeTitle={players.length === 1 ? 'Remove from party' : 'Remove soul link from party'}
+        />
       </CardContent>
     </Card>
   )
@@ -641,87 +421,42 @@ function PartyLinkTable({ players, partySlots, catches, soulLinks, levelCap, onR
 
 // ── Type overlap warning ──────────────────────────────────────────────────────
 
-function TypeOverlapWarning({
-  partySlots,
-  catches,
-  players,
-  limit,
-  perTeamLimit,
-  generation,
-}: {
-  partySlots: { catch_id: string; player_id: string }[]
-  catches: Catch[]
-  players: Player[]
+function TypeOverlapWarning({ partySlots, limit, perTeamLimit }: {
+  partySlots: PartySlot[]
   limit: number
   perTeamLimit: number
-  generation: number
 }) {
-  const pokemonIds = useMemo(() => {
-    const ids = partySlots
-      .map((ps) => catches.find((c) => c.id === ps.catch_id)?.pokemon_id ?? 0)
-      .filter((id) => id > 0)
-    return [...new Set(ids)]
-  }, [partySlots, catches])
+  const { catchById, resolved, players } = usePartyData()
 
-  const results = useQueries({
-    queries: pokemonIds.map((id) => ({
-      queryKey: ['pokemon', id],
-      queryFn: async (): Promise<PokemonData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: id > 0,
-    })),
-  })
+  const { crossTeamViolations, perTeamViolations } = useMemo(() => {
+    const teamCounts = new Map<string, number>()
+    const playerCounts = new Map<string, Map<string, number>>()
+    for (const ps of partySlots) {
+      const c = catchById.get(ps.catch_id)
+      const type = c?.pokemon_id ? effectivePrimaryType(resolved.get(c.pokemon_id)) : null
+      if (!type) continue
+      teamCounts.set(type, (teamCounts.get(type) ?? 0) + 1)
+      if (!playerCounts.has(ps.player_id)) playerCounts.set(ps.player_id, new Map())
+      const counts = playerCounts.get(ps.player_id)!
+      counts.set(type, (counts.get(type) ?? 0) + 1)
+    }
 
-  const typeMap = useMemo(() => {
-    const map = new Map<number, string>()
-    pokemonIds.forEach((id, i) => {
-      const data = results[i]?.data
-      if (data) {
-        const type = getEffectivePrimaryType(data, generation)
-        if (type) map.set(id, type)
-      }
-    })
-    return map
-  }, [results, pokemonIds, generation])
-
-  const crossTeamViolations = useMemo(() => {
-    if (!limit) return []
-    const typeCounts = new Map<string, number>()
-    partySlots.forEach((ps) => {
-      const pokemonId = catches.find((c) => c.id === ps.catch_id)?.pokemon_id
-      if (!pokemonId) return
-      const type = typeMap.get(pokemonId)
-      if (type) typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1)
-    })
-    return [...typeCounts.entries()]
+    const cross = !limit ? [] : [...teamCounts.entries()]
       .filter(([, count]) => count > limit)
       .map(([type, count]) => ({ type, count }))
       .sort((a, b) => b.count - a.count)
-  }, [partySlots, catches, typeMap, limit])
 
-  const perTeamViolations = useMemo(() => {
-    if (!perTeamLimit) return []
-    const violations: { playerName: string; type: string; count: number }[] = []
-    players.forEach((player) => {
-      const typeCounts = new Map<string, number>()
-      partySlots
-        .filter((ps) => ps.player_id === player.id)
-        .forEach((ps) => {
-          const pokemonId = catches.find((c) => c.id === ps.catch_id)?.pokemon_id
-          if (!pokemonId) return
-          const type = typeMap.get(pokemonId)
-          if (type) typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1)
+    const perTeam: { playerName: string; type: string; count: number }[] = []
+    if (perTeamLimit) {
+      for (const player of players) {
+        playerCounts.get(player.id)?.forEach((count, type) => {
+          if (count > perTeamLimit) perTeam.push({ playerName: player.name, type, count })
         })
-      typeCounts.forEach((count, type) => {
-        if (count > perTeamLimit) violations.push({ playerName: player.name, type, count })
-      })
-    })
-    return violations.sort((a, b) => b.count - a.count)
-  }, [partySlots, catches, typeMap, perTeamLimit, players])
+      }
+      perTeam.sort((a, b) => b.count - a.count)
+    }
+    return { crossTeamViolations: cross, perTeamViolations: perTeam }
+  }, [partySlots, catchById, resolved, players, limit, perTeamLimit])
 
   if (crossTeamViolations.length === 0 && perTeamViolations.length === 0) return null
 
@@ -750,375 +485,299 @@ function TypeOverlapWarning({
   )
 }
 
-// ── Combination helper ────────────────────────────────────────────────────────
+// ── Combo search ──────────────────────────────────────────────────────────────
 
-function getCombinations<T>(arr: T[], k: number): T[][] {
-  const result: T[][] = []
-  function recurse(start: number, current: T[]) {
-    if (current.length === k) { result.push([...current]); return }
-    for (let i = start; i <= arr.length - (k - current.length); i++) {
-      current.push(arr[i])
-      recurse(i + 1, current)
-      current.pop()
+interface LinkMember { playerId: string; pokemonId: number | null; bst?: number; type: string | null }
+interface ComboScore { total: number; avg: number; weighted: number; worstWeighted: number }
+interface Combo extends ComboScore { additions: SoulLink[]; combined: SoulLink[] }
+interface RatedCombo extends Combo { worstNet: number; playerNets: Map<string, number> }
+
+// Upper bound on how many combinations we evaluate. Above this the candidate
+// pool is trimmed to the strongest links (by total BST), which keeps the page
+// responsive in long runs with many links.
+const MAX_COMBOS = 40_000
+
+function binom(n: number, k: number): number {
+  if (k < 0 || k > n) return 0
+  let r = 1
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i
+  return Math.round(r)
+}
+
+function comboCount(n: number, slotsLeft: number, allSizes: boolean): number {
+  const maxK = Math.min(slotsLeft, n)
+  if (!allSizes) return binom(n, maxK)
+  let total = 0
+  for (let k = 1; k <= maxK; k++) total += binom(n, k)
+  return total
+}
+
+// Keeps the best `n` items for one metric without storing every combination
+function pushTop(top: Combo[], combo: Combo, key: keyof ComboScore, n = 2) {
+  if (top.length === n && combo[key] <= top[n - 1][key]) return
+  top.push(combo)
+  top.sort((a, b) => b[key] - a[key])
+  if (top.length > n) top.pop()
+}
+
+function searchCombos(params: {
+  available: SoulLink[]
+  inParty: SoulLink[]
+  members: Map<string, LinkMember[]>
+  maxShared: number
+  maxSameTeam: number
+}): { totals: Combo[]; weighted: Combo[]; worst: Combo[]; poolSize: number; pruned: boolean } {
+  const { available, inParty, members, maxShared, maxSameTeam } = params
+  const empty = { totals: [], weighted: [], worst: [], poolSize: 0, pruned: false }
+  const slotsLeft = Math.max(0, 6 - inParty.length)
+  if (slotsLeft === 0 || available.length === 0) return empty
+  const hasLimit = maxShared > 0 || maxSameTeam > 0
+
+  const linkTotal = (l: SoulLink) => (members.get(l.id) ?? []).reduce((s, m) => s + (m.bst ?? 0), 0)
+
+  // ── Candidate pool ──
+  let pool = available
+  let pruned = false
+  if (comboCount(available.length, slotsLeft, hasLimit) > MAX_COMBOS) {
+    let n = available.length
+    while (n > slotsLeft && comboCount(n, slotsLeft, hasLimit) > MAX_COMBOS) n--
+    const ranked = [...available].sort((a, b) => linkTotal(b) - linkTotal(a))
+    if (!hasLimit) {
+      pool = ranked.slice(0, n)
+    } else {
+      // Keep the strongest links, but reserve room for type variety so the
+      // type limits still have valid options to choose from.
+      const signature = (l: SoulLink) => (members.get(l.id) ?? []).map((m) => m.type ?? '?').sort().join('/')
+      const picked = new Set<SoulLink>(ranked.slice(0, Math.ceil((n * 2) / 3)))
+      const seen = new Set([...picked].map(signature))
+      for (const l of ranked) {
+        if (picked.size >= n) break
+        if (!picked.has(l) && !seen.has(signature(l))) { picked.add(l); seen.add(signature(l)) }
+      }
+      for (const l of ranked) {
+        if (picked.size >= n) break
+        picked.add(l)
+      }
+      pool = ranked.filter((l) => picked.has(l))
+    }
+    pruned = true
+  }
+
+  // ── Incremental state (starts from the links already in the party) ──
+  const teamCounts = new Map<string, number>()
+  const playerTypeCounts = new Map<string, Map<string, number>>()
+  const playerBst = new Map<string, { sum: number; n: number }>()
+  let total = 0
+  let count = 0
+
+  // Returns false (and changes nothing) if adding `link` would break a type limit
+  function add(link: SoulLink): boolean {
+    const ms = members.get(link.id) ?? []
+    if (hasLimit) {
+      const teamDelta = new Map<string, number>()
+      const playerDelta = new Map<string, Map<string, number>>()
+      for (const m of ms) {
+        if (!m.pokemonId || !m.type) continue
+        const t = (teamCounts.get(m.type) ?? 0) + (teamDelta.get(m.type) ?? 0) + 1
+        if (maxShared && t > maxShared) return false
+        teamDelta.set(m.type, (teamDelta.get(m.type) ?? 0) + 1)
+        const pd = playerDelta.get(m.playerId) ?? new Map<string, number>()
+        const p = (playerTypeCounts.get(m.playerId)?.get(m.type) ?? 0) + (pd.get(m.type) ?? 0) + 1
+        if (maxSameTeam && p > maxSameTeam) return false
+        pd.set(m.type, (pd.get(m.type) ?? 0) + 1)
+        playerDelta.set(m.playerId, pd)
+      }
+    }
+    for (const m of ms) {
+      if (m.pokemonId && m.type) {
+        teamCounts.set(m.type, (teamCounts.get(m.type) ?? 0) + 1)
+        const pc = playerTypeCounts.get(m.playerId) ?? new Map<string, number>()
+        pc.set(m.type, (pc.get(m.type) ?? 0) + 1)
+        playerTypeCounts.set(m.playerId, pc)
+      }
+      if (m.bst !== undefined) {
+        total += m.bst
+        count += 1
+        const pb = playerBst.get(m.playerId) ?? { sum: 0, n: 0 }
+        pb.sum += m.bst
+        pb.n += 1
+        playerBst.set(m.playerId, pb)
+      }
+    }
+    return true
+  }
+
+  function remove(link: SoulLink) {
+    for (const m of members.get(link.id) ?? []) {
+      if (m.pokemonId && m.type) {
+        teamCounts.set(m.type, teamCounts.get(m.type)! - 1)
+        const pc = playerTypeCounts.get(m.playerId)!
+        pc.set(m.type, pc.get(m.type)! - 1)
+      }
+      if (m.bst !== undefined) {
+        total -= m.bst
+        count -= 1
+        const pb = playerBst.get(m.playerId)!
+        pb.sum -= m.bst
+        pb.n -= 1
+      }
     }
   }
-  recurse(0, [])
-  return result
+
+  for (const l of inParty) {
+    // The current party already breaks a limit — no addition can be valid
+    if (!add(l)) return empty
+  }
+
+  const totals: Combo[] = []
+  const weighted: Combo[] = []
+  const worst: Combo[] = []
+  const additions: SoulLink[] = []
+  const maxK = Math.min(slotsLeft, pool.length)
+
+  function record() {
+    const avg = count > 0 ? Math.round(total / count) : 0
+    const linkCount = inParty.length + additions.length
+    // Weighted score: avg BST is the primary driver (85%), with a small bonus for fuller teams (15%).
+    const w = Math.round(avg * (0.85 + 0.15 * (linkCount / 6)))
+    // Worst-player weighted BST: maximize the weakest link
+    let min = Infinity
+    for (const { sum, n } of playerBst.values()) {
+      if (n === 0) continue
+      min = Math.min(min, Math.round((sum / n) * Math.sqrt(n / 6)))
+    }
+    const combo: Combo = {
+      additions: [...additions],
+      combined: [...inParty, ...additions],
+      total, avg, weighted: w, worstWeighted: min === Infinity ? 0 : min,
+    }
+    pushTop(totals, combo, 'total')
+    pushTop(weighted, combo, 'weighted')
+    pushTop(worst, combo, 'worstWeighted')
+  }
+
+  function recurse(start: number) {
+    // Without type limits only full-size additions are considered (matches the
+    // original behaviour); with limits every valid size is a candidate.
+    if (additions.length > 0 && (hasLimit || additions.length === maxK)) record()
+    if (additions.length === maxK) return
+    for (let i = start; i <= pool.length - (hasLimit ? 1 : maxK - additions.length); i++) {
+      // Branches that break a limit can be skipped whole: adding more never fixes them
+      if (!add(pool[i])) continue
+      additions.push(pool[i])
+      recurse(i + 1)
+      additions.pop()
+      remove(pool[i])
+    }
+  }
+  recurse(0)
+
+  return { totals, weighted, worst, poolSize: pool.length, pruned }
 }
 
 // ── Best combos section ───────────────────────────────────────────────────────
 
-function BestCombosSection({
-  activeLinks,
-  inPartyLinks,
-  catches,
-  players,
-  runId,
-  onAdded,
-  maxSharedTypeCount,
-  maxSameTeamTypeCount,
-  levelCap,
-  generation,
-}: {
+function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxSharedTypeCount, maxSameTeamTypeCount }: {
   activeLinks: SoulLink[]
   inPartyLinks: SoulLink[]
-  catches: Catch[]
-  players: Player[]
   runId: string
   onAdded: () => void
   maxSharedTypeCount: number
   maxSameTeamTypeCount: number
-  levelCap: number | null
-  generation: number
 }) {
+  const { catchById, resolved, resolvedLoaded, players, generation } = usePartyData()
   const [applying, setApplying] = useState(false)
-  const { activeRun: _activeRun, optimisticAddLink } = useAppStore()
+  const optimisticAddLink = useAppStore((s) => s.optimisticAddLink)
   const api = useApi()
-  const guaranteedLevel = _activeRun?.ruleset.guaranteedEvolutionLevel ?? null
 
   // Links not yet in party — candidates to add
-  const availableLinks = useMemo(
-    () => activeLinks.filter((sl) => !inPartyLinks.some((ip) => ip.id === sl.id)),
-    [activeLinks, inPartyLinks],
-  )
+  const availableLinks = useMemo(() => {
+    const inParty = new Set(inPartyLinks.map((l) => l.id))
+    return activeLinks.filter((sl) => !inParty.has(sl.id))
+  }, [activeLinks, inPartyLinks])
 
-  const pokemonIds = useMemo(() => {
-    const ids = activeLinks.flatMap((link) =>
-      link.catch_ids.map((cid) => catches.find((c) => c.id === cid)?.pokemon_id ?? 0)
-    ).filter((id) => id > 0)
-    return [...new Set(ids)]
-  }, [activeLinks, catches])
-
-  // pokemonId → base name (for evolution resolution)
-  const pokemonNameMap = useMemo(() => {
-    const map = new Map<number, string>()
-    activeLinks.forEach((link) => {
-      link.catch_ids.forEach((cid) => {
-        const c = catches.find((c) => c.id === cid)
-        if (c?.pokemon_id && c.pokemon_name) map.set(c.pokemon_id, c.pokemon_name)
-      })
-    })
+  // link id → its members with BST and effective primary type
+  const members = useMemo(() => {
+    const map = new Map<string, LinkMember[]>()
+    for (const link of activeLinks) {
+      map.set(link.id, link.catch_ids.flatMap((cid) => {
+        const c = catchById.get(cid)
+        if (!c) return []
+        const r = c.pokemon_id ? resolved.get(c.pokemon_id) : undefined
+        return [{ playerId: c.player_id, pokemonId: c.pokemon_id ?? null, bst: r?.bst, type: effectivePrimaryType(r) }]
+      }))
+    }
     return map
-  }, [activeLinks, catches])
+  }, [activeLinks, catchById, resolved])
 
-  // Base pokemon data (types + fallback BST)
-  const results = useQueries({
-    queries: pokemonIds.map((id) => ({
-      queryKey: ['pokemon', id],
-      queryFn: async (): Promise<PokemonData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: id > 0,
-    })),
-  })
+  const allLoaded = resolvedLoaded && [...members.values()].flat().every((m) => !m.pokemonId || m.bst !== undefined)
 
-  // Species data — only needed when a level cap is set
-  const speciesResults = useQueries({
-    queries: pokemonIds.map((id) => ({
-      queryKey: ['pokemon-species', id],
-      queryFn: async (): Promise<PokemonSpeciesData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${id}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: id > 0 && (levelCap !== null || guaranteedLevel !== null),
-    })),
-  })
-
-  const chainUrls = useMemo(() => {
-    const urls = new Set<string>()
-    speciesResults.forEach((r) => {
-      if (r.data?.evolution_chain?.url) urls.add(r.data.evolution_chain.url)
+  const search = useMemo(() => {
+    if (!allLoaded) return null
+    return searchCombos({
+      available: availableLinks,
+      inParty: inPartyLinks,
+      members,
+      maxShared: maxSharedTypeCount,
+      maxSameTeam: maxSameTeamTypeCount,
     })
-    return [...urls]
-  }, [speciesResults])
+  }, [allLoaded, availableLinks, inPartyLinks, members, maxSharedTypeCount, maxSameTeamTypeCount])
 
-  const chainResults = useQueries({
-    queries: chainUrls.map((url) => ({
-      queryKey: ['evolution-chain', url],
-      queryFn: async (): Promise<EvolutionChainData> => {
-        const res = await fetch(url)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: !!url,
-    })),
-  })
-
-  const chainMap = useMemo(() => {
-    const map = new Map<string, EvolutionChainData['chain']>()
-    chainUrls.forEach((url, i) => {
-      const data = chainResults[i]?.data
-      if (data) map.set(url, data.chain)
-    })
-    return map
-  }, [chainResults, chainUrls])
-
-  // pokemonId → evolved name (empty map when no level cap and no guaranteed level)
-  const evolvedNameMap = useMemo(() => {
-    if (levelCap === null && guaranteedLevel === null) return new Map<number, string>()
-    const map = new Map<number, string>()
-    pokemonIds.forEach((id, i) => {
-      const name = pokemonNameMap.get(id)
-      if (!name) return
-      const chainUrl = speciesResults[i]?.data?.evolution_chain?.url ?? ''
-      const chain = chainMap.get(chainUrl)
-      if (!chain) return
-      let evolved: string
-      if (guaranteedLevel !== null && levelCap !== null && levelCap >= guaranteedLevel) {
-        evolved = resolveFullEvolution(chain, name)
-      } else if (levelCap !== null) {
-        evolved = resolveEvolutionAtLevel(chain, name, levelCap)
-      } else {
-        return
-      }
-      if (evolved !== name) map.set(id, evolved)
-    })
-    return map
-  }, [pokemonIds, pokemonNameMap, speciesResults, chainMap, levelCap, guaranteedLevel])
-
-  const evolvedNames = useMemo(() => [...new Set(evolvedNameMap.values())], [evolvedNameMap])
-
-  const evolvedResults = useQueries({
-    queries: evolvedNames.map((name) => ({
-      queryKey: ['pokemon', name.toLowerCase()],
-      queryFn: async (): Promise<PokemonData> => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${name.toLowerCase()}`)
-        if (!res.ok) throw new Error(`PokéAPI error: ${res.status}`)
-        return res.json()
-      },
-      staleTime: Infinity,
-      enabled: !!name,
-    })),
-  })
-
-  const evolvedBstByName = useMemo(() => {
-    const map = new Map<string, number>()
-    evolvedNames.forEach((name, i) => {
-      const data = evolvedResults[i]?.data
-      if (data) map.set(name.toLowerCase(), data.stats.reduce((s, x) => s + x.base_stat, 0))
-    })
-    return map
-  }, [evolvedResults, evolvedNames])
-
-  // Effective BST uses evolved form when loaded, falls back to base
-  const { effectiveBstMap, primaryTypeMap } = useMemo(() => {
-    const bst = new Map<number, number>()
-    const type = new Map<number, string>()
-    pokemonIds.forEach((id, i) => {
-      const data = results[i]?.data
-      if (!data) return
-      const evolvedName = evolvedNameMap.get(id)
-      const evolvedBst = evolvedName ? evolvedBstByName.get(evolvedName.toLowerCase()) : undefined
-      bst.set(id, evolvedBst ?? data.stats.reduce((s, x) => s + x.base_stat, 0))
-      const effectiveType = getEffectivePrimaryType(data, generation)
-      if (effectiveType) type.set(id, effectiveType)
-    })
-    return { effectiveBstMap: bst, primaryTypeMap: type }
-  }, [results, pokemonIds, evolvedNameMap, evolvedBstByName, generation])
-
-  const allLoaded = pokemonIds.length > 0 && pokemonIds.every((id) => effectiveBstMap.has(id))
-
-  // Full defensive matchups per Pokémon (uses base form types — good enough for coverage analysis)
-  const defensiveMatchupMap = useMemo(() => {
-    const map = new Map<number, Record<string, number>>()
-    pokemonIds.forEach((id, i) => {
-      const data = results[i]?.data
-      if (!data) return
-      map.set(id, getTypeMatchups(getPokemonTypes(data, generation), generation))
-    })
-    return map
-  }, [results, pokemonIds, generation])
-
+  // Type-matchup rating is only computed for the handful of combos we display
   const attackTypeList = useMemo(() => getTypesForGeneration(generation), [generation])
-
-  function scoreTypeMatchup(links: SoulLink[]): { worstNet: number; playerNets: Map<string, number> } {
+  const rate = useCallback((combo: Combo): RatedCombo => {
     const playerNets = new Map<string, number>()
     for (const player of players) {
-      const ids = links
+      const matchups = combo.combined
         .flatMap((l) => l.catch_ids)
-        .map((cid) => catches.find((c) => c.id === cid))
+        .map((cid) => catchById.get(cid))
         .filter((c): c is Catch => c?.player_id === player.id && !!c.pokemon_id)
-        .map((c) => c.pokemon_id!)
-      if (ids.length === 0) continue
+        .map((c) => resolved.get(c.pokemon_id!))
+        .filter((r): r is ResolvedPokemon => !!r)
+        // Full defensive matchups use base form types — good enough for coverage analysis
+        .map((r) => getTypeMatchups(r.baseTypes, generation))
+      if (matchups.length === 0) continue
       let netWeakCount = 0
       for (const atkType of attackTypeList) {
         let weak = 0, res = 0
-        for (const id of ids) {
-          const m = defensiveMatchupMap.get(id)?.[atkType] ?? 1
-          if (m > 1) weak++
-          else if (m < 1) res++
+        for (const m of matchups) {
+          const mult = m[atkType] ?? 1
+          if (mult > 1) weak++
+          else if (mult < 1) res++
         }
         if (weak - res > 0) netWeakCount++
       }
       playerNets.set(player.id, netWeakCount)
     }
     const nets = [...playerNets.values()]
-    return { worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets }
-  }
+    return { ...combo, worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets }
+  }, [players, catchById, resolved, generation, attackTypeList])
 
-  function scoreCombo(links: SoulLink[]): { total: number; avg: number; weighted: number; worstWeighted: number } {
-    const ids = links.flatMap((l) =>
-      l.catch_ids.map((cid) => catches.find((c) => c.id === cid)?.pokemon_id ?? 0)
-    )
-    const bsts = ids.map((id) => effectiveBstMap.get(id)).filter((v): v is number => v !== undefined)
-    const total = bsts.reduce((a, b) => a + b, 0)
-    const avg = bsts.length > 0 ? Math.round(total / bsts.length) : 0
-    // Weighted score: avg BST is the primary driver (85%), with a small bonus for fuller teams (15%).
-    // Using a linear blend so teams of the same size still rank by avg, not total.
-    const weighted = Math.round(avg * (0.85 + 0.15 * (links.length / 6)))
-
-    // Worst-player weighted BST: maximize the weakest link
-    const playerBsts = new Map<string, number[]>()
-    for (const link of links) {
-      for (const cid of link.catch_ids) {
-        const catch_ = catches.find((c) => c.id === cid)
-        if (!catch_?.pokemon_id) continue
-        const bst = effectiveBstMap.get(catch_.pokemon_id)
-        if (bst === undefined) continue
-        if (!playerBsts.has(catch_.player_id)) playerBsts.set(catch_.player_id, [])
-        playerBsts.get(catch_.player_id)!.push(bst)
-      }
-    }
-    let worstWeighted = 0
-    if (playerBsts.size > 0) {
-      let min = Infinity
-      for (const pbsts of playerBsts.values()) {
-        const pavg = pbsts.reduce((a, b) => a + b, 0) / pbsts.length
-        min = Math.min(min, Math.round(pavg * Math.sqrt(pbsts.length / 6)))
-      }
-      worstWeighted = min === Infinity ? 0 : min
-    }
-
-    return { total, avg, weighted, worstWeighted }
-  }
-
-  function isValidCombo(links: SoulLink[]): boolean {
-    if (maxSharedTypeCount) {
-      const typeCounts = new Map<string, number>()
-      for (const link of links) {
-        for (const cid of link.catch_ids) {
-          const pokemonId = catches.find((c) => c.id === cid)?.pokemon_id
-          if (!pokemonId) continue
-          const type = primaryTypeMap.get(pokemonId)
-          if (!type) continue
-          const count = (typeCounts.get(type) ?? 0) + 1
-          if (count > maxSharedTypeCount) return false
-          typeCounts.set(type, count)
-        }
-      }
-    }
-    if (maxSameTeamTypeCount) {
-      const playerCounts = new Map<string, Map<string, number>>()
-      for (const link of links) {
-        for (const cid of link.catch_ids) {
-          const catch_ = catches.find((c) => c.id === cid)
-          if (!catch_?.pokemon_id) continue
-          const type = primaryTypeMap.get(catch_.pokemon_id)
-          if (!type) continue
-          if (!playerCounts.has(catch_.player_id)) playerCounts.set(catch_.player_id, new Map())
-          const counts = playerCounts.get(catch_.player_id)!
-          const count = (counts.get(type) ?? 0) + 1
-          if (count > maxSameTeamTypeCount) return false
-          counts.set(type, count)
-        }
-      }
-    }
-    return true
-  }
-
-  const { topCombos, topWeightedCombos, topMinWeightedCombos } = useMemo(() => {
-    const empty = { topCombos: [], topWeightedCombos: [], topMinWeightedCombos: [] }
-    if (!allLoaded || availableLinks.length === 0) return empty
-
-    const slotsUsed = inPartyLinks.length
-    const slotsLeft = Math.max(0, 6 - slotsUsed)
-    if (slotsLeft === 0) return empty
-
-    let base: { additions: SoulLink[]; combined: SoulLink[]; total: number; avg: number; weighted: number; worstWeighted: number }[]
-
-    if (maxSharedTypeCount === 0 && maxSameTeamTypeCount === 0) {
-      const k = Math.min(slotsLeft, availableLinks.length)
-      if (k === 0 || availableLinks.length < k) return empty
-      base = getCombinations(availableLinks, k).map((additions) => {
-        const combined = [...inPartyLinks, ...additions]
-        return { additions, combined, ...scoreCombo(combined) }
-      })
-    } else {
-      base = []
-      const maxK = Math.min(slotsLeft, availableLinks.length)
-      for (let k = maxK; k >= 1; k--) {
-        for (const additions of getCombinations(availableLinks, k)) {
-          const combined = [...inPartyLinks, ...additions]
-          if (isValidCombo(combined)) {
-            base.push({ additions, combined, ...scoreCombo(combined) })
-          }
-        }
-      }
-    }
-
-    // Attach type matchup scores to every combo so renderComboRow can show ratings
-    const scored = base.map((s) => ({ ...s, ...scoreTypeMatchup(s.combined) }))
-
-    return {
-      topCombos: [...scored].sort((a, b) => b.total - a.total).slice(0, 2),
-      topWeightedCombos: [...scored].sort((a, b) => b.weighted - a.weighted).slice(0, 2),
-      topMinWeightedCombos: [...scored].sort((a, b) => b.worstWeighted - a.worstWeighted).slice(0, 2),
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allLoaded, availableLinks, inPartyLinks, effectiveBstMap, primaryTypeMap, defensiveMatchupMap, catches, maxSharedTypeCount, maxSameTeamTypeCount])
+  const { topCombos, topWeightedCombos, topMinWeightedCombos } = useMemo(() => ({
+    topCombos: (search?.totals ?? []).map(rate),
+    topWeightedCombos: (search?.weighted ?? []).map(rate),
+    topMinWeightedCombos: (search?.worst ?? []).map(rate),
+  }), [search, rate])
 
   const hasTypeLimit = maxSharedTypeCount > 0 || maxSameTeamTypeCount > 0
   if (availableLinks.length === 0) return null
 
+  const linkAvgBst = (link: SoulLink) => {
+    const bsts = (members.get(link.id) ?? []).map((m) => m.bst).filter((v): v is number => v !== undefined)
+    return bsts.length > 0 ? bsts.reduce((s, x) => s + x, 0) / bsts.length : 0
+  }
+
   function renderComboRow(
-    combo: { additions: SoulLink[]; combined: SoulLink[]; total: number; avg: number; weighted: number; worstNet: number; playerNets: Map<string, number> },
+    combo: RatedCombo,
     rank: number,
     scoreLabel: string,
     scoreValue: number,
     secondaryLabel: string,
     secondaryValue: number | string,
   ) {
-    const LABEL_W = 96
-    const COL_W   = 120
-    const GAP     = 10
-
     const { additions, combined, playerNets } = combo
-    const sortedCombined = [...combined].sort((a, b) => {
-      const avgBst = (link: SoulLink) => {
-        const bsts = link.catch_ids
-          .map((cid) => catches.find((c) => c.id === cid)?.pokemon_id)
-          .map((id) => (id ? effectiveBstMap.get(id) : undefined))
-          .filter((v): v is number => v !== undefined)
-        return bsts.length > 0 ? bsts.reduce((s, x) => s + x, 0) / bsts.length : 0
-      }
-      return avgBst(b) - avgBst(a)
-    })
+    const addedIds = new Set(additions.map((a) => a.id))
+    const sortedCombined = [...combined].sort((a, b) => linkAvgBst(b) - linkAvgBst(a))
 
     return (
       <div key={rank} className="p-3 rounded-lg bg-elevated border border-border">
@@ -1153,46 +812,12 @@ function BestCombosSection({
 
         {/* Table: soul links as columns, players as rows */}
         <div className="overflow-x-auto">
-          <div className="flex mb-2" style={{ gap: GAP }}>
-            <div style={{ width: LABEL_W, flexShrink: 0 }} />
-            {sortedCombined.map((link) => {
-              const isNew = additions.some((a) => a.id === link.id)
-              return (
-                <div key={link.id} style={{ width: COL_W, flexShrink: 0 }} className="flex items-center justify-center px-1">
-                  {link.nickname ? (
-                    <span className={`text-xs font-semibold text-center leading-snug ${isNew ? 'text-text-primary' : 'text-text-muted'}`}>
-                      "{link.nickname}"
-                    </span>
-                  ) : (
-                    <Link2 className={`w-3.5 h-3.5 ${isNew ? 'text-accent-teal' : 'text-text-muted'}`} />
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="flex flex-col" style={{ gap: GAP }}>
-            {players.map((p) => (
-              <div key={p.id} className="flex items-center" style={{ gap: GAP }}>
-                <div style={{ width: LABEL_W, flexShrink: 0 }} className="flex items-center gap-2 pr-2">
-                  <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
-                  <span className="text-sm font-semibold truncate" style={{ color: p.color }}>{p.name}</span>
-                </div>
-                {sortedCombined.map((link) => {
-                  const catchId = link.catch_ids.find(
-                    (cid) => catches.find((x) => x.id === cid)?.player_id === p.id
-                  )
-                  const c = catchId ? catches.find((x) => x.id === catchId) : undefined
-                  const isNew = additions.some((a) => a.id === link.id)
-                  return (
-                    <div key={link.id} style={{ width: COL_W, flexShrink: 0 }}>
-                      <EvolvingComboCard catch_={c} isNew={isNew} levelCap={levelCap} />
-                    </div>
-                  )
-                })}
-              </div>
-            ))}
-          </div>
+          <LinkGrid
+            links={sortedCombined}
+            rows={playerRows(players, catchById)}
+            toneFor={(link) => (addedIds.has(link.id) ? 'new' : 'existing')}
+            mutedHeader={(link) => !addedIds.has(link.id)}
+          />
         </div>
       </div>
     )
@@ -1203,7 +828,9 @@ function BestCombosSection({
     try {
       // Apply optimistic updates immediately so the UI reflects changes before network calls complete
       for (const link of additions) optimisticAddLink(link)
-      await Promise.all(additions.map((link) => api.party.addSoulLink(runId, link.catch_ids[0])))
+      // Sequential on purpose: each add picks the next free slot, so running them
+      // in parallel let two links grab the same slot and one silently failed.
+      for (const link of additions) await api.party.addSoulLink(runId, link.catch_ids[0])
       onAdded()
     } finally {
       setApplying(false)
@@ -1221,6 +848,11 @@ function BestCombosSection({
 
   return (
     <div className="space-y-3">
+      {search?.pruned && (
+        <p className="text-[11px] text-text-muted">
+          You have {availableLinks.length} available links — suggestions consider your strongest {search.poolSize} to stay fast.
+        </p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>
@@ -1278,134 +910,96 @@ function BestCombosSection({
 
 // ── Shared party snapshot renderer ───────────────────────────────────────────
 
-function PartySnapshotRows({ snapshot, catches, players }: {
-  snapshot: { player_id: string; slots: { slot: number; catch_id: string }[] }[]
-  catches: Catch[]
-  players: Player[]
-}) {
-  const { levelCap, soulLinks } = useAppStore()
-
-  const LABEL_W = 96
-  const COL_W   = 120
-  const GAP     = 10
-
-  const allCatchIds = new Set(snapshot.flatMap((ps) => ps.slots.map((s) => s.catch_id)))
+function PartySnapshotRows({ snapshot }: { snapshot: PartySnapshot[] }) {
+  const { catchById, players } = usePartyData()
+  const soulLinks = useAppStore((s) => s.soulLinks)
 
   // Find soul links represented in this snapshot (any status — may be broken/dead after the fact)
-  const snapshotLinks = soulLinks
-    .filter((sl) => sl.catch_ids.some((cid) => allCatchIds.has(cid)))
-    .sort((a, b) => {
-      const minSlot = (link: SoulLink) => {
-        let min = 99
-        for (const ps of snapshot) {
-          for (const s of ps.slots) {
-            if (link.catch_ids.includes(s.catch_id)) min = Math.min(min, s.slot)
-          }
-        }
-        return min
-      }
-      return minSlot(a) - minSlot(b)
-    })
+  const snapshotLinks = useMemo(() => {
+    const slotByCatch = new Map<string, number>()
+    for (const ps of snapshot) for (const s of ps.slots) slotByCatch.set(s.catch_id, s.slot)
+    const minSlot = (link: SoulLink) => Math.min(99, ...link.catch_ids.map((cid) => slotByCatch.get(cid) ?? 99))
+    return soulLinks
+      .filter((sl) => sl.catch_ids.some((cid) => slotByCatch.has(cid)))
+      .sort((a, b) => minSlot(a) - minSlot(b))
+  }, [snapshot, soulLinks])
+
+  const rows = useMemo<GridRow[]>(() => snapshot.map((ps) => {
+    const player = players.find((p) => p.id === ps.player_id)
+    const inSnapshot = new Set(ps.slots.map((s) => s.catch_id))
+    return {
+      key: ps.player_id,
+      name: player?.name ?? '?',
+      color: player?.color ?? '#888',
+      catchFor: (link) => {
+        const cid = link.catch_ids.find((id) => inSnapshot.has(id))
+        return cid ? catchById.get(cid) : undefined
+      },
+    }
+  }), [snapshot, players, catchById])
 
   return (
     <div className="overflow-x-auto mt-2">
-      {/* Column headers */}
-      <div className="flex mb-2" style={{ gap: GAP }}>
-        <div style={{ width: LABEL_W, flexShrink: 0 }} />
-        {snapshotLinks.map((link) => (
-          <div key={link.id} style={{ width: COL_W, flexShrink: 0 }} className="flex items-center justify-center px-1">
-            {link.nickname
-              ? <span className="text-xs font-semibold text-text-primary text-center leading-snug">"{link.nickname}"</span>
-              : <Link2 className="w-3.5 h-3.5 text-accent-teal" />}
-          </div>
-        ))}
-      </div>
-
-      {/* One row per player */}
-      <div className="flex flex-col" style={{ gap: GAP }}>
-        {snapshot.map((ps) => {
-          const player = players.find((p) => p.id === ps.player_id)
-          return (
-            <div key={ps.player_id} className="flex items-center" style={{ gap: GAP }}>
-              <div style={{ width: LABEL_W, flexShrink: 0 }} className="flex items-center gap-2 pr-2">
-                <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: player?.color ?? '#888' }} />
-                <span className="text-sm font-semibold truncate" style={{ color: player?.color ?? '#888' }}>
-                  {player?.name ?? '?'}
-                </span>
-              </div>
-              {snapshotLinks.map((link) => {
-                const catchId = link.catch_ids.find((cid) => ps.slots.some((s) => s.catch_id === cid))
-                const c = catchId ? catches.find((x) => x.id === catchId) : undefined
-                return (
-                  <div key={link.id} style={{ width: COL_W, flexShrink: 0 }}>
-                    <EvolvingComboCard catch_={c} isNew={true} levelCap={levelCap} />
-                  </div>
-                )
-              })}
-            </div>
-          )
-        })}
-      </div>
+      <LinkGrid links={snapshotLinks} rows={rows} toneFor={() => 'new'} />
     </div>
   )
 }
 
+// Loads a saved / battle snapshot as the current party (alive members only)
+function useLoadSnapshot(runId: string, onLoaded: () => void) {
+  const { catchById } = usePartyData()
+  const optimisticSetParty = useAppStore((s) => s.optimisticSetParty)
+  const api = useApi()
+  return async (snapshot: PartySnapshot[]) => {
+    const slots = snapshot.flatMap((ps) =>
+      ps.slots
+        .filter(({ catch_id }) => catchById.get(catch_id)?.status === 'alive')
+        .map(({ slot, catch_id }) => ({ player_id: ps.player_id, slot, catch_id }))
+    )
+    optimisticSetParty(slots)
+    // One atomic replace instead of clearing each player then setting each slot
+    await api.party.replaceAll(runId, slots)
+    onLoaded()
+  }
+}
+
 // ── Past Battle Parties ───────────────────────────────────────────────────────
 
-function PastBattlePartiesSection({
-  battleRecords,
-  catches,
-  players,
-  runId,
-  gymLeaders,
-  onLoaded,
-}: {
+function PastBattlePartiesSection({ battleRecords, runId, gymLeaders, onLoaded }: {
   battleRecords: BattleRecord[]
-  catches: Catch[]
-  players: Player[]
   runId: string
   gymLeaders: GymLeader[]
   onLoaded: () => void
 }) {
   const [loading, setLoading] = useState<string | null>(null)
-  const api = useApi()
-  const victories = [...battleRecords].filter((b) => b.outcome === 'victory')
-  if (victories.length === 0) return null
+  const loadSnapshot = useLoadSnapshot(runId, onLoaded)
 
-  function snapshotKey(battle: BattleRecord): string {
-    return battle.party_snapshot
+  const groups = useMemo(() => {
+    const snapshotKey = (battle: BattleRecord) => battle.party_snapshot
       .map((ps) => `${ps.player_id}:${[...ps.slots].sort((a, b) => a.slot - b.slot).map((s) => s.catch_id).join(',')}`)
       .sort()
       .join('|')
-  }
-
-  const groups: { key: string; battles: BattleRecord[] }[] = []
-  const seen = new Map<string, number>()
-  for (const battle of victories) {
-    const key = snapshotKey(battle)
-    if (seen.has(key)) {
-      groups[seen.get(key)!].battles.push(battle)
-    } else {
-      seen.set(key, groups.length)
-      groups.push({ key, battles: [battle] })
+    const out: { key: string; battles: BattleRecord[] }[] = []
+    const seen = new Map<string, number>()
+    for (const battle of battleRecords) {
+      if (battle.outcome !== 'victory') continue
+      const key = snapshotKey(battle)
+      if (seen.has(key)) {
+        out[seen.get(key)!].battles.push(battle)
+      } else {
+        seen.set(key, out.length)
+        out.push({ key, battles: [battle] })
+      }
     }
-  }
+    return out.reverse()
+  }, [battleRecords])
+
+  if (groups.length === 0) return null
 
   async function loadParty(battle: BattleRecord) {
     setLoading(battle.id)
     try {
-      for (const player of players) {
-        await api.party.clearAll(runId, player.id)
-      }
-      for (const ps of battle.party_snapshot) {
-        for (const { slot, catch_id } of ps.slots) {
-          const c = catches.find((x) => x.id === catch_id)
-          if (c && c.status === 'alive') {
-            await api.party.setSlot(runId, ps.player_id, slot, catch_id)
-          }
-        }
-      }
-      onLoaded()
+      await loadSnapshot(battle.party_snapshot)
     } finally {
       setLoading(null)
     }
@@ -1413,7 +1007,7 @@ function PastBattlePartiesSection({
 
   return (
     <div className="space-y-3">
-      {[...groups].reverse().map(({ key, battles }) => {
+      {groups.map(({ key, battles }) => {
         const rep = battles[0]
         return (
           <div key={key} className="p-3 rounded-lg bg-elevated border border-border">
@@ -1432,7 +1026,7 @@ function PastBattlePartiesSection({
                 {loading === rep.id ? '…' : 'Load'}
               </button>
             </div>
-            <PartySnapshotRows snapshot={rep.party_snapshot} catches={catches} players={players} />
+            <PartySnapshotRows snapshot={rep.party_snapshot} />
           </div>
         )
       })}
@@ -1442,41 +1036,22 @@ function PastBattlePartiesSection({
 
 // ── Saved Parties ─────────────────────────────────────────────────────────────
 
-function SavedPartiesSection({
-  savedParties,
-  catches,
-  players,
-  runId,
-  onLoaded,
-  onDeleted,
-}: {
+function SavedPartiesSection({ savedParties, runId, onLoaded, onDeleted }: {
   savedParties: SavedParty[]
-  catches: Catch[]
-  players: Player[]
   runId: string
   onLoaded: () => void
   onDeleted: () => void
 }) {
   const [loading, setLoading] = useState<string | null>(null)
   const api = useApi()
+  const loadSnapshot = useLoadSnapshot(runId, onLoaded)
 
   if (savedParties.length === 0) return null
 
   async function loadParty(sp: SavedParty) {
     setLoading(sp.id)
     try {
-      for (const player of players) {
-        await api.party.clearAll(runId, player.id)
-      }
-      for (const ps of sp.party_snapshot) {
-        for (const { slot, catch_id } of ps.slots) {
-          const c = catches.find((x) => x.id === catch_id)
-          if (c && c.status === 'alive') {
-            await api.party.setSlot(runId, ps.player_id, slot, catch_id)
-          }
-        }
-      }
-      onLoaded()
+      await loadSnapshot(sp.party_snapshot)
     } finally {
       setLoading(null)
     }
@@ -1510,14 +1085,12 @@ function SavedPartiesSection({
               </button>
             </div>
           </div>
-          <PartySnapshotRows snapshot={sp.party_snapshot} catches={catches} players={players} />
+          <PartySnapshotRows snapshot={sp.party_snapshot} />
         </div>
       ))}
     </div>
   )
 }
-
-// ── Main component ────────────────────────────────────────────────────────────
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -1529,19 +1102,67 @@ const PARTY_TABS = [
 ]
 
 export function PartyTracker() {
-  const { activeRun, players, catches, partySlots, soulLinks, levelCap, battleRecords, savedParties, refreshSavedParties, refreshParty, optimisticAddLink, optimisticRemoveLink, optimisticClearParty } = useAppStore()
+  // Select only what this page uses so unrelated store updates (notes, other
+  // pages' UI state, …) don't re-render the whole party screen.
+  const {
+    activeRun, players, catches, partySlots, soulLinks, levelCap, battleRecords, savedParties,
+    refreshSavedParties, refreshParty, optimisticAddLink, optimisticRemoveLink, optimisticClearParty,
+  } = useAppStore(useShallow((s) => ({
+    activeRun: s.activeRun, players: s.players, catches: s.catches, partySlots: s.partySlots,
+    soulLinks: s.soulLinks, levelCap: s.levelCap, battleRecords: s.battleRecords, savedParties: s.savedParties,
+    refreshSavedParties: s.refreshSavedParties, refreshParty: s.refreshParty,
+    optimisticAddLink: s.optimisticAddLink, optimisticRemoveLink: s.optimisticRemoveLink,
+    optimisticClearParty: s.optimisticClearParty,
+  })))
   const api = useApi()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
   const [activeTab, setActiveTab] = useSessionState('party_tab', 'party')
 
-  if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
+  const generation = activeRun?.generation ?? 6
+  const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
 
-  function handleRemove(catchId: string) {
+  const catchById = useMemo(() => new Map(catches.map((c) => [c.id, c])), [catches])
+
+  const { activeLinks, inPartyLinks, availableLinks } = useMemo(() => {
+    const inParty = new Set(partySlots.map((ps) => ps.catch_id))
+    const active = soulLinks.filter((sl) => sl.status === 'active')
+    const isIn = (sl: SoulLink) => sl.catch_ids.some((cid) => inParty.has(cid))
+    return {
+      activeLinks: active,
+      inPartyLinks: active.filter(isIn),
+      availableLinks: active.filter((sl) => !isIn(sl)),
+    }
+  }, [soulLinks, partySlots])
+
+  // Every Pokémon the page can show: active links, the current party, and
+  // anything in a saved / battle snapshot.
+  const resolveEntries = useMemo(() => {
+    const ids = new Set<string>()
+    for (const l of activeLinks) l.catch_ids.forEach((id) => ids.add(id))
+    for (const ps of partySlots) ids.add(ps.catch_id)
+    for (const b of battleRecords) b.party_snapshot.forEach((ps) => ps.slots.forEach((s) => ids.add(s.catch_id)))
+    for (const sp of savedParties) sp.party_snapshot.forEach((ps) => ps.slots.forEach((s) => ids.add(s.catch_id)))
+    return [...ids].map((id) => catchById.get(id)).filter((c): c is Catch => !!c)
+      .map((c) => ({ id: c.pokemon_id, name: c.pokemon_name }))
+  }, [activeLinks, partySlots, battleRecords, savedParties, catchById])
+
+  const { map: resolved, allLoaded: resolvedLoaded } = useResolvedPokemon(resolveEntries, { levelCap, guaranteedLevel, generation })
+
+  const partyData = useMemo<PartyData>(
+    () => ({ catchById, resolved, resolvedLoaded, players, generation }),
+    [catchById, resolved, resolvedLoaded, players, generation],
+  )
+
+  const runId = activeRun?.id
+  const handleRemove = useCallback((catchId: string) => {
+    if (!runId) return
     optimisticRemoveLink(catchId)
-    api.party.removeSoulLink(activeRun!.id, catchId).then(() => refreshParty())
-  }
+    api.party.removeSoulLink(runId, catchId).then(() => refreshParty())
+  }, [runId, api, optimisticRemoveLink, refreshParty])
+
+  if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
 
   function handleAdded() {
     refreshParty()
@@ -1562,16 +1183,17 @@ export function PartyTracker() {
     await refreshSavedParties()
   }
 
-  const activeLinks = soulLinks.filter((sl) => sl.status === 'active')
-  const inPartyLinks = activeLinks.filter((sl) =>
-    sl.catch_ids.some((cid) => partySlots.some((ps) => ps.catch_id === cid))
-  )
+  function handleClearParty() {
+    optimisticClearParty()
+    api.party.replaceAll(activeRun!.id, []).then(() => refreshParty())
+  }
+
   const inPartyCount = inPartyLinks.length
-  const availableCount = activeLinks.filter(
-    (sl) => !sl.catch_ids.some((cid) => partySlots.some((ps) => ps.catch_id === cid))
-  ).length
+  const availableCount = availableLinks.length
+  const hasVictories = battleRecords.some((b) => b.outcome === 'victory')
 
   return (
+    <PartyDataContext.Provider value={partyData}>
     <div className="flex flex-col">
       <Tabs tabs={PARTY_TABS} value={activeTab} onValueChange={setActiveTab}>
 
@@ -1613,10 +1235,7 @@ export function PartyTracker() {
                   ) : (
                     <>
                       <button
-                        onClick={() => {
-                          optimisticClearParty()
-                          Promise.all(players.map((player) => api.party.clearAll(activeRun!.id, player.id))).then(() => refreshParty())
-                        }}
+                        onClick={handleClearParty}
                         disabled={partySlots.length === 0}
                         className="text-xs px-2 py-1 rounded border border-border text-text-muted hover:text-red-400 hover:border-red-700/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                       >
@@ -1637,20 +1256,14 @@ export function PartyTracker() {
               {((activeRun.ruleset.maxSharedTypeCount ?? 0) > 0 || (activeRun.ruleset.maxSameTeamTypeCount ?? 0) > 0) && partySlots.length > 0 && (
                 <TypeOverlapWarning
                   partySlots={partySlots}
-                  catches={catches}
-                  players={players}
                   limit={activeRun.ruleset.maxSharedTypeCount ?? 0}
                   perTeamLimit={activeRun.ruleset.maxSameTeamTypeCount ?? 0}
-                  generation={activeRun.generation}
                 />
               )}
 
               <PartyLinkTable
-                players={players}
+                inPartyLinks={inPartyLinks}
                 partySlots={partySlots}
-                catches={catches}
-                soulLinks={soulLinks}
-                levelCap={levelCap}
                 onRemove={handleRemove}
               />
           </div>
@@ -1664,14 +1277,10 @@ export function PartyTracker() {
             <BestCombosSection
               activeLinks={activeLinks}
               inPartyLinks={inPartyLinks}
-              catches={catches}
-              players={players}
               runId={activeRun.id}
               onAdded={handleAdded}
               maxSharedTypeCount={activeRun.ruleset.maxSharedTypeCount ?? 0}
               maxSameTeamTypeCount={activeRun.ruleset.maxSameTeamTypeCount ?? 0}
-              levelCap={levelCap}
-              generation={activeRun.generation}
             />
           )}
         </TabContent>
@@ -1683,8 +1292,6 @@ export function PartyTracker() {
           ) : (
             <SavedPartiesSection
               savedParties={savedParties}
-              catches={catches}
-              players={players}
               runId={activeRun.id}
               onLoaded={handleAdded}
               onDeleted={refreshSavedParties}
@@ -1694,13 +1301,11 @@ export function PartyTracker() {
 
         {/* ── Battles tab ── */}
         <TabContent value="battles" className="p-4">
-          {battleRecords.filter((b) => b.outcome === 'victory').length === 0 ? (
+          {!hasVictories ? (
             <p className="text-sm text-text-muted">No completed battles yet.</p>
           ) : (
             <PastBattlePartiesSection
               battleRecords={battleRecords}
-              catches={catches}
-              players={players}
               runId={activeRun.id}
               gymLeaders={getGameById(activeRun.game)?.gymLeaders ?? []}
               onLoaded={handleAdded}
@@ -1710,12 +1315,16 @@ export function PartyTracker() {
 
       </Tabs>
 
-      <SoulLinkPicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        runId={activeRun.id}
-        onAdded={(link) => optimisticAddLink(link)}
-      />
+      {/* Only mounted while open, so its type-limit maths doesn't run on every render */}
+      {pickerOpen && (
+        <SoulLinkPicker
+          onClose={() => setPickerOpen(false)}
+          runId={activeRun.id}
+          available={availableLinks}
+          onAdded={optimisticAddLink}
+        />
+      )}
     </div>
+    </PartyDataContext.Provider>
   )
 }

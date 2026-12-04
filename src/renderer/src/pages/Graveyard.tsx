@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { Card, CardContent } from '../components/ui/Card'
 import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import type { Catch, Player } from '../types'
 
 function DeadPokemonCard({ catch_, player, linkedPartners, levelCap }: {
@@ -12,7 +13,7 @@ function DeadPokemonCard({ catch_, player, linkedPartners, levelCap }: {
   linkedPartners: Catch[]
   levelCap: number | null
 }) {
-  const { players } = useAppStore()
+  const { players } = useAppStore(useShallow((s) => ({ players: s.players })))
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
@@ -92,7 +93,7 @@ function DeadPokemonCard({ catch_, player, linkedPartners, levelCap }: {
 }
 
 export function Graveyard() {
-  const { activeRun, catches, players, soulLinks, levelCap } = useAppStore()
+  const { activeRun, catches, players, soulLinks, levelCap } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, players: s.players, soulLinks: s.soulLinks, levelCap: s.levelCap })))
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | 'all'>('all')
   const [sortBy, setSortBy] = useState<'date' | 'level' | 'route'>('date')
 
