@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
-import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle } from 'lucide-react'
+import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle, BarChart3, LayoutGrid, Rows3 } from 'lucide-react'
+import { SoulLinkModal, SoulLinkMember, linkStatTop } from '../components/pokemon/SoulLinkModal'
 import { motion } from 'framer-motion'
 import { Card, CardContent } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -11,21 +11,23 @@ import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { getGameById } from '../data/games'
-import { fetchSpecies } from '../api/pokeapi'
+import { fetchSpecies, fetchPokemon } from '../api/pokeapi'
 import { resolveCatchEvolution } from '../utils/evolutionUtils'
-import { useCatchEvolution } from '../hooks/useCatchEvolution'
+import { useCatchEvolution, gameSpeciesOf } from '../hooks/useCatchEvolution'
 import type { SoulLink, Catch, Player } from '../types'
 
 type FilterMode = 'all' | 'active' | 'broken'
+/** Full cards with stats and moves, or the small sprites */
+type ViewMode = 'cards' | 'compact'
+const VIEW_KEY = 'soulLinks.view'
 
-function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
+function LinkedPokemonMiniCard({ c, player, levelCap, onEdit, onOpen }: {
   c: Catch
   player: Player | undefined
   levelCap: number | null
-  isBroken: boolean
   onEdit?: () => void
+  onOpen: () => void
 }) {
-  const navigate = useNavigate()
   const isDead = c.status === 'dead'
   const randomized = useAppStore((s) => s.activeRun?.ruleset.randomized ?? false)
   const moves = useAppStore((s) => s.activeRun?.ruleset.catchMeta?.[c.id]?.moves)
@@ -49,7 +51,8 @@ function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
       )}
       <div
         className="relative cursor-pointer transition-opacity hover:opacity-75"
-        onClick={() => displayName && navigate('/learnset', { state: { pokemon: displayName } })}
+        onClick={onOpen}
+        title="Moves, ability, nature and stats"
       >
         <EvolvedCatchSprite
           pokemonId={c.pokemon_id}
@@ -91,12 +94,13 @@ function LinkedPokemonMiniCard({ c, player, levelCap, isBroken, onEdit }: {
   )
 }
 
-function LinkRow({ link, catches, players, routeName, levelCap, onMarkDeath, onRefresh, onEdit }: {
+function LinkRow({ link, catches, players, routeName, levelCap, view, onMarkDeath, onRefresh, onEdit }: {
   link: SoulLink
   catches: Catch[]
   players: Player[]
   routeName: string
   levelCap: number | null
+  view: ViewMode
   onMarkDeath?: () => void
   onRefresh: () => void
   onEdit: (c: Catch) => void
@@ -107,7 +111,10 @@ function LinkRow({ link, catches, players, routeName, levelCap, onMarkDeath, onR
   const isBroken = link.status === 'broken'
   const [editingNick, setEditingNick] = useState(false)
   const [nickValue, setNickValue] = useState(link.nickname ?? '')
+  const [showDetails, setShowDetails] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const catchMeta = useAppStore((s) => s.activeRun?.ruleset.catchMeta)
+  const statTop = useMemo(() => linkStatTop(linkedCatches, catchMeta), [linkedCatches, catchMeta])
 
   const api = useApi()
 
@@ -136,7 +143,17 @@ function LinkRow({ link, catches, players, routeName, levelCap, onMarkDeath, onR
             ) : (
               <Badge variant="success">Active</Badge>
             )}
+            {view === 'compact' && (
+              <button
+                onClick={() => setShowDetails(true)}
+                className="ml-auto flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary hover:bg-elevated transition-colors"
+                title="Moves, ability, nature and stats"
+              >
+                <BarChart3 className="w-3 h-3" /> Details
+              </button>
+            )}
           </div>
+          {view === 'compact' && <SoulLinkModal link={showDetails ? link : null} onClose={() => setShowDetails(false)} />}
 
           {/* Soul link nickname — editable, applies to the whole link */}
           <div className="mb-2">
@@ -168,21 +185,32 @@ function LinkRow({ link, catches, players, routeName, levelCap, onMarkDeath, onR
           </div>
 
           {/* Pokémon cards side by side */}
-          <div className="flex items-center gap-3 flex-wrap">
-            {linkedCatches.map((c, idx) => {
-              const player = players.find((p) => p.id === c.player_id)
-              return (
-                <div key={c.id} className="flex items-center gap-2">
-                  {idx > 0 && (
-                    <div className={isBroken ? 'text-red-400' : 'text-accent-teal'}>
-                      <Link2 className="w-3 h-3" />
-                    </div>
-                  )}
-                  <LinkedPokemonMiniCard c={c} player={player} levelCap={levelCap} isBroken={isBroken} onEdit={() => onEdit(c)} />
+          {view === 'cards' ? (
+            <div className="grid gap-3 items-stretch" style={{ gridTemplateColumns: `repeat(${Math.max(1, linkedCatches.length)}, minmax(0, 1fr))` }}>
+              {linkedCatches.map((c, idx) => (
+                <div key={c.id} className="relative min-w-0">
+                  {idx > 0 && <Link2 className={`absolute -left-[11px] top-8 w-3.5 h-3.5 ${isBroken ? 'text-red-400' : 'text-accent-teal'}`} />}
+                  <SoulLinkMember c={c} player={players.find((p) => p.id === c.player_id)} statTop={statTop} onEdit={() => onEdit(c)} />
                 </div>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 flex-wrap">
+              {linkedCatches.map((c, idx) => {
+                const player = players.find((p) => p.id === c.player_id)
+                return (
+                  <div key={c.id} className="flex items-center gap-2">
+                    {idx > 0 && (
+                      <div className={isBroken ? 'text-red-400' : 'text-accent-teal'}>
+                        <Link2 className="w-3 h-3" />
+                      </div>
+                    )}
+                    <LinkedPokemonMiniCard c={c} player={player} levelCap={levelCap} onEdit={() => onEdit(c)} onOpen={() => setShowDetails(true)} />
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {/* Broken note */}
           {isBroken && (
@@ -316,6 +344,8 @@ export function SoulLinkView() {
   const [searchQuery, setSearchQuery] = useState('')
   const [deathLink, setDeathLink] = useState<SoulLink | null>(null)
   const [editCatch, setEditCatch] = useState<Catch | null>(null)
+  const [view, setViewState] = useState<ViewMode>(() => (localStorage.getItem(VIEW_KEY) === 'compact' ? 'compact' : 'cards'))
+  const setView = (v: ViewMode) => { setViewState(v); localStorage.setItem(VIEW_KEY, v) }
 
   // ── Evolution resolution for search ──────────────────────────────────────────
   // Build a map of catch_id → evolved name at levelCap so search can match
@@ -363,11 +393,28 @@ export function SoulLinkView() {
     return map
   }, [chainUrls, chainResults])
 
+  // Species of catches read from the game (they're shown as that)
+  const gameSpeciesIds = useMemo(
+    () => [...new Set(linkCatches.map((c) => gameSpeciesOf(catchMeta?.[c.id])).filter((id): id is number => !!id))],
+    [linkCatches, catchMeta],
+  )
+  const gameSpeciesResults = useQueries({
+    queries: gameSpeciesIds.map((id) => ({ queryKey: ['pokemon', id], queryFn: () => fetchPokemon(id), staleTime: Infinity })),
+  })
+  const gameSpeciesStamp = gameSpeciesResults.map((r) => r.dataUpdatedAt).join()
+
   // catch_id → evolved pokemon name (only set when different from base)
   const evolvedNameByCatchId = useMemo(() => {
     const map = new Map<string, string>()
+    linkCatches.forEach((c) => {
+      const game = gameSpeciesOf(catchMeta?.[c.id])
+      if (!game) return
+      const name = gameSpeciesResults[gameSpeciesIds.indexOf(game)]?.data?.name
+      if (name && name !== c.pokemon_name) map.set(c.id, name)
+    })
     if (levelCap === null && guaranteedLevel === null) return map
     linkCatches.forEach((c, _) => {
+      if (gameSpeciesOf(catchMeta?.[c.id])) return
       if (!c.pokemon_name || !c.pokemon_id) return
       const idx = uniquePokemonIds.indexOf(c.pokemon_id)
       const species = speciesResults[idx]?.data
@@ -378,7 +425,8 @@ export function SoulLinkView() {
       if (evolved && evolved !== c.pokemon_name) map.set(c.id, evolved)
     })
     return map
-  }, [linkCatches, uniquePokemonIds, speciesResults, chainMap, levelCap, guaranteedLevel, catchMeta])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkCatches, uniquePokemonIds, speciesResults, chainMap, levelCap, guaranteedLevel, catchMeta, gameSpeciesIds, gameSpeciesStamp])
 
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
 
@@ -472,6 +520,19 @@ export function SoulLinkView() {
           </button>
         ))}
         </div>
+        <div className="ml-auto flex rounded border border-border overflow-hidden" role="group" aria-label="View">
+          {([['cards', LayoutGrid, 'Cards', 'Each Pokémon with its stats, ability, nature and moves'], ['compact', Rows3, 'Compact', 'Sprites only; click one for its details']] as const).map(([v, Icon, label, title]) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              title={title}
+              aria-pressed={view === v}
+              className={`flex items-center gap-1 px-2.5 py-1.5 text-xs transition-colors ${view === v ? 'bg-elevated text-text-primary' : 'text-text-muted hover:text-text-secondary'}`}
+            >
+              <Icon className="w-3.5 h-3.5" /> {label}
+            </button>
+          ))}
+        </div>
         <div className="absolute left-1/2 -translate-x-1/2">
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
@@ -507,7 +568,7 @@ export function SoulLinkView() {
           )}
         </div>
       ) : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))' }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${view === 'cards' ? Math.max(1, players.length) * 250 + 40 : 380}px), 1fr))` }}>
           {filtered.map((link) => (
             <LinkRow
               key={link.id}
@@ -516,6 +577,7 @@ export function SoulLinkView() {
               players={players}
               routeName={getRouteName(link.route_id)}
               levelCap={levelCap}
+              view={view}
               onMarkDeath={link.status === 'active' ? () => setDeathLink(link) : undefined}
               onRefresh={() => { refreshCatches(); refreshSoulLinks() }}
               onEdit={(c) => setEditCatch(c)}

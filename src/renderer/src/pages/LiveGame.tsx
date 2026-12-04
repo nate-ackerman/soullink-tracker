@@ -1,0 +1,256 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useLiveState, useLiveSuggestions } from '../hooks/useLive'
+import { LiveSuggestions } from '../components/live/LiveSuggestions'
+import { gen4LocationName } from '../data/gen4Locations'
+import { MoveLink } from '../components/pokemon/MoveDetailModal'
+import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg, Link2 } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
+import { useAppStore } from '../store/appStore'
+import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
+import type { SoulLink } from '../types'
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { Input } from '../components/ui/Input'
+import { Badge } from '../components/ui/Badge'
+import { ProgressBar } from '../components/ui/ProgressBar'
+import { PokemonSprite } from '../components/pokemon/PokemonSprite'
+import { TypeBadge } from '../components/pokemon/TypeBadge'
+import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
+import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
+import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
+import { NATURE_NAMES } from '../data/natures'
+import { StatBars, NatureLine } from '../components/pokemon/StatBars'
+import { AbilityLink, abilityLabel, useAbility } from '../components/pokemon/AbilityDetailModal'
+import { getVersionGroups } from '../api/pokeapi'
+
+// The live reader supports Platinum only
+const VERSION_GROUPS = getVersionGroups('platinum', 4)
+
+function LiveAbility({ id }: { id: number }) {
+  const { data } = useAbility(id || null)
+  if (!id) return null
+  return (
+    <p className="text-[11px] text-text-secondary flex items-center gap-1">
+      Ability
+      <AbilityLink data={data} versionGroups={VERSION_GROUPS} generation={4} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
+        {data ? abilityLabel(data.name) : <span className="inline-block w-14 h-3 rounded bg-elevated animate-pulse align-middle" />}
+      </AbilityLink>
+    </p>
+  )
+}
+
+const formatName = (n: string) => n.replace(/-/g, ' ')
+
+/** Highest stat across the party: every card's bars use the same scale */
+const topStat = (party: LiveMon[]) => Math.max(1, ...party.flatMap((m) => (m.stats && m.maxHp !== undefined ? [m.maxHp, ...Object.values(m.stats)] : [])))
+
+/** The Pokémon's actual stats as the game computed them, with its nature and ability */
+function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
+  if (!mon.stats || mon.maxHp === undefined) return null
+  const nature = (NATURE_NAMES[mon.nature] ?? '').toLowerCase()
+  return (
+    <div className="space-y-1.5">
+      <LiveAbility id={mon.ability} />
+      <NatureLine nature={nature} />
+      <StatBars stats={{ hp: mon.maxHp, ...mon.stats }} nature={nature} ivs={mon.ivs} evs={mon.evs} top={top} />
+    </div>
+  )
+}
+
+function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
+  mon: LiveMon
+  inBattle: boolean
+  statScale: number
+  /** The soul link of the run catch this Pokémon is linked to */
+  link: SoulLink | null
+  onOpenLink: (link: SoulLink) => void
+}) {
+  const { data } = usePokemonById(mon.species)
+  const moveDetails = useMoveDetailsBatch(mon.moves.map(String))
+  const speciesName = data?.name ?? `#${mon.species}`
+  const name = mon.isNicknamed && mon.nickname ? mon.nickname : formatName(speciesName)
+  const fainted = mon.hp === 0
+  const cond = statusLabel(mon.status)
+
+  return (
+    <div className={`rounded-lg border bg-card p-3 space-y-2 ${inBattle ? 'border-accent-teal/60' : fainted ? 'border-red-800/60' : 'border-border'}`}>
+      <div className="flex items-center gap-3">
+        {mon.isEgg
+          ? <Egg className="w-12 h-12 text-text-muted" />
+          : <PokemonSprite pokemonId={mon.species} pokemonName={speciesName} size={56} grayscale={fainted} />}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-text-primary capitalize truncate">
+            {mon.isEgg ? 'Egg' : name}
+            {inBattle && <span className="ml-1.5 text-[9px] uppercase tracking-wide text-accent-teal">in battle</span>}
+          </p>
+          {mon.isNicknamed && !mon.isEgg && <p className="text-[11px] text-text-muted capitalize">{formatName(speciesName)}</p>}
+          <p className="text-xs text-text-secondary">Lv. {mon.level ?? '?'}{cond && <span className="ml-1.5 text-amber-400">{cond}</span>}{fainted && <span className="ml-1.5 text-red-400">Fainted</span>}</p>
+        </div>
+        {link && (
+          <button
+            onClick={() => onOpenLink(link)}
+            title="Show its soul link"
+            className={`self-start p-1.5 rounded-md border transition-colors ${link.status === 'broken' ? 'border-red-500/30 text-red-400 hover:bg-red-500/10' : 'border-accent-teal/30 text-accent-teal hover:bg-accent-teal/10'}`}
+          >
+            <Link2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+      {mon.maxHp !== undefined && (
+        <div>
+          <ProgressBar value={mon.hp ?? 0} max={mon.maxHp || 1} color={hpColor(mon.hp ?? 0, mon.maxHp)} />
+          <p className="text-[10px] text-text-muted text-right mt-0.5">{mon.hp} / {mon.maxHp} HP</p>
+        </div>
+      )}
+      {!mon.isEgg && <LiveStats mon={mon} top={statScale} />}
+      <div className="grid grid-cols-2 gap-1">
+        {mon.moves.map((id, i) => {
+          const m = moveDetails.get(String(id))
+          return (
+            <MoveLink key={i} data={m} generation={4} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0 px-0.5 -mx-0.5">
+              {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
+              <span className="truncate">{m ? formatName(m.name) : `move ${id}`}</span>
+            </MoveLink>
+          )
+        })}
+      </div>
+      <p className="text-[10px] text-text-muted">
+        Met at Lv. {mon.metLevel || '?'} · {gen4LocationName(mon.metLocation) ?? `location #${mon.metLocation}`}
+      </p>
+    </div>
+  )
+}
+
+function CandidateRow({ c, onPick }: { c: LivePartyCandidate; onPick: () => void }) {
+  return (
+    <div className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border bg-elevated/50">
+      <span className="text-[11px] font-mono text-text-muted w-24">0x{c.address.toString(16)}</span>
+      <div className="flex gap-1 flex-1">
+        {c.species.map((s, i) => <PokemonSprite key={i} pokemonId={s} pokemonName={`#${s}`} size={32} />)}
+      </div>
+      <Button size="sm" onClick={onPick}>This is my party</Button>
+    </div>
+  )
+}
+
+const STATUS_BADGE: Record<LiveState['status'], { label: string; variant: 'success' | 'info' | 'warning' | 'default' }> = {
+  off: { label: 'Off', variant: 'default' },
+  connecting: { label: 'Connecting', variant: 'warning' },
+  scanning: { label: 'Searching memory', variant: 'info' },
+  choose: { label: 'Pick your party', variant: 'info' },
+  tracking: { label: 'Live', variant: 'success' },
+}
+
+export function LiveGame() {
+  const state = useLiveState()
+  const suggestions = useLiveSuggestions(state)
+  const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
+  const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
+  const [copied, setCopied] = useState(false)
+  const [, setTick] = useState(0)
+  const [openLink, setOpenLink] = useState<SoulLink | null>(null)
+  const { activeRun, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks })))
+  // Game Pokémon → the soul link of the catch it's linked to (by PID, this computer's player)
+  const linkByPid = useMemo(() => {
+    const out = new Map<number, SoulLink>()
+    const meta = activeRun?.ruleset.catchMeta ?? {}
+    const me = suggestions.player?.id
+    for (const c of catches) {
+      const pid = meta[c.id]?.pid
+      if (pid === undefined || c.player_id !== me) continue
+      const link = soulLinks.find((l) => l.catch_ids.includes(c.id))
+      if (link) out.set(pid, link)
+    }
+    return out
+  }, [activeRun, catches, soulLinks, suggestions.player])
+  // The open pop-up follows the link's latest state
+  const shownLink = openLink ? soulLinks.find((l) => l.id === openLink.id) ?? openLink : null
+
+  // Re-render every second so "updated Ns ago" stays current
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+
+  if (!state) return null
+  const on = state.status !== 'off'
+  const badge = STATUS_BADGE[state.status]
+
+  function connect() {
+    localStorage.setItem('live_host', host)
+    localStorage.setItem('live_port', port)
+    window.api.live.start(host.trim() || '127.0.0.1', Number(port) || 55355)
+  }
+
+  async function copyDebug() {
+    await navigator.clipboard.writeText(await window.api.live.debugDump())
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const ago = state.updatedAt ? Math.max(0, Math.round((Date.now() - state.updatedAt) / 1000)) : null
+
+  return (
+    <div className="p-4 space-y-4 max-w-5xl">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Radio className="w-4 h-4 text-accent-teal" /> Live Game <span className="text-[10px] font-normal uppercase tracking-wide text-amber-400">beta · Platinum</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-text-muted">
+            Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
+            faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
+            catch, its moves, ability, nature and stats are kept up to date in the run. This is a beta, so compare it with your game
+            screen and use “Copy debug info” to report anything that looks wrong.
+          </p>
+          <div className="flex items-end gap-2 flex-wrap">
+            <div className="w-40"><Input label="RetroArch address" value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>
+            <div className="w-24"><Input label="Port" value={port} onChange={(e) => setPort(e.target.value)} disabled={on} /></div>
+            {on
+              ? <Button variant="secondary" onClick={() => window.api.live.stop()}><Unplug className="w-4 h-4" /> Disconnect</Button>
+              : <Button onClick={connect}><Plug className="w-4 h-4" /> Connect</Button>}
+            {on && <Button variant="ghost" onClick={() => window.api.live.rescan()} title="Search memory for the party again"><RefreshCw className="w-4 h-4" /> Rescan</Button>}
+            {on && (
+              <Button variant="ghost" onClick={copyDebug} title="Copies connection details and the raw party bytes, to paste into a bug report">
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? 'Copied' : 'Copy debug info'}
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <Badge variant={badge.variant}>{badge.label}</Badge>
+            {state.version && <span className="text-text-muted">RetroArch {state.version}</span>}
+            {state.partyAddress !== null && <span className="text-text-muted font-mono">party @ 0x{state.partyAddress.toString(16)}</span>}
+            {ago !== null && state.status === 'tracking' && <span className="text-text-muted">updated {ago}s ago</span>}
+          </div>
+          {state.message && <p className="text-xs text-amber-400">{state.message}</p>}
+          {!on && (
+            <ol className="text-xs text-text-secondary list-decimal pl-5 space-y-0.5">
+              <li>In RetroArch, install the core <b>Nintendo - DS (melonDS DS)</b> (Online Updater → Core Downloader).</li>
+              <li>Turn on <b>Settings → Network → Network Commands</b> (port 55355).</li>
+              <li>Load Pokémon Platinum and continue your save, then press Connect.</li>
+            </ol>
+          )}
+        </CardContent>
+      </Card>
+
+      {state.status === 'choose' && (
+        <Card>
+          <CardHeader><CardTitle>Which one is your party?</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {state.candidates.map((c) => <CandidateRow key={c.address} c={c} onPick={() => window.api.live.select(c.address)} />)}
+          </CardContent>
+        </Card>
+      )}
+
+      {state.status === 'tracking' && <LiveSuggestions s={suggestions} />}
+
+      {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} learning={state.locationLearning} />}
+
+      {state.party.length > 0 && (
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+        </div>
+      )}
+      <SoulLinkModal link={shownLink} onClose={() => setOpenLink(null)} />
+    </div>
+  )
+}

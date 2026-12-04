@@ -24,15 +24,22 @@ export interface CatchResult {
 // ── Status bonuses ─────────────────────────────────────────────────────────────
 // Gen 3+: multiplicative. Gen 1/2: additive (+25 or +12) but we use the same
 // multiplier approximation here since the effective difference is minor.
+// Sleep and freeze are ×2 up to Gen 4 and ×2.5 from Gen 5 (see statusBonus).
 
 export const STATUS_BONUSES: Record<string, number> = {
   none:      1,
-  sleep:     2.5,    // 2.5× in Gen 3+ (2× in Gen 1/2)
+  sleep:     2.5,
   freeze:    2.5,
   paralysis: 1.5,
   burn:      1.5,
   poison:    1.5,
   toxic:     1.5,
+}
+
+/** The status multiplier in a given generation */
+export function statusBonus(status: string, gen: number): number {
+  if ((status === 'sleep' || status === 'freeze') && gen <= 4) return 2
+  return STATUS_BONUSES[status] ?? 1
 }
 
 export const STATUS_OPTIONS = Object.keys(STATUS_BONUSES).map((s) => ({

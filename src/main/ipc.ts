@@ -10,7 +10,10 @@
  * supabaseApi directly (see src/renderer/src/lib/useApi.ts).
  */
 
-import { ipcMain } from 'electron'
+import { ipcMain, BrowserWindow, app } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { LiveGameService } from './live/liveGame'
 import {
   dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
   dbGetPlayersByRun, dbCreatePlayer, dbUpdatePlayer, dbDeletePlayer,
@@ -100,4 +103,21 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('savedParties:getByRun', (_e, runId: string) => dbGetSavedPartiesByRun(runId))
   ipcMain.handle('savedParties:create', (_e, data) => dbCreateSavedParty(data))
   ipcMain.handle('savedParties:delete', (_e, id: string) => dbDeleteSavedParty(id))
+
+  // ── Live game (RetroArch memory reader) ─────────────────────────────────────
+  // State changes are pushed to every window on 'live:state'.
+  // What the live reader learned about where the game keeps a battle's location
+  const learnedFile = path.join(app.getPath('userData'), 'live-location.json')
+  const live = new LiveGameService((state) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('live:state', state)
+  }, {
+    load: () => { try { return JSON.parse(fs.readFileSync(learnedFile, 'utf8')) } catch { return null } },
+    save: (value) => { try { fs.writeFileSync(learnedFile, JSON.stringify(value)) } catch { /* not worth failing over */ } },
+  })
+  ipcMain.handle('live:getState', () => live.getState())
+  ipcMain.handle('live:start', (_e, host?: string, port?: number) => live.start(host, port))
+  ipcMain.handle('live:stop', () => live.stop())
+  ipcMain.handle('live:rescan', () => live.rescan())
+  ipcMain.handle('live:select', (_e, address: number) => live.select(address))
+  ipcMain.handle('live:debugDump', () => live.debugDump())
 }

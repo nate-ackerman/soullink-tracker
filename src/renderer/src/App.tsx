@@ -11,6 +11,7 @@ import { Notes } from './pages/Notes'
 import { Settings } from './pages/Settings'
 import { Graveyard } from './pages/Graveyard'
 import { Info } from './pages/Info'
+import { LiveGame } from './pages/LiveGame'
 import { ErrorBoundary } from './ErrorBoundary'
 import { slimCachedQueryData } from './api/pokeapi'
 
@@ -43,6 +44,8 @@ const PERSIST_ROOTS = new Set(['move', 'machine', 'pokemon-search-list', 'pokemo
         const raw = localStorage.getItem(lsKey)!
         const { ts, queryKey, data } = JSON.parse(raw)
         if (Date.now() - ts > CACHE_TTL) { toRemove.push(lsKey); continue }
+        // Pokémon saved before past abilities were kept: fetch again once
+        if (queryKey[0] === 'pokemon' && data?.__slim && data.id && !('past_abilities' in data)) { toRemove.push(lsKey); continue }
         // Entries saved by older versions hold the full PokéAPI payload — slim
         // them once and write them back so they stop eating the storage quota.
         const slim = data && !data.__slim ? slimCachedQueryData(queryKey[0], data) : data
@@ -92,6 +95,7 @@ export default function App() {
               <Route path="/notes" element={<ErrorBoundary><Notes /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
               <Route path="/info" element={<ErrorBoundary><Info /></ErrorBoundary>} />
+              <Route path="/live" element={<ErrorBoundary><LiveGame /></ErrorBoundary>} />
             </Route>
           </Routes>
         </ErrorBoundary>

@@ -1,27 +1,22 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { BookOpen, ChevronRight, Columns2, ArrowLeftRight, History } from 'lucide-react'
 import { Input } from '../components/ui/Input'
-import { Select } from '../components/ui/Select'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { Spinner } from '../components/ui/Spinner'
 import { Tabs, TabContent } from '../components/ui/Tabs'
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
-import { ProgressBar } from '../components/ui/ProgressBar'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
-import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM, VERSION_GROUP_TO_GEN } from '../api/pokeapi'
-import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData, PokemonSpeciesData } from '../api/pokeapi'
-import { Modal } from '../components/ui/Modal'
+import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, getPokemonAbilities, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM } from '../api/pokeapi'
+import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData } from '../api/pokeapi'
 import { PartyMatchups } from '../components/pokemon/PartyMatchups'
+import { MoveDetailModal } from '../components/pokemon/MoveDetailModal'
+import { abilityText } from '../components/pokemon/AbilityDetailModal'
 import { recentLevelUpMoves } from '../utils/moveUtils'
 import { getTypeMatchups } from '../data/typeColors'
-import {
-  getAvailableBalls, getBallBonus, calculateCatchProbability, calculateAllBalls,
-  STATUS_BONUSES, STATUS_OPTIONS,
-} from '../utils/catchRate'
+import { CatchCalculator } from '../components/pokemon/CatchCalculator'
 
 interface EvoStage { name: string; level: number | null }
 
@@ -105,30 +100,7 @@ function AbilityCard({ name, isHidden, data, versionGroups, generation }: {
   versionGroups: string[]
   generation: number
 }) {
-  const { flavorText, fullEffect } = useMemo(() => {
-    if (!data) return { flavorText: null, fullEffect: null }
-
-    const flavor = data.flavor_text_entries.find(
-      e => e.language.name === 'en' && versionGroups.includes(e.version_group.name)
-    )?.flavor_text ?? null
-
-    // Find the most specific effect_changes entry that covers the current generation.
-    // Each entry describes how the ability behaved up to and including that version group.
-    // We want the entry with the smallest gen that is still >= currentGeneration.
-    const applicableChange = data.effect_changes
-      .map(c => ({ gen: VERSION_GROUP_TO_GEN[c.version_group.name] ?? 99, c }))
-      .filter(({ gen }) => gen >= generation)
-      .sort((a, b) => a.gen - b.gen)[0]?.c
-
-    const effect = (
-      applicableChange?.effect_entries.find(e => e.language.name === 'en')?.effect
-      ?? data.effect_entries.find(e => e.language.name === 'en')?.effect
-      ?? data.effect_entries[0]?.effect
-      ?? null
-    )
-
-    return { flavorText: flavor, fullEffect: effect }
-  }, [data, versionGroups, generation])
+  const { flavorText, fullEffect } = useMemo(() => abilityText(data, versionGroups, generation), [data, versionGroups, generation])
 
   return (
     <div className="p-4 border border-border rounded-lg space-y-2">
@@ -162,68 +134,6 @@ function AbilityCard({ name, isHidden, data, versionGroups, generation }: {
         </div>
       )}
     </div>
-  )
-}
-
-function MoveDetailModal({ moveName, moveData, open, onClose, generation }: { moveName: string; moveData: MoveData | undefined; open: boolean; onClose: () => void; generation: number }) {
-  const effectText = useMemo(() => {
-    if (!moveData) return null
-    const applicableChange = moveData.effect_changes
-      ?.map(c => ({ gen: VERSION_GROUP_TO_GEN[c.version_group.name] ?? 99, c }))
-      .filter(({ gen }) => gen >= generation)
-      .sort((a, b) => a.gen - b.gen)[0]?.c
-    return (
-      applicableChange?.effect_entries.find(e => e.language.name === 'en')?.effect
-      ?? moveData.effect_entries.find((e) => e.language.name === 'en')?.effect
-      ?? moveData.effect_entries[0]?.effect
-      ?? null
-    )
-  }, [moveData, generation])
-
-  const displayEffect = effectText && moveData?.effect_chance != null
-    ? effectText.replace(/\$effect_chance/g, String(moveData.effect_chance))
-    : effectText
-
-  return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={moveName.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())} size="sm">
-      {moveData ? (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <TypeBadge type={moveData.type.name} size="sm" />
-            <span className={`text-xs px-1.5 py-0.5 rounded capitalize ${
-              moveData.damage_class.name === 'physical'
-                ? 'bg-red-900/30 text-red-400'
-                : moveData.damage_class.name === 'special'
-                ? 'bg-blue-900/30 text-blue-400'
-                : 'bg-gray-700/30 text-gray-400'
-            }`}>
-              {moveData.damage_class.name}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="bg-elevated rounded p-2">
-              <p className="text-sm font-bold text-text-primary">{moveData.power ?? '—'}</p>
-              <p className="text-[10px] text-text-muted uppercase">Power</p>
-            </div>
-            <div className="bg-elevated rounded p-2">
-              <p className="text-sm font-bold text-text-primary">{moveData.accuracy ? `${moveData.accuracy}%` : '—'}</p>
-              <p className="text-[10px] text-text-muted uppercase">Accuracy</p>
-            </div>
-            <div className="bg-elevated rounded p-2">
-              <p className="text-sm font-bold text-text-primary">{moveData.pp ?? '—'}</p>
-              <p className="text-[10px] text-text-muted uppercase">PP</p>
-            </div>
-          </div>
-          {displayEffect && (
-            <p className="text-sm text-text-secondary leading-relaxed">{displayEffect}</p>
-          )}
-        </div>
-      ) : (
-        <div className="flex items-center justify-center py-8">
-          <Spinner size="md" />
-        </div>
-      )}
-    </Modal>
   )
 }
 
@@ -277,151 +187,6 @@ function MoveRow({ move, moveData, tmNumber, showTmColumn, highlight, onClick }:
         {moveData?.pp ?? '—'}
       </td>
     </tr>
-  )
-}
-
-// ── Catch Calculator tab ──────────────────────────────────────────────────────
-
-function getBallSpriteUrl(id: string): string {
-  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${id.replace('ball', '-ball')}.png`
-}
-function BallIcon({ id, size = 24 }: { id: string; size?: number }) {
-  return <img src={getBallSpriteUrl(id)} alt="" width={size} height={size} style={{ imageRendering: 'pixelated' }} />
-}
-function getProbColor(prob: number): string {
-  if (prob >= 0.75) return '#22c55e'
-  if (prob >= 0.4)  return '#f59e0b'
-  if (prob >= 0.15) return '#f97316'
-  return '#ef4444'
-}
-
-function CatchCalcTab({ pokemonData, speciesData, generation, gameId, level, storagePrefix = '' }: {
-  pokemonData: PokemonData | undefined
-  speciesData: PokemonSpeciesData | undefined
-  generation: number
-  gameId: string
-  /** Wild Pokémon's level — set beside the search box */
-  level: number
-  storagePrefix?: string
-}) {
-  const [turns, setTurns] = useSessionState(`${storagePrefix}catchcalc_turns`, '1')
-  const [hpPercent, setHpPercent] = useSessionState(`${storagePrefix}catchcalc_hp`, '100')
-  const [status, setStatus] = useSessionState(`${storagePrefix}catchcalc_status`, 'none')
-  const [selectedBall, setSelectedBall] = useSessionState(`${storagePrefix}catchcalc_ball`, 'pokeball')
-
-  const availableBalls = useMemo(() => getAvailableBalls(gameId, generation), [gameId, generation])
-  const activeBallId = availableBalls.some((b) => b.id === selectedBall) ? selectedBall : 'pokeball'
-  const selectedBallData = availableBalls.find((b) => b.id === activeBallId) ?? availableBalls[0]
-
-  const turnCount = Math.max(1, Math.min(99, parseInt(turns) || 1))
-  const baseHp = pokemonData?.stats.find((s) => s.stat.name === 'hp')?.base_stat ?? 45
-  const maxHp = pokemonData ? Math.floor((2 * baseHp * level) / 100) + level + 10 : 100
-  const hpPct = Math.max(1, Math.min(100, parseFloat(hpPercent) || 100))
-  const currentHp = Math.max(1, Math.floor((maxHp * hpPct) / 100))
-  const catchRate = speciesData?.capture_rate ?? 45
-  const statusBonus = STATUS_BONUSES[status] ?? 1
-  const selectedBallBonus = getBallBonus(activeBallId, level, turnCount, generation)
-  const hasTurnBalls = availableBalls.some((b) => b.id === 'timerball' || b.id === 'quickball')
-
-  const mainResult = useMemo(() => calculateCatchProbability({ maxHp, currentHp, catchRate, ballBonus: selectedBallBonus, statusBonus, generation }), [maxHp, currentHp, catchRate, selectedBallBonus, statusBonus, generation])
-  const allBallResults = useMemo(() => calculateAllBalls({ maxHp, currentHp, catchRate, statusBonus, generation, level, turns: turnCount }, availableBalls).sort((a, b) => b.probability - a.probability), [maxHp, currentHp, catchRate, statusBonus, generation, level, turnCount, availableBalls])
-  const ballOptions = availableBalls.map((b) => ({ value: b.id, label: b.note ? `${b.name} (${b.note})` : b.name }))
-
-  if (!pokemonData) {
-    return <div className="text-center py-12 text-text-muted text-sm">Search for a Pokémon above to use the catch calculator.</div>
-  }
-
-  return (
-    <div className="p-4 space-y-4 max-w-2xl">
-      {/* Catch rate summary */}
-      <div className="flex items-center gap-3 px-3 py-2 bg-elevated rounded-lg border border-border text-sm">
-        <span className="text-text-muted">Base catch rate:</span>
-        <span className="font-bold text-text-primary">{catchRate}</span>
-        <span className="text-text-muted">Gen {generation} formula</span>
-      </div>
-
-      <Card>
-        <CardContent className="space-y-3 pt-4">
-          {/* Level + Turns */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="text-xs font-medium text-text-secondary mb-1">Wild Pokémon Level</p>
-              <p className="text-sm text-text-primary py-1.5">Lv. {level} <span className="text-[10px] text-text-muted">(set beside the search box)</span></p>
-              <p className="text-[10px] text-text-muted mt-0.5">Max HP: <span className="font-medium text-text-secondary">{maxHp}</span> (base {baseHp})</p>
-            </div>
-            <div>
-              <Input label="Turn number" type="number" min="1" max="99" value={turns} onChange={(e) => setTurns(e.target.value)} placeholder="1+" />
-              {hasTurnBalls && (
-                <p className="text-[10px] text-text-muted mt-0.5">
-                  Affects {[availableBalls.some(b => b.id === 'timerball') && 'Timer Ball', availableBalls.some(b => b.id === 'quickball') && 'Quick Ball'].filter(Boolean).join(', ')}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* HP + Status */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Input label={`HP Percentage (${hpPct}%)`} type="range" min="1" max="100" value={hpPercent} onChange={(e) => setHpPercent(e.target.value)} className="h-2 accent-accent-red px-0 py-0 border-0 bg-transparent" />
-              <div className="flex justify-between text-xs text-text-muted mt-1">
-                <span>1%</span>
-                <span className="flex flex-col items-center gap-0.5">
-                  <span className="text-accent-red font-semibold text-sm leading-none">{hpPct}%</span>
-                  <span className="text-[10px]">current</span>
-                </span>
-                <span>100%</span>
-              </div>
-            </div>
-            <Select label="Status Condition" options={STATUS_OPTIONS} value={status} onChange={(e) => setStatus(e.target.value)} />
-          </div>
-
-          <Select label="Poké Ball" options={ballOptions} value={activeBallId} onChange={(e) => setSelectedBall(e.target.value)} />
-        </CardContent>
-      </Card>
-
-      {/* Main result */}
-      <Card className="border-border-light">
-        <CardContent className="pt-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <BallIcon id={activeBallId} size={32} />
-              <div>
-                <span className="text-sm text-text-secondary">{selectedBallData.name}</span>
-                {selectedBallData.note && <span className="text-xs text-text-muted ml-1.5">({selectedBallData.note})</span>}
-                <p className="text-xs text-text-muted">×{selectedBallBonus.toFixed(selectedBallBonus % 1 === 0 ? 0 : 1)} ball bonus</p>
-              </div>
-            </div>
-            <span className="text-2xl font-bold" style={{ color: getProbColor(mainResult.probability) }}>{mainResult.percentDisplay}</span>
-          </div>
-          <ProgressBar value={mainResult.probability * 100} max={100} color={getProbColor(mainResult.probability)} showPercent={false} />
-          <div className="flex gap-4 text-sm">
-            <div><p className="text-text-muted text-xs">Expected balls</p><p className="font-medium text-text-primary">{mainResult.probability >= 1 ? '1' : mainResult.expectedBalls.toFixed(1)}</p></div>
-            <div><p className="text-text-muted text-xs">HP (approx)</p><p className="font-medium text-text-primary">{currentHp} / {maxHp}</p></div>
-            <div><p className="text-text-muted text-xs">Catch rate</p><p className="font-medium text-text-primary">{catchRate}</p></div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* All ball comparison */}
-      <Card>
-        <CardHeader><CardTitle>All Ball Comparison</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          {allBallResults.map((ball) => (
-            <div key={ball.id} className="flex items-center gap-3">
-              <div className="w-36 shrink-0 flex items-center gap-1.5">
-                <BallIcon id={ball.id} size={20} />
-                <div className="min-w-0">
-                  <p className="text-xs text-text-secondary truncate">{ball.name}</p>
-                  <p className="text-[10px] text-text-muted">{ball.note ? `${ball.note} · ×${ball.ballBonus.toFixed(ball.ballBonus % 1 === 0 ? 0 : 1)}` : `×${ball.ballBonus.toFixed(ball.ballBonus % 1 === 0 ? 0 : 1)}`}</p>
-                </div>
-              </div>
-              <div className="flex-1"><ProgressBar value={ball.probability * 100} max={100} color={getProbColor(ball.probability)} /></div>
-              <span className="text-xs font-medium w-14 text-right" style={{ color: getProbColor(ball.probability) }}>{ball.percentDisplay}</span>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-    </div>
   )
 }
 
@@ -499,11 +264,7 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
   //   Gen 1–2: no abilities at all
   //   Gen 3–4: regular abilities only (hidden ability mechanic added in Gen 5)
   //   Gen 5+:  all abilities
-  const abilityEntries = useMemo(() => {
-    if (!pokemonData || generation <= 2) return []
-    const all = pokemonData.abilities
-    return generation <= 4 ? all.filter(a => !a.is_hidden) : all
-  }, [pokemonData, generation])
+  const abilityEntries = useMemo(() => (pokemonData ? getPokemonAbilities(pokemonData, generation) : []), [pokemonData, generation])
   const abilityNames = useMemo(() => abilityEntries.map(a => a.ability.name), [abilityEntries])
   const abilityDataMap = useAbilityBatch(abilityNames)
 
@@ -753,7 +514,7 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
                   </div>
                 )
               ) : activeTab === 'catch-calc' ? (
-                <CatchCalcTab pokemonData={pokemonData} speciesData={speciesData} generation={generation} gameId={gameId} level={level} storagePrefix={storagePrefix} />
+                <CatchCalculator pokemonData={pokemonData} speciesData={speciesData} generation={generation} gameId={gameId} level={level} storagePrefix={storagePrefix} />
               ) : movesLoading ? (
                 <div className="flex items-center justify-center py-16">
                   <Spinner size="lg" />

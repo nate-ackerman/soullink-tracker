@@ -68,6 +68,7 @@ export function slimPokemon(raw: any): PokemonData {
     base_experience: raw.base_experience,
     species: raw.species,
     abilities: raw.abilities,
+    past_abilities: raw.past_abilities ?? [],
   } as PokemonData
 }
 
@@ -134,8 +135,8 @@ export const fetchPokemon = (idOrName: number | string) =>
   fetchJson<any>(`${BASE_URL}/pokemon/${String(idOrName).toLowerCase()}`).then(slimPokemon)
 export const fetchSpecies = (idOrName: number | string) =>
   fetchJson<any>(`${BASE_URL}/pokemon-species/${idOrName}`).then(slimSpecies)
-const fetchMove = (name: string) => fetchJson<any>(`${BASE_URL}/move/${name}`).then(slimMove)
-const fetchAbility = (name: string) => fetchJson<any>(`${BASE_URL}/ability/${name}`).then(slimAbility)
+export const fetchMove = (name: string) => fetchJson<any>(`${BASE_URL}/move/${name}`).then(slimMove)
+export const fetchAbility = (name: string) => fetchJson<any>(`${BASE_URL}/ability/${name}`).then(slimAbility)
 export const fetchEvolutionChain = (url: string) => fetchJson<EvolutionChainData>(url)
 
 // useQueries() returns a brand-new array on every render, so using it as a
@@ -181,7 +182,34 @@ export interface PokemonData {
   weight: number
   base_experience: number
   species: { name: string; url: string }
-  abilities: { ability: { name: string; url: string }; is_hidden: boolean; slot: number }[]
+  abilities: PokemonAbilityEntry[]
+  /** Abilities a species had up to and including a generation, by slot (missing from data cached by older versions) */
+  past_abilities?: { generation: { name: string }; abilities: { ability: { name: string; url: string } | null; is_hidden: boolean; slot: number }[] }[]
+}
+
+export interface PokemonAbilityEntry { ability: { name: string; url: string }; is_hidden: boolean; slot: number }
+
+/**
+ * The abilities a Pokémon could have in a generation: none before Gen 3, no
+ * hidden abilities before Gen 5, and the old ability where one was changed later.
+ */
+export function getPokemonAbilities(data: PokemonData, generation: number): PokemonAbilityEntry[] {
+  if (generation <= 2) return []
+  const bySlot = new Map(data.abilities.map((a) => [a.slot, a]))
+  // Each past entry gives the slots as they were up to its generation: apply
+  // the ones at or after this generation, latest first, so the earliest wins
+  const past = (data.past_abilities ?? [])
+    .map((p) => ({ gen: GEN_NAME_TO_NUM[p.generation.name] ?? 99, abilities: p.abilities }))
+    .filter((p) => p.gen >= generation)
+    .sort((a, b) => b.gen - a.gen)
+  for (const p of past) {
+    for (const a of p.abilities) {
+      if (a.ability) bySlot.set(a.slot, { ability: a.ability, is_hidden: a.is_hidden, slot: a.slot })
+      else bySlot.delete(a.slot)
+    }
+  }
+  const all = [...bySlot.values()].sort((a, b) => a.slot - b.slot)
+  return generation <= 4 ? all.filter((a) => !a.is_hidden) : all
 }
 
 export interface AbilityData {
@@ -610,21 +638,33 @@ const bstOf = (d: PokemonData) => d.stats.reduce((sum, s) => sum + s.base_stat, 
  * settled — use it to avoid running expensive calculations twice.
  */
 export function useResolvedPokemon(
-  entries: { key: string; id: number | null | undefined; name: string | null | undefined; evoStop?: string | null }[],
+  entries: {
+    key: string
+    id: number | null | undefined
+    name: string | null | undefined
+    evoStop?: string | null
+    /** The species it is in the game, when read from it: shown as that instead of evolving it to the level cap */
+    gameSpecies?: number | null
+  }[],
   opts: { levelCap: number | null; guaranteedLevel: number | null; generation: number; enabled?: boolean },
 ): { map: Map<string, ResolvedPokemon>; allLoaded: boolean } {
   const { levelCap, guaranteedLevel, generation, enabled = true } = opts
   const evolveEnabled = levelCap !== null || guaranteedLevel !== null
 
-  const entryKey = entries.map((e) => `${e.key}:${e.id ?? 0}:${e.name ?? ''}:${e.evoStop ?? ''}`).join(',')
-  const { ids, nameById, valid } = useMemo(() => {
+  const entryKey = entries.map((e) => `${e.key}:${e.id ?? 0}:${e.name ?? ''}:${e.evoStop ?? ''}:${e.gameSpecies ?? ''}`).join(',')
+  const { ids, nameById, valid, gameIds } = useMemo(() => {
     // id → caught species name (first one wins; same id ⇒ same species)
     const nameById = new Map<number, string>()
     const valid = entries.filter((e) => !!e.id && e.id > 0)
     for (const e of valid) if (!nameById.has(e.id!)) nameById.set(e.id!, e.name ?? '')
-    return { ids: [...nameById.keys()], nameById, valid }
+    const gameIds = [...new Set(valid.map((e) => e.gameSpecies).filter((g): g is number => !!g && g > 0))]
+    return { ids: [...nameById.keys()], nameById, valid, gameIds }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryKey])
+  const gameResults = useQueries({
+    queries: gameIds.map((id) => ({ queryKey: ['pokemon', id], queryFn: () => fetchPokemon(id), staleTime: Infinity, enabled })),
+  })
+  const gameData = useStableQueryData(gameResults)
 
   const baseResults = useQueries({
     queries: ids.map((id) => ({
@@ -666,6 +706,7 @@ export function useResolvedPokemon(
     const chainByUrl = new Map<string, ChainLink>()
     chainUrls.forEach((url, i) => { const d = chainData[i]; if (d) chainByUrl.set(url, d.chain) })
     for (const e of valid) {
+      if (e.gameSpecies) continue   // shown as its species in the game
       const name = nameById.get(e.id!)
       const chain = chainByUrl.get(speciesData[ids.indexOf(e.id!)]?.evolution_chain?.url ?? '')
       if (!name || !chain) continue
@@ -689,7 +730,7 @@ export function useResolvedPokemon(
   const settled = (r: UseQueryResult<unknown>) => r.data !== undefined || r.isError
   const allLoaded =
     enabled &&
-    baseResults.every(settled) &&
+    baseResults.every(settled) && gameResults.every(settled) &&
     (!evolveEnabled || (speciesResults.every(settled) && chainResults.every(settled) && evolvedResults.every(settled)))
 
   const map = useMemo(() => {
@@ -697,12 +738,14 @@ export function useResolvedPokemon(
     evolvedNames.forEach((n, i) => { const d = evolvedData[i]; if (d) evolvedByName.set(n.toLowerCase(), d) })
     const baseById = new Map<number, PokemonData>()
     ids.forEach((id, i) => { const d = baseData[i]; if (d) baseById.set(id, d) })
+    const gameById = new Map<number, PokemonData>()
+    gameIds.forEach((id, i) => { const d = gameData[i]; if (d) gameById.set(id, d) })
     const out = new Map<string, ResolvedPokemon>()
     for (const e of valid) {
       const base = baseById.get(e.id!)
       if (!base) continue
       const evolvedName = evolvedNameByKey.get(e.key)
-      const display = (evolvedName && evolvedByName.get(evolvedName.toLowerCase())) || base
+      const display = (e.gameSpecies && gameById.get(e.gameSpecies)) || (evolvedName && evolvedByName.get(evolvedName.toLowerCase())) || base
       out.set(e.key, {
         base,
         display,
@@ -712,7 +755,7 @@ export function useResolvedPokemon(
       })
     }
     return out
-  }, [valid, ids, baseData, evolvedNameByKey, evolvedNames, evolvedData, generation])
+  }, [valid, ids, baseData, evolvedNameByKey, evolvedNames, evolvedData, generation, gameIds, gameData])
 
   return { map, allLoaded }
 }

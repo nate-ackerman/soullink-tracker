@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, createContext, useContext, memo } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
-import { useCatchMeta } from '../hooks/useCatchEvolution'
-import { useNavigate } from 'react-router-dom'
+import { useCatchMeta, gameSpeciesOf } from '../hooks/useCatchEvolution'
+import { useCatchStrength, coverageCount, type CatchStrength } from '../hooks/useCatchStrength'
 import { Plus, X, Link2, AlertTriangle, PauseCircle } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -19,6 +19,7 @@ import { formatPokemonName } from '../utils/cn'
 import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
 import { getGameById } from '../data/games'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
+import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
 import type { GymLeader } from '../data/games'
 import type { Catch, Player, SoulLink, PartySlot, BattleRecord, SavedParty, PartySnapshot } from '../types'
 
@@ -58,9 +59,20 @@ interface PartyData {
   resolvedLoaded: boolean
   players: Player[]
   generation: number
+  /** Keyed by catch ID: stat score and offensive coverage */
+  strength: Map<string, CatchStrength>
+  /** Pokémon data and moves have all loaded */
+  strengthLoaded: boolean
+  /** The types coverage bitmasks refer to, in bit order */
+  coverTypes: string[]
+  /** Level the stat scores are worked out at */
+  scoreLevel: number
 }
 
 const PartyDataContext = createContext<PartyData | null>(null)
+
+/** Opens a soul link's pop-up (its Pokémon's stats, moves, ability and nature) */
+const OpenLinkContext = createContext<(link: SoulLink) => void>(() => {})
 
 function usePartyData(): PartyData {
   const ctx = useContext(PartyDataContext)
@@ -72,14 +84,15 @@ function usePartyData(): PartyData {
 
 type CardTone = 'party' | 'new' | 'existing'
 
-const SlotCard = memo(function SlotCard({ catch_, resolved, tone, onRemove, removeTitle }: {
+const SlotCard = memo(function SlotCard({ link, catch_, resolved, tone, onRemove, removeTitle }: {
+  link: SoulLink
   catch_?: Catch
   resolved?: ResolvedPokemon
   tone: CardTone
   onRemove?: (catchId: string) => void
   removeTitle?: string
 }) {
-  const navigate = useNavigate()
+  const openLink = useContext(OpenLinkContext)
   const evoStop = useCatchMeta(catch_?.id)?.evoStop
 
   if (!catch_) {
@@ -101,7 +114,8 @@ const SlotCard = memo(function SlotCard({ catch_, resolved, tone, onRemove, remo
 
   return (
     <div
-      onClick={() => displayName && navigate('/learnset', { state: { pokemon: displayName } })}
+      onClick={() => openLink(link)}
+      title="Moves, ability, nature and stats"
       className={`relative rounded-lg border bg-card px-2 pb-2 flex flex-col items-center gap-1 cursor-pointer hover:opacity-75 transition-opacity overflow-hidden ${toneClass}`}
       style={{ height: CARD_H }}
     >
@@ -194,6 +208,7 @@ function LinkGrid({ links, rows, toneFor, onRemove, removeTitle, mutedHeader }: 
               return (
                 <div key={link.id} style={{ width: COL_W, flexShrink: 0 }}>
                   <SlotCard
+                    link={link}
                     catch_={c}
                     resolved={c?.pokemon_id ? resolved.get(c.id) : undefined}
                     tone={toneFor(link)}
@@ -379,7 +394,7 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
   partySlots: PartySlot[]
   onRemove: (catchId: string) => void
 }) {
-  const { catchById, resolved, players } = usePartyData()
+  const { catchById, strength, players } = usePartyData()
 
   // Order links by the earliest slot number across all players
   const orderedLinks = useMemo(() => {
@@ -388,27 +403,27 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
     return [...inPartyLinks].sort((a, b) => minSlot(a) - minSlot(b))
   }, [inPartyLinks, partySlots])
 
-  // Average effective BST (evolved form at the level cap) per player
-  const avgBstByPlayer = useMemo(() => {
+  // Average stat score (evolved form at the level cap) per player
+  const avgScoreByPlayer = useMemo(() => {
     const sums = new Map<string, { total: number; n: number }>()
     for (const ps of partySlots) {
       const c = catchById.get(ps.catch_id)
-      const r = c?.pokemon_id ? resolved.get(c.id) : undefined
-      if (!c || !r) continue
+      const st = c?.pokemon_id ? strength.get(c.id) : undefined
+      if (!c || !st) continue
       const acc = sums.get(c.player_id) ?? { total: 0, n: 0 }
-      acc.total += r.bst
+      acc.total += st.score
       acc.n += 1
       sums.set(c.player_id, acc)
     }
     return new Map([...sums].map(([pid, { total, n }]) => [pid, Math.round(total / n)]))
-  }, [partySlots, catchById, resolved])
+  }, [partySlots, catchById, strength])
 
   const rows = useMemo(() => playerRows(players, catchById, (p) => {
-    const avg = avgBstByPlayer.get(p.id) ?? 0
+    const avg = avgScoreByPlayer.get(p.id) ?? 0
     return avg > 0
-      ? <span className="text-xs font-semibold text-text-primary leading-none pl-4">avg {avg.toLocaleString()}</span>
+      ? <span className="text-xs font-semibold text-text-primary leading-none pl-4" title="Average stat score: see the Suggestions tab">avg {avg.toLocaleString()}</span>
       : null
-  }), [players, catchById, avgBstByPlayer])
+  }), [players, catchById, avgScoreByPlayer])
 
   if (orderedLinks.length === 0) return null
 
@@ -495,13 +510,35 @@ function TypeOverlapWarning({ partySlots, limit, perTeamLimit }: {
 
 // ── Combo search ──────────────────────────────────────────────────────────────
 
-interface LinkMember { playerId: string; pokemonId: number | null; bst?: number; type: string | null }
-interface ComboScore { total: number; avg: number; weighted: number; worstWeighted: number }
+interface LinkMember {
+  playerId: string
+  pokemonId: number | null
+  /** Stat score (see useCatchStrength) */
+  score?: number
+  type: string | null
+  /** Types its moves hit super-effectively, as a bitmask */
+  cover: number
+}
+interface ComboScore {
+  total: number
+  avg: number
+  weighted: number
+  worstWeighted: number
+  /** Types hit super-effectively by the player whose party covers the fewest */
+  worstCover: number
+  /** Ranks by worstCover, then by weighted score */
+  coverKey: number
+}
 interface Combo extends ComboScore { additions: SoulLink[]; combined: SoulLink[] }
-interface RatedCombo extends Combo { worstNet: number; playerNets: Map<string, number> }
+interface RatedCombo extends Combo {
+  worstNet: number
+  playerNets: Map<string, number>
+  /** Per player: how many types their party hits super-effectively, and which it doesn't */
+  playerCover: Map<string, { count: number; missing: string[] }>
+}
 
 // Upper bound on how many combinations we evaluate. Above this the candidate
-// pool is trimmed to the strongest links (by total BST), which keeps the page
+// pool is trimmed to the strongest links (by total stat score), which keeps the page
 // responsive in long runs with many links.
 const MAX_COMBOS = 40_000
 
@@ -521,7 +558,7 @@ function comboCount(n: number, slotsLeft: number, allSizes: boolean): number {
 }
 
 // Keeps the best `n` items for one metric without storing every combination
-function pushTop(top: Combo[], combo: Combo, key: keyof ComboScore, n = 2) {
+function pushTop(top: Combo[], combo: Combo, key: keyof ComboScore, n = 3) {
   if (top.length === n && combo[key] <= top[n - 1][key]) return
   top.push(combo)
   top.sort((a, b) => b[key] - a[key])
@@ -534,14 +571,14 @@ function searchCombos(params: {
   members: Map<string, LinkMember[]>
   maxShared: number
   maxSameTeam: number
-}): { totals: Combo[]; weighted: Combo[]; worst: Combo[]; poolSize: number; pruned: boolean } {
+}): { totals: Combo[]; weighted: Combo[]; worst: Combo[]; coverage: Combo[]; poolSize: number; pruned: boolean } {
   const { available, inParty, members, maxShared, maxSameTeam } = params
-  const empty = { totals: [], weighted: [], worst: [], poolSize: 0, pruned: false }
+  const empty = { totals: [], weighted: [], worst: [], coverage: [], poolSize: 0, pruned: false }
   const slotsLeft = Math.max(0, 6 - inParty.length)
   if (slotsLeft === 0 || available.length === 0) return empty
   const hasLimit = maxShared > 0 || maxSameTeam > 0
 
-  const linkTotal = (l: SoulLink) => (members.get(l.id) ?? []).reduce((s, m) => s + (m.bst ?? 0), 0)
+  const linkTotal = (l: SoulLink) => (members.get(l.id) ?? []).reduce((s, m) => s + (m.score ?? 0), 0)
 
   // ── Candidate pool ──
   let pool = available
@@ -575,8 +612,24 @@ function searchCombos(params: {
   const teamCounts = new Map<string, number>()
   const playerTypeCounts = new Map<string, Map<string, number>>()
   const playerBst = new Map<string, { sum: number; n: number }>()
+  // Per player: how many of their Pokémon hit each type super-effectively, and how many types that covers
+  const playerHits = new Map<string, Int16Array>()
+  const playerCovered = new Map<string, number>()
   let total = 0
   let count = 0
+
+  function cover(m: LinkMember, delta: 1 | -1) {
+    if (!m.cover) return
+    let hits = playerHits.get(m.playerId)
+    if (!hits) { hits = new Int16Array(32); playerHits.set(m.playerId, hits) }
+    let covered = playerCovered.get(m.playerId) ?? 0
+    for (let bits = m.cover; bits; bits &= bits - 1) {
+      const t = 31 - Math.clz32(bits & -bits)
+      if (delta === 1 && hits[t]++ === 0) covered++
+      else if (delta === -1 && --hits[t] === 0) covered--
+    }
+    playerCovered.set(m.playerId, covered)
+  }
 
   // Returns false (and changes nothing) if adding `link` would break a type limit
   function add(link: SoulLink): boolean {
@@ -603,14 +656,15 @@ function searchCombos(params: {
         pc.set(m.type, (pc.get(m.type) ?? 0) + 1)
         playerTypeCounts.set(m.playerId, pc)
       }
-      if (m.bst !== undefined) {
-        total += m.bst
+      if (m.score !== undefined) {
+        total += m.score
         count += 1
         const pb = playerBst.get(m.playerId) ?? { sum: 0, n: 0 }
-        pb.sum += m.bst
+        pb.sum += m.score
         pb.n += 1
         playerBst.set(m.playerId, pb)
       }
+      cover(m, 1)
     }
     return true
   }
@@ -622,13 +676,14 @@ function searchCombos(params: {
         const pc = playerTypeCounts.get(m.playerId)!
         pc.set(m.type, pc.get(m.type)! - 1)
       }
-      if (m.bst !== undefined) {
-        total -= m.bst
+      if (m.score !== undefined) {
+        total -= m.score
         count -= 1
         const pb = playerBst.get(m.playerId)!
-        pb.sum -= m.bst
+        pb.sum -= m.score
         pb.n -= 1
       }
+      cover(m, -1)
     }
   }
 
@@ -640,28 +695,34 @@ function searchCombos(params: {
   const totals: Combo[] = []
   const weighted: Combo[] = []
   const worst: Combo[] = []
+  const coverage: Combo[] = []
   const additions: SoulLink[] = []
   const maxK = Math.min(slotsLeft, pool.length)
 
   function record() {
     const avg = count > 0 ? Math.round(total / count) : 0
     const linkCount = inParty.length + additions.length
-    // Weighted score: avg BST is the primary driver (85%), with a small bonus for fuller teams (15%).
+    // Weighted score: avg stat score is the primary driver (85%), with a small bonus for fuller teams (15%).
     const w = Math.round(avg * (0.85 + 0.15 * (linkCount / 6)))
-    // Worst-player weighted BST: maximize the weakest link
+    // Worst-player weighted score: maximize the weakest link
     let min = Infinity
-    for (const { sum, n } of playerBst.values()) {
+    let minCover = Infinity
+    for (const [pid, { sum, n }] of playerBst) {
       if (n === 0) continue
       min = Math.min(min, Math.round((sum / n) * Math.sqrt(n / 6)))
+      minCover = Math.min(minCover, playerCovered.get(pid) ?? 0)
     }
+    const worstCover = minCover === Infinity ? 0 : minCover
     const combo: Combo = {
       additions: [...additions],
       combined: [...inParty, ...additions],
       total, avg, weighted: w, worstWeighted: min === Infinity ? 0 : min,
+      worstCover, coverKey: worstCover * 1_000_000 + w,
     }
     pushTop(totals, combo, 'total')
     pushTop(weighted, combo, 'weighted')
     pushTop(worst, combo, 'worstWeighted')
+    pushTop(coverage, combo, 'coverKey')
   }
 
   function recurse(start: number) {
@@ -680,10 +741,18 @@ function searchCombos(params: {
   }
   recurse(0)
 
-  return { totals, weighted, worst, poolSize: pool.length, pruned }
+  return { totals, weighted, worst, coverage, poolSize: pool.length, pruned }
 }
 
 // ── Best combos section ───────────────────────────────────────────────────────
+
+type SortKey = 'total' | 'weighted' | 'worst' | 'coverage'
+const SORTS: [SortKey, string, string][] = [
+  ['total', 'Total stat score', 'The most stat score in the party overall.'],
+  ['weighted', 'Weighted average', 'The best average stat score per Pokémon, with a small bonus for a fuller party.'],
+  ['worst', 'Weakest player', 'Lifts the player whose Pokémon are weakest, so no one is left behind.'],
+  ['coverage', 'Type coverage', 'The most types hit super-effectively by the player with the fewest, then by weighted score.'],
+]
 
 function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxSharedTypeCount, maxSameTeamTypeCount }: {
   activeLinks: SoulLink[]
@@ -693,7 +762,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
   maxSharedTypeCount: number
   maxSameTeamTypeCount: number
 }) {
-  const { catchById, resolved, resolvedLoaded, players, generation } = usePartyData()
+  const { catchById, resolved, players, generation, strength, strengthLoaded, coverTypes, scoreLevel } = usePartyData()
   const [applying, setApplying] = useState(false)
   const optimisticAddLink = useAppStore((s) => s.optimisticAddLink)
   const api = useApi()
@@ -704,7 +773,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
     return activeLinks.filter((sl) => !inParty.has(sl.id))
   }, [activeLinks, inPartyLinks])
 
-  // link id → its members with BST and effective primary type
+  // link id → its members with stat score, coverage and effective primary type
   const members = useMemo(() => {
     const map = new Map<string, LinkMember[]>()
     for (const link of activeLinks) {
@@ -712,13 +781,19 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
         const c = catchById.get(cid)
         if (!c) return []
         const r = c.pokemon_id ? resolved.get(c.id) : undefined
-        return [{ playerId: c.player_id, pokemonId: c.pokemon_id ?? null, bst: r?.bst, type: effectivePrimaryType(r) }]
+        const st = c.pokemon_id ? strength.get(c.id) : undefined
+        return [{ playerId: c.player_id, pokemonId: c.pokemon_id ?? null, score: st?.score, cover: st?.coverage ?? 0, type: effectivePrimaryType(r) }]
       }))
     }
     return map
-  }, [activeLinks, catchById, resolved])
+  }, [activeLinks, catchById, resolved, strength])
 
-  const allLoaded = resolvedLoaded && [...members.values()].flat().every((m) => !m.pokemonId || m.bst !== undefined)
+  const allLoaded = strengthLoaded && [...members.values()].flat().every((m) => !m.pokemonId || m.score !== undefined)
+  // How many of the Pokémon considered were read from the game (real stats and moves)
+  const fromGame = useMemo(() => {
+    const ids = activeLinks.flatMap((l) => l.catch_ids).filter((id) => catchById.get(id)?.pokemon_id)
+    return { n: ids.filter((id) => strength.get(id)?.fromGame).length, of: ids.length }
+  }, [activeLinks, catchById, strength])
 
   const search = useMemo(() => {
     if (!allLoaded) return null
@@ -758,34 +833,44 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
       playerNets.set(player.id, netWeakCount)
     }
     const nets = [...playerNets.values()]
-    return { ...combo, worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets }
-  }, [players, catchById, resolved, generation, attackTypeList])
+    const playerCover = new Map<string, { count: number; missing: string[] }>()
+    for (const player of players) {
+      let mask = 0
+      for (const cid of combo.combined.flatMap((l) => l.catch_ids)) {
+        if (catchById.get(cid)?.player_id === player.id) mask |= strength.get(cid)?.coverage ?? 0
+      }
+      playerCover.set(player.id, { count: coverageCount(mask), missing: coverTypes.filter((_, i) => !(mask & (1 << i))) })
+    }
+    return { ...combo, worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets, playerCover }
+  }, [players, catchById, resolved, generation, attackTypeList, strength, coverTypes])
 
-  const { topCombos, topWeightedCombos, topMinWeightedCombos } = useMemo(() => ({
-    topCombos: (search?.totals ?? []).map(rate),
-    topWeightedCombos: (search?.weighted ?? []).map(rate),
-    topMinWeightedCombos: (search?.worst ?? []).map(rate),
-  }), [search, rate])
+  const [sortPref, setSort] = useSessionState<SortKey>('party_suggest_sort', 'total')
+  const sort: SortKey = sortPref === 'worst' && players.length < 2 ? 'total' : sortPref
+  const shown = useMemo(() => {
+    const list = search ? { total: search.totals, weighted: search.weighted, worst: search.worst, coverage: search.coverage }[sort] : []
+    return list.map(rate)
+  }, [search, sort, rate])
 
   const hasTypeLimit = maxSharedTypeCount > 0 || maxSameTeamTypeCount > 0
   if (availableLinks.length === 0) return null
 
   const linkAvgBst = (link: SoulLink) => {
-    const bsts = (members.get(link.id) ?? []).map((m) => m.bst).filter((v): v is number => v !== undefined)
-    return bsts.length > 0 ? bsts.reduce((s, x) => s + x, 0) / bsts.length : 0
+    const scores = (members.get(link.id) ?? []).map((m) => m.score).filter((v): v is number => v !== undefined)
+    return scores.length > 0 ? scores.reduce((s, x) => s + x, 0) / scores.length : 0
   }
 
-  function renderComboRow(
-    combo: RatedCombo,
-    rank: number,
-    scoreLabel: string,
-    scoreValue: number,
-    secondaryLabel: string,
-    secondaryValue: number | string,
-  ) {
-    const { additions, combined, playerNets } = combo
+  function renderComboRow(combo: RatedCombo, rank: number) {
+    const { additions, combined, playerNets, playerCover } = combo
     const addedIds = new Set(additions.map((a) => a.id))
     const sortedCombined = [...combined].sort((a, b) => linkAvgBst(b) - linkAvgBst(a))
+    // Every measure, the one sorted by first and highlighted
+    const measures: [SortKey, string, string][] = [
+      ['total', 'Total score', String(combo.total)],
+      ['weighted', 'Weighted', `${combo.weighted}`],
+      ...(players.length > 1 ? [['worst', 'Weakest player', String(combo.worstWeighted)] as [SortKey, string, string]] : []),
+      ['coverage', players.length > 1 ? 'Worst coverage' : 'Coverage', `${combo.worstCover}/${coverTypes.length}`],
+    ]
+    measures.sort((a, b) => (a[0] === sort ? -1 : b[0] === sort ? 1 : 0))
 
     return (
       <div key={rank} className="p-3 rounded-lg bg-elevated border border-border">
@@ -793,17 +878,32 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
         <div className="flex items-start justify-between mb-3 gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold text-text-muted">#{rank + 1}</span>
-            <span className="text-xs font-medium text-text-secondary">{scoreLabel}: {scoreValue}</span>
-            {secondaryLabel && secondaryValue !== '' && (
-              <span className="text-[10px] text-text-muted">{secondaryLabel}: {secondaryValue}</span>
-            )}
-            <span className="text-[10px] text-text-muted">+{additions.length} link{additions.length !== 1 ? 's' : ''}</span>
+            {measures.map(([key, label, value]) => (
+              <span key={key} data-measure={key} className={key === sort ? 'text-xs font-medium text-text-primary' : 'text-[10px] text-text-muted'}>
+                {label}: {value}
+              </span>
+            ))}
+            <span className="text-[10px] text-text-muted">avg {combo.avg} · +{additions.length} link{additions.length !== 1 ? 's' : ''}</span>
             {players.map((p) => {
               const n = playerNets.get(p.id) ?? 0
               const [,, cls] = RATING_THRESHOLDS.find(([max]) => n <= max)!
+              const cov = playerCover.get(p.id)
+              const covCls = !cov ? '' : cov.count >= coverTypes.length - 2 ? 'text-green-400 border-green-500/30 bg-green-500/10'
+                : cov.count >= coverTypes.length / 2 ? 'text-sky-400 border-sky-500/30 bg-sky-500/10'
+                : 'text-orange-400 border-orange-500/30 bg-orange-500/10'
               return (
-                <span key={p.id} className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${cls}`}>
-                  {p.name}: {n} weakness{n !== 1 ? 'es' : ''}
+                <span key={p.id} className="inline-flex items-center gap-1">
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${cls}`}>
+                    {p.name}: {n} weakness{n !== 1 ? 'es' : ''}
+                  </span>
+                  {cov && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${covCls}`}
+                      title={cov.missing.length ? `No super-effective move against: ${cov.missing.join(', ')}` : 'Hits every type super-effectively'}
+                    >
+                      hits {cov.count}/{coverTypes.length}
+                    </span>
+                  )}
                 </span>
               )
             })}
@@ -856,6 +956,13 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
 
   return (
     <div className="space-y-3">
+      <p className="text-[11px] text-text-muted leading-relaxed">
+        <b className="text-text-secondary">Stat score</b>: HP, Defense, Sp. Def, Speed and the attacking stat its moves use, at Lv. {scoreLevel}
+        {' '}as the species it's shown as (the one it is in the game, once read from it). <b className="text-text-secondary">Hits</b>: how many types a player's party has a super-effective move against.
+        {' '}{fromGame.n > 0
+          ? `${fromGame.n} of ${fromGame.of} Pokémon were read from the game, so they use their real IVs, EVs, nature and moves; the rest assume typical IVs and their latest level-up moves.`
+          : 'Pokémon read from the game on the Live Game page use their real IVs, EVs, nature and moves; until then, typical IVs and their latest level-up moves are assumed.'}
+      </p>
       {search?.pruned && (
         <p className="text-[11px] text-text-muted">
           You have {availableLinks.length} available links — suggestions consider your strongest {search.poolSize} to stay fast.
@@ -863,55 +970,32 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
       )}
       <Card>
         <CardHeader>
-          <CardTitle>
-            {inPartyLinks.length > 0
-              ? `Best Additions for Your ${inPartyLinks.length}-Link Party`
-              : hasTypeLimit ? 'Valid Combos by Total BST' : 'Top Combos by Total BST'}
-          </CardTitle>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <CardTitle>
+              {inPartyLinks.length > 0 ? `Best Additions for Your ${inPartyLinks.length}-Link Party` : 'Suggested Parties'}
+            </CardTitle>
+            <label className="flex items-center gap-2 text-xs text-text-secondary">
+              Sort by
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                className="h-7 rounded-md border border-border bg-elevated px-2 text-xs text-text-primary"
+                aria-label="Sort suggestions by"
+              >
+                {SORTS.filter(([k]) => k !== 'worst' || players.length > 1).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="text-[11px] text-text-muted mt-1">{SORTS.find(([k]) => k === sort)![2]}</p>
         </CardHeader>
         <CardContent>
-          {loadingOrEmpty(topCombos.length === 0) ?? (
+          {loadingOrEmpty(shown.length === 0) ?? (
             <div className="space-y-2">
-              {topCombos.map((combo, rank) =>
-                renderComboRow(combo, rank, 'Total BST', combo.total, 'Avg', combo.avg)
-              )}
+              {shown.map((combo, rank) => renderComboRow(combo, rank))}
             </div>
           )}
         </CardContent>
       </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Top Combos by Weighted Average</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loadingOrEmpty(topWeightedCombos.length === 0) ?? (
-            <div className="space-y-2">
-              {topWeightedCombos.map((combo, rank) =>
-                renderComboRow(combo, rank, 'Score', combo.weighted, `Avg ${combo.avg} × ${combo.combined.length}/6`, '')
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {players.length > 1 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Strengthen the Weakest Player</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loadingOrEmpty(topMinWeightedCombos.length === 0) ?? (
-              <div className="space-y-2">
-                {topMinWeightedCombos.map((combo, rank) =>
-                  renderComboRow(combo, rank, 'Worst', combo.worstWeighted, `Overall ${combo.weighted}`, '')
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
     </div>
   )
 }
@@ -1122,6 +1206,9 @@ export function PartyTracker() {
     optimisticAddLink: s.optimisticAddLink, optimisticRemoveLink: s.optimisticRemoveLink,
     optimisticClearParty: s.optimisticClearParty,
   })))
+  const [shownLinkId, setShownLinkId] = useState<string | null>(null)
+  const shownLink = soulLinks.find((l) => l.id === shownLinkId) ?? null
+  const setShownLink = useCallback((l: SoulLink | null) => setShownLinkId(l?.id ?? null), [])
   const api = useApi()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
@@ -1147,21 +1234,27 @@ export function PartyTracker() {
 
   // Every Pokémon the page can show: active links, the current party, and
   // anything in a saved / battle snapshot.
-  const resolveEntries = useMemo(() => {
+  const pageCatches = useMemo(() => {
     const ids = new Set<string>()
     for (const l of activeLinks) l.catch_ids.forEach((id) => ids.add(id))
     for (const ps of partySlots) ids.add(ps.catch_id)
     for (const b of battleRecords) b.party_snapshot.forEach((ps) => ps.slots.forEach((s) => ids.add(s.catch_id)))
     for (const sp of savedParties) sp.party_snapshot.forEach((ps) => ps.slots.forEach((s) => ids.add(s.catch_id)))
     return [...ids].map((id) => catchById.get(id)).filter((c): c is Catch => !!c)
-      .map((c) => ({ key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: catchMeta?.[c.id]?.evoStop }))
-  }, [activeLinks, partySlots, battleRecords, savedParties, catchById, catchMeta])
+  }, [activeLinks, partySlots, battleRecords, savedParties, catchById])
+  const resolveEntries = useMemo(
+    () => pageCatches.map((c) => ({ key: c.id, id: c.pokemon_id, name: c.pokemon_name, evoStop: catchMeta?.[c.id]?.evoStop, gameSpecies: gameSpeciesOf(catchMeta?.[c.id]) })),
+    [pageCatches, catchMeta],
+  )
 
   const { map: resolved, allLoaded: resolvedLoaded } = useResolvedPokemon(resolveEntries, { levelCap, guaranteedLevel, generation })
+  const { strength, movesLoaded, types: coverTypes, scoreLevel } = useCatchStrength(pageCatches, resolved, {
+    catchMeta, levelCap, gameId: activeRun?.game ?? '', generation,
+  })
 
   const partyData = useMemo<PartyData>(
-    () => ({ catchById, resolved, resolvedLoaded, players, generation }),
-    [catchById, resolved, resolvedLoaded, players, generation],
+    () => ({ catchById, resolved, resolvedLoaded, players, generation, strength, strengthLoaded: resolvedLoaded && movesLoaded, coverTypes, scoreLevel }),
+    [catchById, resolved, resolvedLoaded, players, generation, strength, movesLoaded, coverTypes, scoreLevel],
   )
 
   const runId = activeRun?.id
@@ -1203,6 +1296,7 @@ export function PartyTracker() {
 
   return (
     <PartyDataContext.Provider value={partyData}>
+    <OpenLinkContext.Provider value={setShownLink}>
     <div className="flex flex-col">
       <Tabs tabs={PARTY_TABS} value={activeTab} onValueChange={setActiveTab}>
 
@@ -1333,7 +1427,9 @@ export function PartyTracker() {
           onAdded={optimisticAddLink}
         />
       )}
+      <SoulLinkModal link={shownLink} onClose={() => setShownLink(null)} />
     </div>
+    </OpenLinkContext.Provider>
     </PartyDataContext.Provider>
   )
 }

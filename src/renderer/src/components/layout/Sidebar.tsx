@@ -1,15 +1,20 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Map, Link2, Disc, Users, BookOpen,
-  FileText, Settings, ChevronLeft, ChevronRight, Home, Info
+  FileText, Settings, ChevronLeft, ChevronRight, Home, Info, Radio
 } from 'lucide-react'
 import { cn } from '../../utils/cn'
 import { useAppStore } from '../../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
+import { useLiveState, useLiveSuggestions, useLiveCatchSync } from '../../hooks/useLive'
 
 export function Sidebar() {
   const { sidebarCollapsed, setSidebarCollapsed, activeRun, setActiveRun, players } = useAppStore(useShallow((s) => ({ sidebarCollapsed: s.sidebarCollapsed, setSidebarCollapsed: s.setSidebarCollapsed, activeRun: s.activeRun, setActiveRun: s.setActiveRun, players: s.players })))
   const isSolo = players.length === 1
+  const liveState = useLiveState()
+  const liveCount = useLiveSuggestions(liveState).count
+  // Keeps linked catches' moves, ability, nature and stats in step with the game, on every page
+  useLiveCatchSync(liveState)
 
   const NAV_ITEMS = [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -17,6 +22,7 @@ export function Sidebar() {
     { to: '/soul-links', icon: isSolo ? Disc : Link2, label: isSolo ? 'Pokémon' : 'Soul Links' },
     { to: '/party', icon: Users, label: 'Party' },
     { to: '/learnset', icon: BookOpen, label: 'Pokemon Data' },
+    { to: '/live', icon: Radio, label: 'Live Game' },
     { to: '/notes', icon: FileText, label: 'Notes' },
     { to: '/info', icon: Info, label: 'Info' },
     { to: '/settings', icon: Settings, label: 'Settings' }
@@ -71,8 +77,14 @@ export function Sidebar() {
               }
               title={sidebarCollapsed ? label : undefined}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <span className="relative shrink-0">
+                <Icon className="w-4 h-4" />
+                {to === '/live' && liveCount > 0 && sidebarCollapsed && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-accent-teal" />}
+              </span>
               {!sidebarCollapsed && <span className="truncate">{label}</span>}
+              {!sidebarCollapsed && to === '/live' && liveCount > 0 && (
+                <span className="ml-auto text-[10px] font-semibold px-1.5 rounded-full bg-accent-teal/20 text-accent-teal" title="Run updates to review">{liveCount}</span>
+              )}
             </NavLink>
           ))
         ) : (

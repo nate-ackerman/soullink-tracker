@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useAppStore } from '../store/appStore'
+import type { Catch, CatchMeta, Player, SoulLink, StatSpread } from '../types'
+import { useMoveDetailsBatch, useAbilityBatch } from '../api/pokeapi'
+import { NATURE_NAMES } from '../data/natures'
+import { STAT_KEYS } from '../utils/stats'
+import type { LiveFaint, LiveMon, LiveState, LiveWildEnd } from '../types/live'
+import type { RouteInfo } from '../data/games'
+import { runRoutes, routesForLocation } from '../data/gen4Locations'
+
+/** The live game state pushed from the main process. */
+export function useLiveState(): LiveState | null {
+  const [state, setState] = useState<LiveState | null>(null)
+  useEffect(() => {
+    if (!window.api?.live) return  // never break the app over the optional live reader
+    let alive = true
+    window.api.live.getState().then((s) => { if (alive) setState(s) })
+    const off = window.api.live.onState(setState)
+    return () => { alive = false; off() }
+  }, [])
+  return state
+}
+
+// ── Small localStorage-backed stores (shared by the sidebar and the page) ──────
+
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach((f) => f())
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
+
+function useStored(key: string | null): string | null {
+  return useSyncExternalStore(subscribe, () => (key ? localStorage.getItem(key) : null))
+}
+function setStored(key: string, value: string | null) {
+  if (value === null) localStorage.removeItem(key)
+  else localStorage.setItem(key, value)
+  emit()
+}
+
+/** Which of the run's players is playing on this computer. */
+export function useLivePlayer(runId: string | null, players: Player[]): [Player | null, (id: string) => void] {
+  const key = runId ? `live_player_${runId}` : null
+  const stored = useStored(key)
+  const player = players.find((p) => p.id === stored) ?? (players.length === 1 ? players[0] : null)
+  return [player, (id) => key && setStored(key, id)]
+}
+
+/** Suggestions the player dismissed: "pid:<pid>" (not a run Pokémon) or "faint:<pid>:<at>" (not dead). */
+export function useLiveDismissed(runId: string | null): [Set<string>, (k: string) => void] {
+  const key = runId ? `live_dismissed_${runId}` : null
+  const raw = useStored(key)
+  const set = useMemo(() => new Set<string>(raw ? JSON.parse(raw) : []), [raw])
+  return [set, (k) => { if (key) setStored(key, JSON.stringify([...set, k].slice(-500))) }]
+}
+
+export const faintKey = (f: LiveFaint) => `faint:${f.pid}:${f.at}`
+
+// ── Suggestions ────────────────────────────────────────────────────────────────
+
+export interface DeathSuggestion { mon: LiveMon | null; catch_: Catch; faint: LiveFaint }
+export interface FailedSuggestion { end: LiveWildEnd; route: RouteInfo }
+export const wildKey = (e: LiveWildEnd) => `wild:${e.key}`
+/** The in-game nickname of a linked Pokémon, offered as its soul link's nickname */
+export interface NicknameSuggestion { mon: LiveMon; link: SoulLink; nickname: string }
+export const nickKey = (n: NicknameSuggestion) => `nick:${n.link.id}:${n.nickname}`
+
+export interface LiveSuggestions {
+  player: Player | null
+  setPlayer: (id: string) => void
+  /** Game Pokémon not linked to any catch in the run yet (party, or just caught into the PC) */
+  newMons: LiveMon[]
+  /** PIDs of newMons that are in the PC rather than the party */
+  inPc: Set<number>
+  /** Wild Pokémon that got away on a route where this player has no encounter yet */
+  failed: FailedSuggestion[]
+  /** Linked Pokémon that fainted and are still alive in the run */
+  deaths: DeathSuggestion[]
+  /** This player's alive catches that aren't linked to a game Pokémon */
+  unlinked: Catch[]
+  /** Linked Pokémon whose in-game nickname isn't their soul link's nickname */
+  nicknames: NicknameSuggestion[]
+  dismiss: (k: string) => void
+  count: number
+}
+
+export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
+  const { activeRun, players, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks })))
+  const runId = activeRun?.id ?? null
+  const [player, setPlayer] = useLivePlayer(runId, players)
+  const [dismissed, dismiss] = useLiveDismissed(runId)
+  const catchMeta = activeRun?.ruleset.catchMeta
+
+  return useMemo(() => {
+    const empty = { player, setPlayer, newMons: [], inPc: new Set<number>(), failed: [], deaths: [], unlinked: [], nicknames: [], dismiss, count: 0 }
+    if (!state || state.status !== 'tracking' || !activeRun || !player) return empty
+
+    const byPid = new Map<number, Catch>()
+    for (const c of catches) {
+      const pid = catchMeta?.[c.id]?.pid
+      if (pid !== undefined) byPid.set(pid, c)
+    }
+    const pcMons = state.wildEnds.filter((e) => e.outcome === 'caught-pc' && e.mon).map((e) => e.mon!)
+    const inPc = new Set(pcMons.map((m) => m.pid))
+    const newMons = [...state.party, ...pcMons.filter((m) => !state.party.some((p) => p.pid === m.pid))]
+      .filter((m) => !m.isEgg && !byPid.has(m.pid) && !dismissed.has(`pid:${m.pid}`))
+
+    // A wild Pokémon that wasn't caught, on a route where this player has no
+    // encounter yet: one suggestion per route (the first battle there)
+    const routes = runRoutes(activeRun)
+    const logged = new Set(catches.filter((c) => c.player_id === player.id).map((c) => c.route_id))
+    const failed: FailedSuggestion[] = []
+    for (const end of state.wildEnds) {
+      if (end.outcome !== 'not-caught' || end.location === null || dismissed.has(wildKey(end))) continue
+      const route = routesForLocation(end.location, routes)[0]
+      if (!route || logged.has(route.id) || failed.some((f) => f.route.id === route.id)) continue
+      failed.push({ end, route })
+    }
+
+    // Newest faint per Pokémon, if its catch is still alive
+    const latest = new Map<number, LiveFaint>()
+    for (const f of state.faints) latest.set(f.pid, f)
+    const deaths: DeathSuggestion[] = []
+    for (const f of latest.values()) {
+      const c = byPid.get(f.pid)
+      if (!c || c.status !== 'alive' || c.player_id !== player.id || dismissed.has(faintKey(f))) continue
+      deaths.push({ mon: state.party.find((m) => m.pid === f.pid) ?? null, catch_: c, faint: f })
+    }
+
+    // A nickname given in the game, offered for the soul link (skipped when a
+    // character couldn't be read: the text table only covers Latin letters and digits)
+    const nicknames: NicknameSuggestion[] = []
+    for (const mon of state.party) {
+      const nickname = mon.nickname.trim()
+      const c = byPid.get(mon.pid)
+      if (!mon.isNicknamed || mon.isEgg || !nickname || nickname.includes('?') || !c || c.player_id !== player.id || c.status !== 'alive') continue
+      const link = soulLinks.find((l) => l.catch_ids.includes(c.id))
+      if (!link || link.nickname === nickname) continue
+      const n = { mon, link, nickname }
+      if (!dismissed.has(nickKey(n))) nicknames.push(n)
+    }
+
+    const linkedIds = new Set([...byPid.values()].map((c) => c.id))
+    const unlinked = catches.filter((c) => c.player_id === player.id && c.status === 'alive' && !linkedIds.has(c.id) && !c.id.startsWith('optimistic-'))
+    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, nicknames, dismiss, count: newMons.length + deaths.length + failed.length + nicknames.length }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, activeRun, player, catches, catchMeta, dismissed, soulLinks])
+}
+
+// ── Keeping the run's catches in step with the game ──────────────────────────
+
+type GameFields = Required<Pick<CatchMeta, 'species' | 'moves' | 'ability' | 'nature' | 'level' | 'stats' | 'ivs' | 'evs'>>
+
+const spread = (s: { [K in keyof StatSpread]: number }): StatSpread =>
+  Object.fromEntries(STAT_KEYS.map((k) => [k, s[k]])) as unknown as StatSpread
+const sameSpread = (a: StatSpread | undefined, b: StatSpread) => !!a && STAT_KEYS.every((k) => a[k] === b[k])
+
+function sameGameFields(meta: CatchMeta | undefined, g: GameFields): boolean {
+  return !!meta?.syncedAt
+    && (meta.moves ?? []).join() === g.moves.join()
+    && meta.species === g.species && meta.ability === g.ability && meta.nature === g.nature && meta.level === g.level
+    && sameSpread(meta.stats, g.stats) && sameSpread(meta.ivs, g.ivs) && sameSpread(meta.evs, g.evs)
+}
+
+/**
+ * While the game is connected, copies each linked party Pokémon's moves,
+ * species, ability, nature, level, stats, IVs and EVs into its catch whenever they
+ * differ from what the run has (only this computer's player's catches).
+ */
+export function useLiveCatchSync(state: LiveState | null) {
+  const { activeRun, players, catches, updateCatchMeta } = useAppStore(useShallow((s) => ({
+    activeRun: s.activeRun, players: s.players, catches: s.catches, updateCatchMeta: s.updateCatchMeta,
+  })))
+  const [player] = useLivePlayer(activeRun?.id ?? null, players)
+  const party = useMemo(() => (state?.status === 'tracking' ? state.party.filter((m) => !m.isEgg && m.stats) : []), [state])
+  const moveIds = useMemo(() => [...new Set(party.flatMap((m) => m.moves.map(String)))], [party])
+  const abilityIds = useMemo(() => [...new Set(party.map((m) => m.ability).filter(Boolean).map(String))], [party])
+  const moves = useMoveDetailsBatch(moveIds)
+  const abilities = useAbilityBatch(abilityIds)
+  const loaded = `${moves.size}/${abilities.size}`
+
+  useEffect(() => {
+    if (!activeRun || !player || party.length === 0) return
+    const meta = activeRun.ruleset.catchMeta ?? {}
+    for (const mon of party) {
+      const c = catches.find((x) => x.player_id === player.id && meta[x.id]?.pid === mon.pid)
+      if (!c || !mon.stats || mon.maxHp === undefined || mon.level === undefined) continue
+      const moveNames = mon.moves.map((id) => moves.get(String(id))?.name)
+      const ability = abilities.get(String(mon.ability))?.name
+      if (moveNames.some((n) => !n) || !ability) continue   // names still loading
+      const g: GameFields = {
+        species: mon.species,
+        moves: moveNames as string[],
+        ability,
+        nature: (NATURE_NAMES[mon.nature] ?? 'hardy').toLowerCase(),
+        level: mon.level,
+        stats: spread({ hp: mon.maxHp, ...mon.stats }),
+        ivs: spread(mon.ivs),
+        evs: spread(mon.evs),
+      }
+      if (sameGameFields(meta[c.id], g)) continue
+      // The store updates at once, so the next run of this effect sees it as done
+      updateCatchMeta(c.id, { ...g, syncedAt: new Date().toISOString() })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [party, activeRun, player, catches, loaded])
+}
