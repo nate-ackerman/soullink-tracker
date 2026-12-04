@@ -1,6 +1,6 @@
 {
   "name": "soullink-tracker",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Pokémon Soul Link Nuzlocke Run Tracker",
   "main": "out/main/index.js",
   "scripts": {
