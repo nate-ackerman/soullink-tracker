@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Switch } from '../components/ui/Switch'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 
 function SliderRow({
@@ -55,7 +56,7 @@ function SliderRow({
 }
 
 export function Settings() {
-  const { activeRun, activeRunId, loadRunData, players } = useAppStore()
+  const { activeRun, refreshRun, players } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, refreshRun: s.refreshRun, players: s.players })))
   const api = useApi()
   const [runName, setRunName] = useState(activeRun?.name ?? '')
   const [maxSharedTypeCount, setMaxSharedTypeCount] = useState(
@@ -111,7 +112,7 @@ export function Settings() {
         name: runName.trim(),
         ruleset: { ...activeRun!.ruleset, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed, hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle },
       })
-      if (activeRunId) await loadRunData(activeRunId)
+      await refreshRun()
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } finally {

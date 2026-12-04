@@ -3,6 +3,7 @@ import { PokemonSprite } from './PokemonSprite'
 import { usePokemonSpecies, useEvolutionChain, usePokemonByName } from '../../api/pokeapi'
 import { resolveEvolutionAtLevel, resolveFullEvolution } from '../../utils/evolutionUtils'
 import { useAppStore } from '../../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 
 interface EvolvedCatchSpriteProps {
   pokemonId: number | null
@@ -33,7 +34,7 @@ export function EvolvedCatchSprite({
   const { data: speciesData } = usePokemonSpecies(pokemonId ?? 0)
   const chainUrl = speciesData?.evolution_chain?.url ?? ''
   const { data: chainData } = useEvolutionChain(chainUrl)
-  const { activeRun } = useAppStore()
+  const { activeRun } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun })))
   const guaranteedLevel = activeRun?.ruleset.guaranteedEvolutionLevel ?? null
 
   const evolvedName = useMemo(() => {

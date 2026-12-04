@@ -12,6 +12,7 @@ import { Settings } from './pages/Settings'
 import { Graveyard } from './pages/Graveyard'
 import { Info } from './pages/Info'
 import { ErrorBoundary } from './ErrorBoundary'
+import { slimCachedQueryData } from './api/pokeapi'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,9 +40,16 @@ const PERSIST_ROOTS = new Set(['move', 'machine', 'pokemon-search-list', 'pokemo
       const lsKey = localStorage.key(i)
       if (!lsKey?.startsWith(CACHE_PREFIX)) continue
       try {
-        const { ts, queryKey, data } = JSON.parse(localStorage.getItem(lsKey)!)
+        const raw = localStorage.getItem(lsKey)!
+        const { ts, queryKey, data } = JSON.parse(raw)
         if (Date.now() - ts > CACHE_TTL) { toRemove.push(lsKey); continue }
-        queryClient.setQueryData(queryKey, data)
+        // Entries saved by older versions hold the full PokéAPI payload — slim
+        // them once and write them back so they stop eating the storage quota.
+        const slim = data && !data.__slim ? slimCachedQueryData(queryKey[0], data) : data
+        if (slim !== data) {
+          try { localStorage.setItem(lsKey, JSON.stringify({ ts, queryKey, data: slim })) } catch {}
+        }
+        queryClient.setQueryData(queryKey, slim, { updatedAt: ts })
       } catch { toRemove.push(lsKey!) }
     }
     toRemove.forEach(k => localStorage.removeItem(k))
@@ -51,7 +59,9 @@ const PERSIST_ROOTS = new Set(['move', 'machine', 'pokemon-search-list', 'pokemo
 // Save each successful query individually (debounced per query)
 const _saveTimers = new Map<string, ReturnType<typeof setTimeout>>()
 queryClient.getQueryCache().subscribe((event) => {
-  if (event?.type !== 'updated') return
+  // Only persist on an actual fetch success — 'updated' also fires for fetch
+  // start, observer changes, invalidation, etc., which would rewrite the same data.
+  if (event?.type !== 'updated' || event.action.type !== 'success') return
   const q = event.query
   if (q.state.status !== 'success') return
   if (!PERSIST_ROOTS.has(q.queryKey[0] as string)) return

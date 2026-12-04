@@ -30,6 +30,49 @@ const SUPABASE_ANON_KEY =
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
 
+// ── Local mutation tracking ───────────────────────────────────────────────────
+// Multi-step operations (e.g. adding a soul link to the party inserts one row per
+// player) emit several Realtime events while they run. If the store refreshed on
+// each of those it would briefly overwrite optimistic UI with half-applied server
+// state, which shows up as flicker / "odd" syncing. The store checks
+// hasPendingMutations() and defers Realtime refreshes until every in-flight
+// mutation from this client has settled.
+
+let _pendingMutations = 0
+const _settledListeners = new Set<() => void>()
+
+export function hasPendingMutations(): boolean {
+  return _pendingMutations > 0
+}
+
+export function onMutationsSettled(fn: () => void): () => void {
+  _settledListeners.add(fn)
+  return () => { _settledListeners.delete(fn) }
+}
+
+async function tracked<T>(fn: () => Promise<T>): Promise<T> {
+  _pendingMutations++
+  try {
+    return await fn()
+  } finally {
+    _pendingMutations--
+    if (_pendingMutations === 0) _settledListeners.forEach((l) => l())
+  }
+}
+
+// Wraps every method of every namespace whose name doesn't start with "get" so
+// that it is counted as an in-flight mutation.
+function trackMutations<T extends Record<string, Record<string, (...args: any[]) => Promise<any>>>>(api: T): T {
+  const out: any = {}
+  for (const [ns, methods] of Object.entries(api)) {
+    out[ns] = {}
+    for (const [name, fn] of Object.entries(methods)) {
+      out[ns][name] = name.startsWith('get') ? fn : (...args: any[]) => tracked(() => fn(...args))
+    }
+  }
+  return out
+}
+
 // Join code = first segment of the UUID (8 hex chars), displayed uppercase
 export function runIdToJoinCode(runId: string): string {
   return runId.split('-')[0].toUpperCase()
@@ -66,31 +109,32 @@ async function _killCatch(catchId: string, diedRoute: string) {
 
   const toKill = new Set<string>([catchId])
   if (affectedLink) parseCatchIds(affectedLink.catch_ids).forEach((id: string) => toKill.add(id))
+  const ids = [...toKill]
 
-  const killed: any[] = []
-  for (const id of toKill) {
-    await supabase.from('catches').update({ status: 'dead', died_at: now, died_route: diedRoute }).eq('id', id).eq('status', 'alive')
-    await supabase.from('party_slots').delete().eq('catch_id', id)
-    const { data: updated } = await supabase.from('catches').select('*').eq('id', id).single()
-    if (updated) killed.push(updated)
-  }
-  if (affectedLink) {
-    await supabase.from('soul_links').update({ status: 'broken' }).eq('id', affectedLink.id)
-  }
-  return { killed }
+  // Batched: one request per table instead of three per linked Pokémon
+  await supabase.from('catches').update({ status: 'dead', died_at: now, died_route: diedRoute }).in('id', ids).eq('status', 'alive')
+  await Promise.all([
+    supabase.from('party_slots').delete().in('catch_id', ids),
+    affectedLink ? supabase.from('soul_links').update({ status: 'broken' }).eq('id', affectedLink.id) : Promise.resolve(),
+  ])
+  const { data: killed } = await supabase.from('catches').select('*').in('id', ids)
+  return { killed: killed ?? [] }
 }
 
 async function _failEncounter(runId: string, playerId: string, routeId: string) {
   const now = new Date().toISOString()
   const { data: existing } = await supabase.from('catches').select('id').eq('run_id', runId).eq('route_id', routeId).eq('status', 'alive')
-  for (const c of existing ?? []) {
-    await supabase.from('catches').update({ status: 'failed' }).eq('id', c.id)
-    await supabase.from('party_slots').delete().eq('catch_id', c.id)
+  const existingIds = (existing ?? []).map((c: any) => c.id as string)
+  if (existingIds.length) {
+    await Promise.all([
+      supabase.from('catches').update({ status: 'failed' }).in('id', existingIds),
+      supabase.from('party_slots').delete().in('catch_id', existingIds),
+    ])
   }
   await supabase.from('soul_links').delete().eq('run_id', runId).eq('route_id', routeId)
-  const id = crypto.randomUUID()
-  await supabase.from('catches').insert({ id, run_id: runId, player_id: playerId, route_id: routeId, status: 'failed', caught_at: now })
-  const { data } = await supabase.from('catches').select('*').eq('id', id).single()
+  const { data } = await supabase.from('catches')
+    .insert({ id: crypto.randomUUID(), run_id: runId, player_id: playerId, route_id: routeId, status: 'failed', caught_at: now })
+    .select().single()
   return data
 }
 
@@ -117,43 +161,75 @@ async function _addSoulLinkToParty(runId: string, catchId: string) {
   const link = (links ?? []).find((l: any) => parseCatchIds(l.catch_ids).includes(catchId))
   if (!link) return []
   const catchIds = parseCatchIds(link.catch_ids)
-  const created: any[] = []
-  for (const cid of catchIds) {
-    const { data: c } = await supabase.from('catches').select('*').eq('id', cid).single()
-    if (!c || c.status !== 'alive') continue
-    const { data: used } = await supabase.from('party_slots').select('slot').eq('run_id', runId).eq('player_id', c.player_id)
-    const usedSet = new Set((used ?? []).map((s: any) => s.slot as number))
-    const nextSlot = [0, 1, 2, 3, 4, 5].find((s) => !usedSet.has(s))
-    if (nextSlot === undefined) continue
-    const { data: slot } = await supabase.from('party_slots').insert({
-      id: crypto.randomUUID(), run_id: runId, player_id: c.player_id, catch_id: cid, slot: nextSlot
-    }).select().single()
-    if (slot) created.push(slot)
+
+  // Two reads + one bulk insert, instead of 3 sequential requests per player
+  const [{ data: linkCatches }, { data: slots }] = await Promise.all([
+    supabase.from('catches').select('id, player_id, status').in('id', catchIds),
+    supabase.from('party_slots').select('player_id, slot, catch_id').eq('run_id', runId),
+  ])
+  const usedByPlayer = new Map<string, Set<number>>()
+  const alreadyIn = new Set<string>()
+  for (const s of slots ?? []) {
+    if (!usedByPlayer.has(s.player_id)) usedByPlayer.set(s.player_id, new Set())
+    usedByPlayer.get(s.player_id)!.add(s.slot)
+    alreadyIn.add(s.catch_id)
   }
-  return created
+
+  const rows: any[] = []
+  for (const cid of catchIds) {
+    const c = (linkCatches ?? []).find((x: any) => x.id === cid)
+    if (!c || c.status !== 'alive' || alreadyIn.has(cid)) continue
+    const used = usedByPlayer.get(c.player_id) ?? new Set<number>()
+    const nextSlot = [0, 1, 2, 3, 4, 5].find((s) => !used.has(s))
+    if (nextSlot === undefined) continue
+    used.add(nextSlot)
+    usedByPlayer.set(c.player_id, used)
+    rows.push({ id: crypto.randomUUID(), run_id: runId, player_id: c.player_id, catch_id: cid, slot: nextSlot })
+  }
+  if (rows.length === 0) return []
+  const { data: created, error } = await supabase.from('party_slots').insert(rows).select()
+  if (error) console.error('Failed to add soul link to party:', error)
+  return created ?? []
 }
 
 async function _removeSoulLinkFromParty(runId: string, catchId: string) {
-  const { data: links } = await supabase.from('soul_links').select('*').eq('run_id', runId)
+  const [{ data: links }, { data: slots }] = await Promise.all([
+    supabase.from('soul_links').select('*').eq('run_id', runId),
+    supabase.from('party_slots').select('id, player_id, slot, catch_id').eq('run_id', runId),
+  ])
   const link = (links ?? []).find((l: any) => parseCatchIds(l.catch_ids).includes(catchId))
-  const toRemove = link ? parseCatchIds(link.catch_ids) : [catchId]
-  const affectedPlayerIds = new Set<string>()
-  for (const cid of toRemove) {
-    const { data: slot } = await supabase.from('party_slots').select('player_id').eq('catch_id', cid).maybeSingle()
-    if (slot) affectedPlayerIds.add(slot.player_id)
-    await supabase.from('party_slots').delete().eq('catch_id', cid)
-  }
+  const toRemove = new Set<string>(link ? parseCatchIds(link.catch_ids) : [catchId])
+  const affectedPlayerIds = new Set<string>(
+    (slots ?? []).filter((s: any) => toRemove.has(s.catch_id)).map((s: any) => s.player_id as string)
+  )
+  await supabase.from('party_slots').delete().in('catch_id', [...toRemove])
+
+  // Compact each affected player's remaining slots. Updates stay sequential and
+  // ascending so the (run_id, player_id, slot) unique constraint never collides.
   for (const playerId of affectedPlayerIds) {
-    const { data: remaining } = await supabase.from('party_slots').select('id, slot').eq('run_id', runId).eq('player_id', playerId).order('slot')
-    for (let i = 0; i < (remaining ?? []).length; i++) {
-      if (remaining![i].slot !== i) await supabase.from('party_slots').update({ slot: i }).eq('id', remaining![i].id)
+    const remaining = (slots ?? [])
+      .filter((s: any) => s.player_id === playerId && !toRemove.has(s.catch_id))
+      .sort((a: any, b: any) => a.slot - b.slot)
+    for (let i = 0; i < remaining.length; i++) {
+      if (remaining[i].slot !== i) await supabase.from('party_slots').update({ slot: i }).eq('id', remaining[i].id)
     }
   }
 }
 
+// Replaces every party slot in the run (used when loading a saved / battle party).
+async function _replaceParty(runId: string, slots: { player_id: string; slot: number; catch_id: string }[]) {
+  await supabase.from('party_slots').delete().eq('run_id', runId)
+  if (slots.length === 0) return []
+  const { data, error } = await supabase.from('party_slots')
+    .insert(slots.map((s) => ({ id: crypto.randomUUID(), run_id: runId, ...s })))
+    .select()
+  if (error) console.error('Failed to replace party:', error)
+  return data ?? []
+}
+
 // ── Public API (mirrors window.api interface) ─────────────────────────────────
 
-export const supabaseApi = {
+export const supabaseApi = trackMutations({
   runs: {
     get: async (id: string) => {
       const { data } = await supabase.from('runs').select('*').eq('id', id).single()
@@ -222,6 +298,10 @@ export const supabaseApi = {
     delete: async (id: string) => { await supabase.from('soul_links').delete().eq('id', id) },
   },
   party: {
+    getByRun: async (runId: string) => {
+      const { data } = await supabase.from('party_slots').select('*').eq('run_id', runId).order('slot')
+      return data ?? []
+    },
     getByPlayer: async (runId: string, playerId: string) => {
       const { data } = await supabase.from('party_slots').select('*').eq('run_id', runId).eq('player_id', playerId).order('slot')
       return data ?? []
@@ -241,6 +321,7 @@ export const supabaseApi = {
     },
     addSoulLink: (runId: string, catchId: string) => _addSoulLinkToParty(runId, catchId),
     removeSoulLink: (runId: string, catchId: string) => _removeSoulLinkFromParty(runId, catchId),
+    replaceAll: (runId: string, slots: { player_id: string; slot: number; catch_id: string }[]) => _replaceParty(runId, slots),
   },
   notes: {
     getByRun: async (runId: string) => {
@@ -292,4 +373,4 @@ export const supabaseApi = {
     },
     delete: async (id: string) => { await supabase.from('saved_parties').delete().eq('id', id) },
   },
-}
+})

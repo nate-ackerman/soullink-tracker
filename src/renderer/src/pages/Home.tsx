@@ -10,6 +10,7 @@ import { Select } from '../components/ui/Select'
 import { Switch } from '../components/ui/Switch'
 import { Badge } from '../components/ui/Badge'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { GAMES, GAMES_BY_GEN } from '../data/games'
 import type { Run, Ruleset } from '../types'
 import { runIdToJoinCode } from '../lib/supabase'
@@ -117,7 +118,7 @@ function RunCard({ run, onSelect, onDelete, onToggleStatus, onConvert, convertin
 
 export function Home() {
   const navigate = useNavigate()
-  const { setActiveRun, createCollaborativeRun, convertToCollaborative, joinRun } = useAppStore()
+  const { setActiveRun, createCollaborativeRun, convertToCollaborative, joinRun } = useAppStore(useShallow((s) => ({ setActiveRun: s.setActiveRun, createCollaborativeRun: s.createCollaborativeRun, convertToCollaborative: s.convertToCollaborative, joinRun: s.joinRun })))
   const [runs, setRuns] = useState<Run[]>([])
   const [showWizard, setShowWizard] = useState(false)
   const [step, setStep] = useState(1)

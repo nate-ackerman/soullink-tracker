@@ -7,6 +7,7 @@ import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { getGameById } from '../data/games'
 import { usePokemonById, getPokemonTypes } from '../api/pokeapi'
 import type { Catch } from '../types'
@@ -38,7 +39,7 @@ function PartyMemberRow({ catch_, cap, displayLevel, generation }: { catch_: Cat
 }
 
 export function BattlePrep() {
-  const { activeRun, catches, players, partySlots, levelCap } = useAppStore()
+  const { activeRun, catches, players, partySlots, levelCap } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, players: s.players, partySlots: s.partySlots, levelCap: s.levelCap })))
   const displayLevel = levelCap ?? 5
   const [selectedGym, setSelectedGym] = useState<GymLeaderType | null>(null)
   const [showTeamModal, setShowTeamModal] = useState(false)

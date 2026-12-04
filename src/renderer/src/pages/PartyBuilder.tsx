@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { usePokemonById, getPokemonTypes } from '../api/pokeapi'
 import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
 import type { Catch, SoulLink, Player } from '../types'
@@ -244,7 +245,7 @@ function SoulLinkRow({
 // ── Main component ────────────────────────────────────────────="────────────
 
 export function PartyBuilder() {
-  const { activeRun, players, catches, soulLinks } = useAppStore()
+  const { activeRun, players, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks })))
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>

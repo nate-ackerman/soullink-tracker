@@ -4,6 +4,7 @@ import { StatusBadge } from './StatusBadge'
 import { TypeBadge } from './TypeBadge'
 import { usePokemonById, getPokemonTypes } from '../../api/pokeapi'
 import { useAppStore } from '../../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import type { Catch } from '../../types'
 
 interface PokemonCardProps {
@@ -16,7 +17,7 @@ interface PokemonCardProps {
 
 function PokemonTypeDisplay({ pokemonId }: { pokemonId: number }) {
   const { data } = usePokemonById(pokemonId)
-  const { activeRun } = useAppStore()
+  const { activeRun } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun })))
   const generation = activeRun?.generation ?? 6
   if (!data) return null
   const types = getPokemonTypes(data, generation)
@@ -30,7 +31,7 @@ function PokemonTypeDisplay({ pokemonId }: { pokemonId: number }) {
 }
 
 export function PokemonCard({ catch_, playerColor, compact, onClick, className }: PokemonCardProps) {
-  const { levelCap } = useAppStore()
+  const { levelCap } = useAppStore(useShallow((s) => ({ levelCap: s.levelCap })))
   const isDead = catch_.status === 'dead'
 
   return (

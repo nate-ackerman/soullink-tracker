@@ -16,7 +16,7 @@ import {
   dbGetPlayersByRun, dbCreatePlayer, dbUpdatePlayer, dbDeletePlayer,
   dbGetCatchesByRun, dbCreateCatch, dbUpdateCatch, dbDeleteCatch, dbKillCatch, dbFailEncounter,
   dbGetSoulLinksByRun, dbCreateSoulLink, dbUpdateSoulLink, dbDeleteSoulLink,
-  dbGetPartyByPlayer, dbSetPartySlot, dbClearPartySlot, dbClearAllParty,
+  dbGetPartyByRun, dbReplaceParty, dbGetPartyByPlayer, dbSetPartySlot, dbClearPartySlot, dbClearAllParty,
   dbAddSoulLinkToParty, dbRemoveSoulLinkFromParty,
   dbGetNotesByRun, dbCreateNote, dbUpdateNote, dbDeleteNote,
   dbExportRun, dbImportRun,
@@ -75,6 +75,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('soulLinks:delete', (_e, id: string) => dbDeleteSoulLink(id))
 
   // ── Party ───────────────────────────────────────────────────────────────────
+  ipcMain.handle('party:getByRun', (_e, runId: string) => dbGetPartyByRun(runId))
+  ipcMain.handle('party:replaceAll', (_e, runId: string, slots: { player_id: string; slot: number; catch_id: string }[]) => dbReplaceParty(runId, slots))
   ipcMain.handle('party:getByPlayer', (_e, runId: string, playerId: string) => dbGetPartyByPlayer(runId, playerId))
   ipcMain.handle('party:setSlot', (_e, runId: string, playerId: string, slot: number, catchId: string) => dbSetPartySlot(runId, playerId, slot, catchId))
   ipcMain.handle('party:clearSlot', (_e, runId: string, playerId: string, slot: number) => dbClearPartySlot(runId, playerId, slot))

@@ -5,9 +5,10 @@ import {
 } from 'lucide-react'
 import { cn } from '../../utils/cn'
 import { useAppStore } from '../../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 
 export function Sidebar() {
-  const { sidebarCollapsed, setSidebarCollapsed, activeRun, setActiveRun, players } = useAppStore()
+  const { sidebarCollapsed, setSidebarCollapsed, activeRun, setActiveRun, players } = useAppStore(useShallow((s) => ({ sidebarCollapsed: s.sidebarCollapsed, setSidebarCollapsed: s.setSidebarCollapsed, activeRun: s.activeRun, setActiveRun: s.setActiveRun, players: s.players })))
   const isSolo = players.length === 1
 
   const NAV_ITEMS = [

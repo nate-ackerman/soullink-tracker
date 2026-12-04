@@ -3,6 +3,7 @@ import { Plus, FileText, Trash2, Filter } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent } from '../components/ui/Card'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import type { Note } from '../types'
 import { getGameById } from '../data/games'
@@ -12,7 +13,7 @@ function formatDate(iso: string): string {
 }
 
 export function Notes() {
-  const { activeRun, notes, catches, players, refreshNotes, activeRunId } = useAppStore()
+  const { activeRun, notes, catches, players, refreshNotes, activeRunId } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, notes: s.notes, catches: s.catches, players: s.players, refreshNotes: s.refreshNotes, activeRunId: s.activeRunId })))
   const api = useApi()
   const [selectedNote, setSelectedNote] = useState<Note | null>(null)
   const [filterBy, setFilterBy] = useState<'all' | 'route' | 'pokemon' | 'player'>('all')

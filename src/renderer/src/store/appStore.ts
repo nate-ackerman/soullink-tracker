@@ -26,30 +26,72 @@
 
 import { create } from 'zustand'
 import type { Run, Player, Catch, SoulLink, PartySlot, Note, BattleRecord, SavedParty } from '../types'
-import { supabase, supabaseApi, runIdToJoinCode, findRunByJoinCode } from '../lib/supabase'
+import { supabase, supabaseApi, runIdToJoinCode, findRunByJoinCode, hasPendingMutations, onMutationsSettled } from '../lib/supabase'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
-// Kept outside the store to avoid triggering re-renders on channel state changes
+// ── Sync plumbing (kept outside the store so it never triggers re-renders) ────
+
+type Resource = 'run' | 'catches' | 'soulLinks' | 'party' | 'notes' | 'battles' | 'savedParties'
+
 let _realtimeChannel: RealtimeChannel | null = null
-let _partyRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let _realtimeRunId: string | null = null
+let _realtimeTimer: ReturnType<typeof setTimeout> | null = null
+const _dirty = new Set<Resource>()
+let _unlistenSettled: (() => void) | null = null
+let _removeFocusListener: (() => void) | null = null
+
+// Each refresh takes a ticket; only the newest ticket for a resource may write
+// to the store. Without this, two overlapping refreshes (common when several
+// Realtime events arrive in a burst) could resolve out of order and leave the
+// UI showing the older snapshot.
+const _latestTicket: Record<Resource, number> = { run: 0, catches: 0, soulLinks: 0, party: 0, notes: 0, battles: 0, savedParties: 0 }
+let _loadTicket = 0
 
 function _unsubscribe() {
   if (_realtimeChannel) {
     supabase.removeChannel(_realtimeChannel)
     _realtimeChannel = null
   }
-  if (_partyRefreshTimer) {
-    clearTimeout(_partyRefreshTimer)
-    _partyRefreshTimer = null
+  _realtimeRunId = null
+  if (_realtimeTimer) {
+    clearTimeout(_realtimeTimer)
+    _realtimeTimer = null
   }
+  _dirty.clear()
+  _deferredSince = null
+  _unlistenSettled?.()
+  _unlistenSettled = null
+  _removeFocusListener?.()
+  _removeFocusListener = null
 }
 
-function _debouncedRefreshParty(refresh: () => void) {
-  if (_partyRefreshTimer) clearTimeout(_partyRefreshTimer)
-  _partyRefreshTimer = setTimeout(() => {
-    _partyRefreshTimer = null
-    refresh()
-  }, 300)
+// Collect Realtime events and flush them as one batch of refreshes. A single
+// user action (e.g. a kill) touches several tables and can emit a dozen events;
+// this turns that into one fetch per affected table.
+const MAX_DEFER_MS = 5000
+let _deferredSince: number | null = null
+
+function _scheduleRealtimeRefresh(resource: Resource | null, flush: (resources: Resource[]) => void, delay = 200) {
+  if (resource) _dirty.add(resource)
+  if (_realtimeTimer) clearTimeout(_realtimeTimer)
+  _realtimeTimer = setTimeout(() => {
+    _realtimeTimer = null
+    // Our own multi-step mutation is still running — wait for it to finish so we
+    // don't overwrite optimistic state with a half-applied server snapshot.
+    // (onMutationsSettled re-triggers this; the re-check is a fallback in case a
+    // request hangs, so remote changes are never held back for long.)
+    if (hasPendingMutations()) {
+      _deferredSince ??= Date.now()
+      if (Date.now() - _deferredSince < MAX_DEFER_MS) {
+        _scheduleRealtimeRefresh(null, flush, 500)
+        return
+      }
+    }
+    _deferredSince = null
+    const resources = [..._dirty]
+    _dirty.clear()
+    if (resources.length) flush(resources)
+  }, delay)
 }
 
 interface AppState {
@@ -81,6 +123,7 @@ interface AppState {
   refreshNotes(): Promise<void>
   refreshBattles(): Promise<void>
   refreshSavedParties(): Promise<void>
+  refreshAll(): Promise<void>
   setActiveRoute(routeId: string | null): void
   setActivePlayerId(playerId: string | null): void
   setSidebarCollapsed(collapsed: boolean): void
@@ -93,6 +136,7 @@ interface AppState {
   optimisticAddLink(link: SoulLink): void
   optimisticRemoveLink(catchId: string): void
   optimisticClearParty(): void
+  optimisticSetParty(slots: { player_id: string; slot: number; catch_id: string }[]): void
 
   // Catch / encounter mutations.
   optimisticAddCatch(catch_: Catch): void
@@ -143,138 +187,54 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   loadRunData: async (runId) => {
+    const ticket = ++_loadTicket
+    // Bump every resource ticket so in-flight refreshes from before this load are discarded
+    for (const k of Object.keys(_latestTicket) as Resource[]) _latestTicket[k]++
     try {
       // Always read local stub first to detect collaborative flag
       const localRun = await window.api.runs.get(runId)
       const isCollab = !!(localRun?.collaborative)
       const api = isCollab ? supabaseApi : window.api
 
-      const [run, players, catches, soulLinks, notes, battleRecords, savedParties] = await Promise.all([
+      // Subscribe BEFORE fetching so changes made while the initial load is in
+      // flight aren't lost. Re-use the channel if it's already for this run.
+      if (isCollab && _realtimeRunId !== runId) _subscribeRealtime(runId, get)
+      if (!isCollab && _realtimeRunId) _unsubscribe()
+
+      const [run, players, catches, soulLinks, partySlots, notes, battleRecords, savedParties] = await Promise.all([
         api.runs.get(runId),
         api.players.getByRun(runId),
         api.catches.getByRun(runId),
         api.soulLinks.getByRun(runId),
+        api.party.getByRun(runId),
         api.notes.getByRun(runId),
         api.battles.getByRun(runId),
         api.savedParties.getByRun(runId)
       ])
 
-      const partySlotPromises = players.map((p) => api.party.getByPlayer(runId, p.id))
-      const partySlotArrays = await Promise.all(partySlotPromises)
-      const partySlots = partySlotArrays.flat()
+      // Another load started, or the user switched runs, while we were fetching
+      if (ticket !== _loadTicket || get().activeRunId !== runId) return
 
       set({ activeRun: run, players, catches, soulLinks, partySlots, notes, battleRecords, savedParties })
-
-      // Subscribe to real-time for collaborative runs
-      if (isCollab) {
-        _unsubscribe()
-        _realtimeChannel = supabase
-          .channel(`run:${runId}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'catches', filter: `run_id=eq.${runId}` },
-            () => get().refreshCatches())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'soul_links', filter: `run_id=eq.${runId}` },
-            () => get().refreshSoulLinks())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'party_slots', filter: `run_id=eq.${runId}` },
-            () => _debouncedRefreshParty(() => get().refreshParty()))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'notes', filter: `run_id=eq.${runId}` },
-            () => get().refreshNotes())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'battle_records', filter: `run_id=eq.${runId}` },
-            () => get().refreshBattles())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_parties', filter: `run_id=eq.${runId}` },
-            () => get().refreshSavedParties())
-          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'runs', filter: `id=eq.${runId}` },
-            () => get().refreshRun())
-          .subscribe()
-      }
     } catch (err) {
       console.error('Failed to load run data:', err)
     }
   },
 
-  refreshRun: async () => {
-    const { activeRunId, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const run = await api.runs.get(activeRunId)
-      set({ activeRun: run })
-    } catch (err) {
-      console.error('Failed to refresh run:', err)
-    }
-  },
+  refreshRun: () => _refresh(get, set, 'run', (api, runId) => api.runs.get(runId), (activeRun) => ({ activeRun })),
+  refreshCatches: () => _refresh(get, set, 'catches', (api, runId) => api.catches.getByRun(runId), (catches) => ({ catches })),
+  refreshSoulLinks: () => _refresh(get, set, 'soulLinks', (api, runId) => api.soulLinks.getByRun(runId), (soulLinks) => ({ soulLinks })),
+  refreshParty: () => _refresh(get, set, 'party', (api, runId) => api.party.getByRun(runId), (partySlots) => ({ partySlots })),
+  refreshNotes: () => _refresh(get, set, 'notes', (api, runId) => api.notes.getByRun(runId), (notes) => ({ notes })),
+  refreshBattles: () => _refresh(get, set, 'battles', (api, runId) => api.battles.getByRun(runId), (battleRecords) => ({ battleRecords })),
+  refreshSavedParties: () => _refresh(get, set, 'savedParties', (api, runId) => api.savedParties.getByRun(runId), (savedParties) => ({ savedParties })),
 
-  refreshCatches: async () => {
-    const { activeRunId, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const catches = await api.catches.getByRun(activeRunId)
-      set({ catches })
-    } catch (err) {
-      console.error('Failed to refresh catches:', err)
-    }
-  },
-
-  refreshSoulLinks: async () => {
-    const { activeRunId, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const soulLinks = await api.soulLinks.getByRun(activeRunId)
-      set({ soulLinks })
-    } catch (err) {
-      console.error('Failed to refresh soul links:', err)
-    }
-  },
-
-  refreshParty: async () => {
-    const { activeRunId, players, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const partySlotPromises = players.map((p) => api.party.getByPlayer(activeRunId, p.id))
-      const partySlotArrays = await Promise.all(partySlotPromises)
-      const partySlots = partySlotArrays.flat()
-      set({ partySlots })
-    } catch (err) {
-      console.error('Failed to refresh party:', err)
-    }
-  },
-
-  refreshNotes: async () => {
-    const { activeRunId, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const notes = await api.notes.getByRun(activeRunId)
-      set({ notes })
-    } catch (err) {
-      console.error('Failed to refresh notes:', err)
-    }
-  },
-
-  refreshBattles: async () => {
-    const { activeRunId, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const battleRecords = await api.battles.getByRun(activeRunId)
-      set({ battleRecords })
-    } catch (err) {
-      console.error('Failed to refresh battles:', err)
-    }
-  },
-
-  refreshSavedParties: async () => {
-    const { activeRunId, activeRun } = get()
-    if (!activeRunId) return
-    try {
-      const api = activeRun?.collaborative ? supabaseApi : window.api
-      const savedParties = await api.savedParties.getByRun(activeRunId)
-      set({ savedParties })
-    } catch (err) {
-      console.error('Failed to refresh saved parties:', err)
-    }
+  refreshAll: async () => {
+    const s = get()
+    await Promise.all([
+      s.refreshRun(), s.refreshCatches(), s.refreshSoulLinks(), s.refreshParty(),
+      s.refreshNotes(), s.refreshBattles(), s.refreshSavedParties(),
+    ])
   },
 
   setActiveRoute: (routeId) => set({ activeRoute: routeId }),
@@ -296,6 +256,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (nextSlot === undefined) continue
       newSlots.push({ id: `optimistic-${catchId}`, run_id: activeRun.id, player_id: c.player_id, catch_id: catchId, slot: nextSlot })
     }
+    _latestTicket.party++  // discard any in-flight party refresh that predates this change
     set({ partySlots: newSlots })
   },
 
@@ -313,24 +274,37 @@ export const useAppStore = create<AppState>((set, get) => ({
       const idx = remaining.filter((r) => r.player_id === ps.player_id).sort((a, b) => a.slot - b.slot).indexOf(ps)
       return { ...ps, slot: idx }
     })
+    _latestTicket.party++
     set({ partySlots: compacted })
   },
 
   // Immediately empties the party in the store. Caller must still fire clearAll API calls.
-  optimisticClearParty: () => set({ partySlots: [] }),
+  optimisticClearParty: () => { _latestTicket.party++; set({ partySlots: [] }) },
+
+  // Replaces the whole party (loading a saved / battle party). Caller fires party.replaceAll.
+  optimisticSetParty: (slots) => {
+    const { activeRun } = get()
+    if (!activeRun) return
+    _latestTicket.party++
+    set({ partySlots: slots.map((s) => ({ id: `optimistic-${s.player_id}-${s.slot}`, run_id: activeRun.id, ...s })) })
+  },
 
   // Appends a newly created catch before the server round-trip completes.
   // Use a temporary id (e.g. `optimistic-<uuid>`); refreshCatches() will replace it with the real row.
-  optimisticAddCatch: (catch_) => set({ catches: [...get().catches, catch_] }),
+  optimisticAddCatch: (catch_) => { _latestTicket.catches++; set({ catches: [...get().catches, catch_] }) },
 
   // Patches a single catch in the store. Caller reconciles via refreshCatches().
-  optimisticUpdateCatch: (id, updates) =>
-    set({ catches: get().catches.map((c) => (c.id === id ? { ...c, ...updates } : c)) }),
+  optimisticUpdateCatch: (id, updates) => {
+    _latestTicket.catches++
+    set({ catches: get().catches.map((c) => (c.id === id ? { ...c, ...updates } : c)) })
+  },
 
   // Sets nickname on all non-failed catches for a route and on the matching soul link.
   // Caller reconciles via refreshCatches() + refreshSoulLinks().
   optimisticUpdateNickname: (routeId, nickname) => {
     const { catches, soulLinks } = get()
+    _latestTicket.catches++
+    _latestTicket.soulLinks++
     set({
       catches: catches.map((c) => (c.route_id === routeId && c.status !== 'failed' ? { ...c, nickname } : c)),
       soulLinks: soulLinks.map((sl) => (sl.route_id === routeId ? { ...sl, nickname } : sl)),
@@ -339,11 +313,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // Appends a new battle record before the server round-trip completes.
   // Use a temporary id; refreshBattles() will replace it with the real row.
-  optimisticAddBattle: (battle) => set({ battleRecords: [...get().battleRecords, battle] }),
+  optimisticAddBattle: (battle) => { _latestTicket.battles++; set({ battleRecords: [...get().battleRecords, battle] }) },
 
   // Patches a battle record in the store. Caller reconciles via refreshBattles().
-  optimisticUpdateBattle: (id, updates) =>
-    set({ battleRecords: get().battleRecords.map((b) => (b.id === id ? { ...b, ...updates } : b)) }),
+  optimisticUpdateBattle: (id, updates) => {
+    _latestTicket.battles++
+    set({ battleRecords: get().battleRecords.map((b) => (b.id === id ? { ...b, ...updates } : b)) })
+  },
 
   // ── Collaborative actions ────────────────────────────────────────────────────
 
@@ -353,9 +329,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // Create run in Supabase
     await supabase.from('runs').insert({ id: runId, name, game, generation, status: 'active', ruleset, created_at: now, updated_at: now })
-    for (let i = 0; i < players.length; i++) {
-      await supabase.from('players').insert({ id: crypto.randomUUID(), run_id: runId, name: players[i].name, position: i, color: players[i].color })
-    }
+    await supabase.from('players').insert(
+      players.map((p, i) => ({ id: crypto.randomUUID(), run_id: runId, name: p.name, position: i, color: p.color }))
+    )
 
     // Create local stub so the run appears on the Home page
     await window.api.runs.createStub({ id: runId, name, game, generation, ruleset })
@@ -366,46 +342,39 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Read all local data
     const run = await window.api.runs.get(runId)
     if (!run) throw new Error('Run not found')
-    const [players, catches, soulLinks, notes, battleRecords, savedParties] = await Promise.all([
+    const [players, catches, soulLinks, partySlots, notes, battleRecords, savedParties] = await Promise.all([
       window.api.players.getByRun(runId),
       window.api.catches.getByRun(runId),
       window.api.soulLinks.getByRun(runId),
+      window.api.party.getByRun(runId),
       window.api.notes.getByRun(runId),
       window.api.battles.getByRun(runId),
       window.api.savedParties.getByRun(runId),
     ])
-    const partySlotArrays = await Promise.all(players.map((p) => window.api.party.getByPlayer(runId, p.id)))
-    const partySlots = partySlotArrays.flat()
 
     // Upload to Supabase in dependency order
     await supabase.from('runs').upsert({
       id: run.id, name: run.name, game: run.game, generation: run.generation,
       status: run.status, ruleset: run.ruleset, created_at: run.created_at, updated_at: new Date().toISOString()
     })
-    for (const p of players) {
-      await supabase.from('players').upsert({ id: p.id, run_id: p.run_id, name: p.name, position: p.position, color: p.color })
+    // Bulk upserts: one request per table instead of one per row
+    const upsertAll = async (table: string, rows: any[]) => {
+      if (rows.length === 0) return
+      const { error } = await supabase.from(table).upsert(rows)
+      if (error) console.error(`Failed to upload ${table}:`, error)
     }
-    for (const c of catches) {
-      await supabase.from('catches').upsert(c)
-    }
-    for (const sl of soulLinks) {
-      await supabase.from('soul_links').upsert({
-        id: sl.id, run_id: sl.run_id, route_id: sl.route_id,
-        catch_ids: sl.catch_ids, status: sl.status, nickname: sl.nickname ?? null
-      })
-    }
-    for (const ps of partySlots) {
-      await supabase.from('party_slots').upsert(ps)
-    }
-    for (const n of notes) {
-      await supabase.from('notes').upsert(n)
-    }
-    for (const b of battleRecords) {
-      await supabase.from('battle_records').upsert(b)
-    }
-    for (const sp of savedParties) {
-      await supabase.from('saved_parties').upsert(sp)
-    }
+    await upsertAll('players', players.map((p) => ({ id: p.id, run_id: p.run_id, name: p.name, position: p.position, color: p.color })))
+    await upsertAll('catches', catches)
+    await upsertAll('soul_links', soulLinks.map((sl) => ({
+      id: sl.id, run_id: sl.run_id, route_id: sl.route_id,
+      catch_ids: sl.catch_ids, status: sl.status, nickname: sl.nickname ?? null
+    })))
+    await Promise.all([
+      upsertAll('party_slots', partySlots),
+      upsertAll('notes', notes),
+      upsertAll('battle_records', battleRecords),
+      upsertAll('saved_parties', savedParties),
+    ])
 
     // Mark local run as collaborative and reload
     await window.api.runs.update(runId, { collaborative: true } as any)
@@ -443,3 +412,79 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   getDeadByPlayer: (playerId) => get().catches.filter((c) => c.player_id === playerId && c.status === 'dead'),
 }))
+
+// ── Store helpers ─────────────────────────────────────────────────────────────
+
+type StoreGet = () => AppState
+type StoreSet = (partial: Partial<AppState>) => void
+
+// Shared implementation of the refresh* actions: picks the right backend,
+// discards responses that are stale (superseded by a newer refresh of the same
+// resource, or for a run that is no longer active).
+async function _refresh<T>(
+  get: StoreGet,
+  set: StoreSet,
+  resource: Resource,
+  fetcher: (api: typeof window.api, runId: string) => Promise<T>,
+  toState: (data: T) => Partial<AppState>,
+): Promise<void> {
+  const { activeRunId, activeRun } = get()
+  if (!activeRunId) return
+  const ticket = ++_latestTicket[resource]
+  try {
+    const api = (activeRun?.collaborative ? supabaseApi : window.api) as typeof window.api
+    const data = await fetcher(api, activeRunId)
+    if (ticket !== _latestTicket[resource] || get().activeRunId !== activeRunId) return
+    set(toState(data))
+  } catch (err) {
+    console.error(`Failed to refresh ${resource}:`, err)
+  }
+}
+
+function _flushResources(get: StoreGet, resources: Resource[]) {
+  const s = get()
+  const actions: Record<Resource, () => Promise<void>> = {
+    run: s.refreshRun, catches: s.refreshCatches, soulLinks: s.refreshSoulLinks, party: s.refreshParty,
+    notes: s.refreshNotes, battles: s.refreshBattles, savedParties: s.refreshSavedParties,
+  }
+  for (const r of resources) actions[r]()
+}
+
+function _subscribeRealtime(runId: string, get: StoreGet) {
+  _unsubscribe()
+  _realtimeRunId = runId
+  const schedule = (r: Resource) => () => _scheduleRealtimeRefresh(r, (rs) => _flushResources(get, rs))
+
+  let hasSubscribedOnce = false
+  _realtimeChannel = supabase
+    .channel(`run:${runId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'catches', filter: `run_id=eq.${runId}` }, schedule('catches'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'soul_links', filter: `run_id=eq.${runId}` }, schedule('soulLinks'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'party_slots', filter: `run_id=eq.${runId}` }, schedule('party'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'notes', filter: `run_id=eq.${runId}` }, schedule('notes'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'battle_records', filter: `run_id=eq.${runId}` }, schedule('battles'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_parties', filter: `run_id=eq.${runId}` }, schedule('savedParties'))
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'runs', filter: `id=eq.${runId}` }, schedule('run'))
+    .subscribe((status) => {
+      if (status !== 'SUBSCRIBED') return
+      // A re-subscribe means the socket dropped (sleep, network blip). Events
+      // sent while disconnected are gone, so pull a fresh copy of everything.
+      if (hasSubscribedOnce && get().activeRunId === runId) get().refreshAll()
+      hasSubscribedOnce = true
+    })
+
+  // Flush anything that was deferred while our own mutations were in flight
+  _unlistenSettled = onMutationsSettled(() => {
+    if (_dirty.size) _scheduleRealtimeRefresh(null, (rs) => _flushResources(get, rs), 50)
+  })
+
+  // Resync when the window regains focus (throttled) in case events were missed
+  let lastFocusSync = Date.now()
+  const onFocus = () => {
+    if (Date.now() - lastFocusSync < 30_000) return
+    lastFocusSync = Date.now()
+    if (get().activeRunId === runId) get().refreshAll()
+  }
+  window.addEventListener('focus', onFocus)
+  _removeFocusListener = () => window.removeEventListener('focus', onFocus)
+}

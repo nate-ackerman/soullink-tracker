@@ -8,9 +8,10 @@ import { Badge } from '../components/ui/Badge'
 import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { EditPokemonModal } from '../components/pokemon/EditPokemonModal'
 import { useAppStore } from '../store/appStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { getGameById } from '../data/games'
-import { usePokemonSpecies, useEvolutionChain, usePokemonByName } from '../api/pokeapi'
+import { usePokemonSpecies, useEvolutionChain, usePokemonByName, fetchSpecies } from '../api/pokeapi'
 import { resolveEvolutionAtLevel } from '../utils/evolutionUtils'
 import type { SoulLink, Catch, Player } from '../types'
 
@@ -297,7 +298,7 @@ function DeathModal({ link, catches, players, levelCap, onConfirm, onClose }: De
 // ── Main View ─────────────────────────────────────────────────────────────────
 
 export function SoulLinkView() {
-  const { activeRun, activeRunId, catches, soulLinks, players, levelCap, loadRunData, refreshCatches } = useAppStore()
+  const { activeRun, catches, soulLinks, players, levelCap, refreshSoulLinks, refreshParty, refreshCatches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks, players: s.players, levelCap: s.levelCap, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, refreshCatches: s.refreshCatches })))
   const api = useApi()
   const [filter, setFilter] = useState<FilterMode>('active')
   const [searchQuery, setSearchQuery] = useState('')
@@ -321,11 +322,7 @@ export function SoulLinkView() {
   const speciesResults = useQueries({
     queries: uniquePokemonIds.map((id) => ({
       queryKey: ['pokemon-species', id],
-      queryFn: async () => {
-        const res = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${id}`)
-        if (!res.ok) throw new Error(`species ${id}`)
-        return res.json()
-      },
+      queryFn: () => fetchSpecies(id),
       staleTime: Infinity,
     })),
   })
@@ -416,7 +413,7 @@ export function SoulLinkView() {
 
   async function handleMarkDeath(catchId: string, route: string) {
     await api.catches.kill(catchId, route)
-    if (activeRunId) await loadRunData(activeRunId)
+    await Promise.all([refreshCatches(), refreshSoulLinks(), refreshParty()])
     setDeathLink(null)
   }
 
@@ -508,7 +505,7 @@ export function SoulLinkView() {
               routeName={getRouteName(link.route_id)}
               levelCap={levelCap}
               onMarkDeath={link.status === 'active' ? () => setDeathLink(link) : undefined}
-              onRefresh={() => activeRunId && loadRunData(activeRunId)}
+              onRefresh={() => { refreshCatches(); refreshSoulLinks() }}
               onEdit={(c) => setEditCatch(c)}
             />
           ))}
