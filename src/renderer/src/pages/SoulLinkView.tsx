@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle, BarChart3, LayoutGrid, Rows3 } from 'lucide-react'
+import { Link2, Disc, Skull, CheckCircle, X, Pencil, Check, Search, PauseCircle, BarChart3, LayoutGrid, Rows3, Radio } from 'lucide-react'
 import { SoulLinkModal, SoulLinkMember, linkStatTop } from '../components/pokemon/SoulLinkModal'
 import { motion } from 'framer-motion'
 import { Card, CardContent } from '../components/ui/Card'
@@ -17,6 +17,28 @@ import { useCatchEvolution, gameSpeciesOf } from '../hooks/useCatchEvolution'
 import type { SoulLink, Catch, Player } from '../types'
 
 type FilterMode = 'all' | 'active' | 'broken'
+
+const SYNC_HOW = 'To sync one, put it in its player\'s party while the Live Game page is connected. After that it stays up to date whenever it\'s in the party.'
+
+/** Whether a link's Pokémon have been read from the game (Live Game) */
+function SyncChip({ catches, players, catchMeta }: { catches: Catch[]; players: Player[]; catchMeta: Record<string, { syncedAt?: string }> | undefined }) {
+  const pending = catches.filter((c) => !catchMeta?.[c.id]?.syncedAt)
+  const synced = catches.length - pending.length
+  const who = (c: Catch) => `${players.find((p) => p.id === c.player_id)?.name ?? '?'}'s ${c.nickname || (c.pokemon_name ?? '?').replace(/-/g, ' ')}`
+  const [label, cls] = pending.length === 0
+    ? ['Synced with the game', 'text-accent-teal border-accent-teal/30 bg-accent-teal/10']
+    : synced === 0
+      ? ['Not synced with the game', 'text-text-muted border-border']
+      : [`${synced} of ${catches.length} synced`, 'text-amber-400 border-amber-500/30 bg-amber-500/10']
+  const title = pending.length === 0
+    ? 'Moves, ability, nature and stats have been read from the game for every Pokémon in this link.'
+    : `Not read from the game yet: ${pending.map(who).join(', ')}. ${SYNC_HOW}`
+  return (
+    <span title={title} className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border ${cls}`}>
+      <Radio className="w-3 h-3" /> {label}
+    </span>
+  )
+}
 /** Full cards with stats and moves, or the small sprites */
 type ViewMode = 'cards' | 'compact'
 const VIEW_KEY = 'soulLinks.view'
@@ -143,6 +165,7 @@ function LinkRow({ link, catches, players, routeName, levelCap, view, onMarkDeat
             ) : (
               <Badge variant="success">Active</Badge>
             )}
+            {!isBroken && <SyncChip catches={linkedCatches.filter((c) => c.status === 'alive')} players={players} catchMeta={catchMeta} />}
             {view === 'compact' && (
               <button
                 onClick={() => setShowDetails(true)}
@@ -470,6 +493,9 @@ export function SoulLinkView() {
   })
 
   const stats = { total: soulLinks.length, active: active.length, broken: broken.length }
+  // Alive Pokémon in active links, and how many have been read from the game
+  const activeMembers = active.flatMap((l) => l.catch_ids).map((id) => catches.find((c) => c.id === id)).filter((c): c is Catch => c?.status === 'alive')
+  const syncedCount = activeMembers.filter((c) => catchMeta?.[c.id]?.syncedAt).length
 
   async function handleMarkDeath(catchId: string, route: string) {
     await api.catches.kill(catchId, route)
@@ -498,6 +524,16 @@ export function SoulLinkView() {
           <span className="text-sm font-medium text-text-primary">{stats.broken}</span>
           <span className="text-xs text-text-muted">{players.length === 1 ? 'Lost' : 'Broken'}</span>
         </div>
+        {activeMembers.length > 0 && (
+          <div
+            className="bg-card border border-border rounded-lg px-4 py-2 flex items-center gap-2"
+            title={`Pokémon in active links whose moves, ability, nature and stats have been read from the game. ${SYNC_HOW}`}
+          >
+            <Radio className={`w-4 h-4 ${syncedCount === activeMembers.length ? 'text-accent-teal' : 'text-amber-400'}`} />
+            <span className="text-sm font-medium text-text-primary">{syncedCount}/{activeMembers.length}</span>
+            <span className="text-xs text-text-muted">Synced with the game</span>
+          </div>
+        )}
       </div>
 
       {/* Search + Filter tabs */}

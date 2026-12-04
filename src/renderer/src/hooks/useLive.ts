@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useQueries } from '@tanstack/react-query'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../store/appStore'
 import type { Catch, CatchMeta, Player, SoulLink, StatSpread } from '../types'
-import { useMoveDetailsBatch, useAbilityBatch } from '../api/pokeapi'
+import { useMoveDetailsBatch, useAbilityBatch, fetchPokemon, type PokemonData } from '../api/pokeapi'
 import { NATURE_NAMES } from '../data/natures'
-import { STAT_KEYS } from '../utils/stats'
+import { STAT_KEYS, baseStats, calcStats } from '../utils/stats'
 import type { LiveFaint, LiveMon, LiveState, LiveWildEnd } from '../types/live'
 import type { RouteInfo } from '../data/games'
 import { runRoutes, routesForLocation } from '../data/gen4Locations'
@@ -165,25 +166,50 @@ function sameGameFields(meta: CatchMeta | undefined, g: GameFields): boolean {
  * While the game is connected, copies each linked party Pokémon's moves,
  * species, ability, nature, level, stats, IVs and EVs into its catch whenever they
  * differ from what the run has (only this computer's player's catches).
+ *
+ * A catch sent straight to the PC is synced once too, from the copy read there:
+ * stored Pokémon keep no level or stats, so its level is the battle's and its
+ * stats are worked out from base stats, IVs, EVs and nature. After that only
+ * the party updates it.
  */
 export function useLiveCatchSync(state: LiveState | null) {
   const { activeRun, players, catches, updateCatchMeta } = useAppStore(useShallow((s) => ({
     activeRun: s.activeRun, players: s.players, catches: s.catches, updateCatchMeta: s.updateCatchMeta,
   })))
   const [player] = useLivePlayer(activeRun?.id ?? null, players)
-  const party = useMemo(() => (state?.status === 'tracking' ? state.party.filter((m) => !m.isEgg && m.stats) : []), [state])
-  const moveIds = useMemo(() => [...new Set(party.flatMap((m) => m.moves.map(String)))], [party])
-  const abilityIds = useMemo(() => [...new Set(party.map((m) => m.ability).filter(Boolean).map(String))], [party])
+  const party = useMemo(() => (state?.status === 'tracking'
+    ? state.party
+      .filter((m) => !m.isEgg && m.stats && m.maxHp !== undefined && m.level !== undefined)
+      .map((m) => ({ mon: m, level: m.level!, stats: { hp: m.maxHp!, ...m.stats! } as StatSpread | null }))
+    : []), [state])
+  const pcCatches = useMemo(() => (state?.status === 'tracking'
+    ? state.wildEnds.filter((e) => e.outcome === 'caught-pc' && e.mon && !state.party.some((m) => m.pid === e.mon!.pid)).map((e) => ({ mon: e.mon!, level: e.level }))
+    : []), [state])
+  const pcSpecies = useMemo(() => [...new Set(pcCatches.map((p) => p.mon.species))], [pcCatches])
+  const pcData = useQueries({ queries: pcSpecies.map((id) => ({ queryKey: ['pokemon', id], queryFn: () => fetchPokemon(id), staleTime: Infinity })) })
+  const pcStamp = pcData.map((q) => q.dataUpdatedAt).join()
+  const sources = useMemo(() => [
+    ...party.map((p) => ({ ...p, firstOnly: false })),
+    ...pcCatches.map(({ mon, level }) => {
+      const data = pcData[pcSpecies.indexOf(mon.species)]?.data as PokemonData | undefined
+      const stats = data ? calcStats(baseStats(data), level, mon.ivs, mon.evs, NATURE_NAMES[mon.nature], data.name) : null
+      return { mon, level, stats, firstOnly: true }
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [party, pcCatches, pcSpecies, pcStamp])
+  const moveIds = useMemo(() => [...new Set(sources.flatMap((s) => s.mon.moves.map(String)))], [sources])
+  const abilityIds = useMemo(() => [...new Set(sources.map((s) => s.mon.ability).filter(Boolean).map(String))], [sources])
   const moves = useMoveDetailsBatch(moveIds)
   const abilities = useAbilityBatch(abilityIds)
   const loaded = `${moves.size}/${abilities.size}`
 
   useEffect(() => {
-    if (!activeRun || !player || party.length === 0) return
+    if (!activeRun || !player || sources.length === 0) return
     const meta = activeRun.ruleset.catchMeta ?? {}
-    for (const mon of party) {
+    for (const { mon, level, stats, firstOnly } of sources) {
       const c = catches.find((x) => x.player_id === player.id && meta[x.id]?.pid === mon.pid)
-      if (!c || !mon.stats || mon.maxHp === undefined || mon.level === undefined) continue
+      if (!c || !stats) continue
+      if (firstOnly && meta[c.id]?.syncedAt) continue   // the PC copy only fills in a catch never synced
       const moveNames = mon.moves.map((id) => moves.get(String(id))?.name)
       const ability = abilities.get(String(mon.ability))?.name
       if (moveNames.some((n) => !n) || !ability) continue   // names still loading
@@ -192,8 +218,8 @@ export function useLiveCatchSync(state: LiveState | null) {
         moves: moveNames as string[],
         ability,
         nature: (NATURE_NAMES[mon.nature] ?? 'hardy').toLowerCase(),
-        level: mon.level,
-        stats: spread({ hp: mon.maxHp, ...mon.stats }),
+        level,
+        stats: spread(stats),
         ivs: spread(mon.ivs),
         evs: spread(mon.evs),
       }
@@ -202,5 +228,5 @@ export function useLiveCatchSync(state: LiveState | null) {
       updateCatchMeta(c.id, { ...g, syncedAt: new Date().toISOString() })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [party, activeRun, player, catches, loaded])
+  }, [sources, activeRun, player, catches, loaded])
 }

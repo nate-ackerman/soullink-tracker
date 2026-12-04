@@ -127,7 +127,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
           {estimated && <StatGrid stats={estimated} top={statTop} estimated />}
           <p className="text-[10px] text-text-muted">
             Not read from the game yet{estimated ? `, so these stats are estimated at Lv. ${estLevel} with average IVs` : ''}.
-            {' '}Its real stats, ability and nature show up here once {player ? player.name : 'its player'} links it on the Live Game page.
+            {' '}To sync it, put it in {player ? `${player.name}'s` : 'its player\'s'} party while the Live Game page is connected.
           </p>
         </div>
       )}
@@ -153,7 +153,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
       )}
 
       {synced && meta?.syncedAt && (
-        <p className="text-[10px] text-text-muted flex items-center gap-1"><Radio className="w-3 h-3" /> Read from the game {ago(meta.syncedAt)}</p>
+        <p className="text-[10px] text-text-muted flex items-center gap-1"><Radio className="w-3 h-3" /> Synced with the game · last change {ago(meta.syncedAt)}</p>
       )}
     </div>
   )
