@@ -44,4 +44,27 @@ export interface LiveState {
   candidates: LivePartyCandidate[]
   party: LiveMon[]
   updatedAt: number | null
+  battle: LiveBattle | null
+}
+
+export interface LiveBattleMon {
+  battler: number
+  side: 'player' | 'opponent'
+  pid: number
+  species: number
+  level: number
+  hp: number
+  maxHp: number
+  status: number
+  heldItem: number
+  moves: number[]
+  pp: number[]
+  /** Atk, Def, Spe, SpA, SpD, Acc, Eva stage changes (−6…+6) */
+  statStages: number[] | null
+}
+
+export interface LiveBattle {
+  arrayAddress: number
+  battlers: LiveBattleMon[]
+  opponentParty: LiveMon[] | null
 }

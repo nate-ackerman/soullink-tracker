@@ -1,5 +1,6 @@
 import { RetroArchClient, RetroArchError } from './retroarch'
 import { decodeMon, PARTY_MON_SIZE, type DecodedMon } from './pk4'
+import { decodeBattleArray, scanForBattle, BATTLE_ARRAY_BYTES, type BattleMon, type BattleScan } from './battle'
 
 /**
  * Live game reader (proof of concept: Pokémon Platinum in RetroArch's
@@ -10,6 +11,11 @@ import { decodeMon, PARTY_MON_SIZE, type DecodedMon } from './pk4'
  * Pokémon pass the Gen 4 checksum. That needs no hard-coded addresses, so it
  * works whatever the region, ROM revision or randomizer. Once found, only that
  * ~1.4 KB block is read each second.
+ *
+ * Battles: while tracking, the whole of RAM is searched every few seconds for
+ * the game's in-battle working copies of the active Pokémon (see battle.ts).
+ * Once found, just that ~770-byte array and the opponent's party are read
+ * each second until it stops looking like a battle.
  */
 
 const MAIN_RAM = 0x02000000
@@ -17,6 +23,8 @@ const MAIN_RAM_SIZE = 0x400000
 const PARTY_BYTES = 8 + 6 * PARTY_MON_SIZE
 const POLL_MS = 1000
 const RETRY_MS = 2000
+/** Shortest gap between whole-RAM searches for a battle (longer if a search is slow) */
+const BATTLE_SCAN_MIN_MS = 4000
 
 export interface PartyCandidate {
   address: number
@@ -38,6 +46,14 @@ export interface LiveState {
   candidates: PartyCandidate[]
   party: DecodedMon[]
   updatedAt: number | null
+  battle: LiveBattle | null
+}
+
+export interface LiveBattle {
+  arrayAddress: number
+  battlers: BattleMon[]
+  /** The opponent's whole party, if found (a wild Pokémon is a party of one) */
+  opponentParty: DecodedMon[] | null
 }
 
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
@@ -86,8 +102,12 @@ export class LiveGameService {
   private lastEmitted = ''
   private state: LiveState = {
     status: 'off', message: null, host: '127.0.0.1', port: 55355, version: null,
-    partyAddress: null, candidates: [], party: [], updatedAt: null,
+    partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null,
   }
+  private battleAddress: number | null = null
+  private opponentPartyAddress: number | null = null
+  private nextBattleScanAt = 0
+  private lastBattleScan: (BattleScan & { at: number; ms: number }) | null = null
 
   constructor(private readonly emit: (state: LiveState) => void) {}
 
@@ -105,6 +125,7 @@ export class LiveGameService {
     this.stop()
     this.client = new RetroArchClient(host, port)
     this.update({ status: 'connecting', message: null, host, port, version: null, partyAddress: null, candidates: [], party: [], updatedAt: null })
+    this.lastBattleScan = null
     void this.loop(++this.runToken)
   }
 
@@ -112,11 +133,20 @@ export class LiveGameService {
     this.runToken++
     this.client?.close()
     this.client = null
+    this.resetBattle()
     this.update({ status: 'off', message: null, version: null, partyAddress: null, candidates: [], party: [], updatedAt: null })
+  }
+
+  private resetBattle(): void {
+    this.battleAddress = null
+    this.opponentPartyAddress = null
+    this.nextBattleScanAt = 0
+    if (this.state.battle) this.update({ battle: null })
   }
 
   rescan(): void {
     this.knownPids = []
+    this.resetBattle()
     if (this.state.status !== 'off') this.update({ partyAddress: null, candidates: [], status: 'scanning', message: null })
   }
 
@@ -137,7 +167,17 @@ export class LiveGameService {
       `party address: ${s.partyAddress !== null ? '0x' + s.partyAddress.toString(16) : '-'}`,
       `candidates: ${s.candidates.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}]`).join('  ') || '-'}`,
       `party: ${s.party.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} moves[${m.moves.join(',')}] met${m.metLocation}`).join(' | ') || '-'}`,
+      `battle: ${s.battle ? `0x${s.battle.arrayAddress.toString(16)} ` + s.battle.battlers.map((b) => `#${b.battler} ${b.species} lv${b.level} hp${b.hp}/${b.maxHp} st${b.status} stages[${b.statStages?.join(',') ?? '?'}] moves[${b.moves.join(',')}] pp[${b.pp.join(',')}]`).join(' | ') : '-'}`,
+      `opponent party: ${s.battle?.opponentParty?.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp}`).join(' | ') ?? '-'}`,
     ]
+    const scan = this.lastBattleScan
+    if (scan) {
+      lines.push(
+        `last battle search: ${Math.round((Date.now() - scan.at) / 1000)}s ago, took ${scan.ms} ms, array ${scan.arrayAddress !== null ? '0x' + scan.arrayAddress.toString(16) : 'not found'}`,
+        `other parties: ${scan.otherParties.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}] pids[${c.pids.map((p) => p.toString(16)).join(',')}]`).join('  ') || '-'}`,
+        ...scan.hits.map((h) => `pid hit 0x${h.address.toString(16)} ${h.side} ${h.pid.toString(16)} (from -0xc0):\n${h.context.replace(/(.{96})/g, '$1\n')}`),
+      )
+    }
     if (this.client && s.partyAddress !== null) {
       try {
         const raw = await this.client.readMemory(s.partyAddress, PARTY_BYTES)
@@ -161,6 +201,8 @@ export class LiveGameService {
         if (this.state.status === 'choose') { await sleep(POLL_MS); continue }
         if (this.state.partyAddress === null) await this.scan(client, token)
         else await this.poll(client, token)
+        if (token !== this.runToken) return
+        if (this.state.status === 'tracking') await this.checkBattle(client, token)
         await sleep(this.state.partyAddress === null ? RETRY_MS : POLL_MS)
       } catch (err) {
         if (token !== this.runToken) return
@@ -204,5 +246,54 @@ export class LiveGameService {
     this.invalidPolls = 0
     this.knownPids = party.map((m) => m.pid)
     this.update({ party, status: 'tracking', message: null, updatedAt: Date.now() })
+  }
+
+  private async checkBattle(client: RetroArchClient, token: number): Promise<void> {
+    const playerPids = new Set(this.knownPids)
+
+    // In a battle: follow the battler array and the opponent's party
+    if (this.battleAddress !== null) {
+      const arrayAddress = this.battleAddress
+      const buf = await client.readMemory(arrayAddress, BATTLE_ARRAY_BYTES)
+      if (token !== this.runToken || this.battleAddress !== arrayAddress) return
+      const battlers = decodeBattleArray(buf, 0, playerPids)
+      if (!battlers) {
+        // The battle ended (its memory was freed and reused)
+        this.battleAddress = null
+        this.opponentPartyAddress = null
+        this.nextBattleScanAt = Date.now() + BATTLE_SCAN_MIN_MS
+        this.update({ battle: null })
+        return
+      }
+      let opponentParty = this.state.battle?.opponentParty ?? null
+      if (this.opponentPartyAddress !== null) {
+        const party = readParty(await client.readMemory(this.opponentPartyAddress, PARTY_BYTES))
+        if (token !== this.runToken) return
+        opponentParty = party && party.some((m) => battlers.some((b) => b.pid === m.pid)) ? party : null
+      }
+      this.update({ battle: { arrayAddress, battlers, opponentParty } })
+      return
+    }
+
+    // Not in a battle: search all of RAM for one every few seconds
+    if (Date.now() < this.nextBattleScanAt) return
+    const t0 = Date.now()
+    const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
+    if (token !== this.runToken) return
+    const ms = Date.now() - t0
+    this.nextBattleScanAt = Date.now() + Math.max(BATTLE_SCAN_MIN_MS, ms * 3)
+    const scan = scanForBattle(ram, MAIN_RAM, findParties(ram, MAIN_RAM), playerPids)
+    this.lastBattleScan = { ...scan, at: Date.now(), ms }
+    if (scan.arrayAddress === null) return
+    const opp = scan.otherParties.find((p) => p.pids.includes(scan.battlers[1].pid))
+    this.battleAddress = scan.arrayAddress
+    this.opponentPartyAddress = opp?.address ?? null
+    this.update({
+      battle: {
+        arrayAddress: scan.arrayAddress,
+        battlers: scan.battlers,
+        opponentParty: opp ? readParty(ram, opp.address - MAIN_RAM) : null,
+      },
+    })
   }
 }

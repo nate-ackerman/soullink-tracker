@@ -8,6 +8,7 @@ import { ProgressBar } from '../components/ui/ProgressBar'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
 import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
+import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 
 const formatName = (n: string) => n.replace(/-/g, ' ')
@@ -23,23 +24,7 @@ function useLiveState(): LiveState | null {
   return state
 }
 
-function statusLabel(status: number | undefined): string | null {
-  if (!status) return null
-  if (status & 0x7) return 'Asleep'
-  if (status & 0x80) return 'Badly poisoned'
-  if (status & 0x8) return 'Poisoned'
-  if (status & 0x10) return 'Burned'
-  if (status & 0x20) return 'Frozen'
-  if (status & 0x40) return 'Paralyzed'
-  return null
-}
-
-function hpColor(hp: number, max: number): string {
-  const pct = max ? hp / max : 0
-  return pct > 0.5 ? '#22c55e' : pct > 0.2 ? '#f59e0b' : '#ef4444'
-}
-
-function LiveMonCard({ mon }: { mon: LiveMon }) {
+function LiveMonCard({ mon, inBattle }: { mon: LiveMon; inBattle: boolean }) {
   const { data } = usePokemonById(mon.species)
   const moveDetails = useMoveDetailsBatch(mon.moves.map(String))
   const speciesName = data?.name ?? `#${mon.species}`
@@ -48,13 +33,16 @@ function LiveMonCard({ mon }: { mon: LiveMon }) {
   const cond = statusLabel(mon.status)
 
   return (
-    <div className={`rounded-lg border bg-card p-3 space-y-2 ${fainted ? 'border-red-800/60' : 'border-border'}`}>
+    <div className={`rounded-lg border bg-card p-3 space-y-2 ${inBattle ? 'border-accent-teal/60' : fainted ? 'border-red-800/60' : 'border-border'}`}>
       <div className="flex items-center gap-3">
         {mon.isEgg
           ? <Egg className="w-12 h-12 text-text-muted" />
           : <PokemonSprite pokemonId={mon.species} pokemonName={speciesName} size={56} grayscale={fainted} />}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-text-primary capitalize truncate">{mon.isEgg ? 'Egg' : name}</p>
+          <p className="text-sm font-semibold text-text-primary capitalize truncate">
+            {mon.isEgg ? 'Egg' : name}
+            {inBattle && <span className="ml-1.5 text-[9px] uppercase tracking-wide text-accent-teal">in battle</span>}
+          </p>
           {mon.isNicknamed && !mon.isEgg && <p className="text-[11px] text-text-muted capitalize">{formatName(speciesName)}</p>}
           <p className="text-xs text-text-secondary">Lv. {mon.level ?? '?'}{cond && <span className="ml-1.5 text-amber-400">{cond}</span>}{fainted && <span className="ml-1.5 text-red-400">Fainted</span>}</p>
         </div>
@@ -183,9 +171,11 @@ export function LiveGame() {
         </Card>
       )}
 
+      {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} />}
+
       {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} />)}
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
     </div>

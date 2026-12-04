@@ -1,0 +1,192 @@
+import { useMemo } from 'react'
+import { useQueries } from '@tanstack/react-query'
+import { Swords } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
+import { Badge } from '../ui/Badge'
+import { ProgressBar } from '../ui/ProgressBar'
+import { PokemonSprite } from '../pokemon/PokemonSprite'
+import { TypeBadge } from '../pokemon/TypeBadge'
+import { fetchPokemon, getPokemonTypes, useMoveDetailsBatch, type PokemonData } from '../../api/pokeapi'
+import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
+import type { LiveBattle, LiveBattleMon, LiveMon } from '../../types/live'
+
+const GEN = 4
+const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
+const formatName = (n: string) => n.replace(/-/g, ' ')
+
+export function statusLabel(status: number | undefined): string | null {
+  if (!status) return null
+  if (status & 0x7) return 'Asleep'
+  if (status & 0x80) return 'Badly poisoned'
+  if (status & 0x8) return 'Poisoned'
+  if (status & 0x10) return 'Burned'
+  if (status & 0x20) return 'Frozen'
+  if (status & 0x40) return 'Paralyzed'
+  return null
+}
+
+export function hpColor(hp: number, max: number): string {
+  const pct = max ? hp / max : 0
+  return pct > 0.5 ? '#22c55e' : pct > 0.2 ? '#f59e0b' : '#ef4444'
+}
+
+function useSpecies(ids: number[]): Map<number, PokemonData> {
+  const results = useQueries({
+    queries: ids.map((id) => ({ queryKey: ['pokemon', id], queryFn: () => fetchPokemon(id), staleTime: Infinity, enabled: id > 0 })),
+  })
+  return useMemo(() => {
+    const m = new Map<number, PokemonData>()
+    results.forEach((r, i) => { if (r.data) m.set(ids[i], r.data as PokemonData) })
+    return m
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids.join(','), ...results.map((r) => r.dataUpdatedAt)])
+}
+
+function MultBadge({ mult }: { mult: number }) {
+  if (mult === 1) return null
+  const cls = mult === 0 ? 'text-text-muted border-border'
+    : mult >= 4 ? 'text-red-400 bg-red-500/10 border-red-500/30'
+    : mult > 1 ? 'text-orange-400 bg-orange-500/10 border-orange-500/30'
+    : 'text-sky-400 bg-sky-500/10 border-sky-500/30'
+  return <span className={`text-[10px] font-bold px-1 rounded border ${cls}`}>{mult === 0 ? '0×' : formatMultiplier(mult)}</span>
+}
+
+function BattlerCard({ b, data, nickname, targets }: {
+  b: LiveBattleMon
+  data: PokemonData | undefined
+  nickname: string | null
+  /** The other side's active Pokémon, for move effectiveness */
+  targets: { name: string; types: string[] }[]
+}) {
+  const moves = useMoveDetailsBatch(b.moves.map(String))
+  const speciesName = data?.name ?? `#${b.species}`
+  const types = data ? getPokemonTypes(data, GEN) : []
+  const cond = statusLabel(b.status)
+  const fainted = b.hp === 0
+  const stages = (b.statStages ?? []).map((v, i) => ({ v, label: STAGE_LABELS[i] })).filter((s) => s.v !== 0)
+
+  return (
+    <div className={`rounded-lg border p-3 space-y-2 ${b.side === 'player' ? 'border-accent-teal/40 bg-accent-teal/5' : 'border-red-500/30 bg-red-500/5'}`}>
+      <div className="flex items-center gap-3">
+        <PokemonSprite pokemonId={b.species} pokemonName={speciesName} size={64} grayscale={fainted} />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-sm font-semibold text-text-primary capitalize truncate">{nickname || formatName(speciesName)}</p>
+          {nickname && <p className="text-[11px] text-text-muted capitalize -mt-0.5">{formatName(speciesName)}</p>}
+          <p className="text-xs text-text-secondary">
+            Lv. {b.level}
+            {cond && <span className="ml-1.5 text-amber-400">{cond}</span>}
+            {fainted && <span className="ml-1.5 text-red-400">Fainted</span>}
+          </p>
+          <div className="flex gap-1">{types.map((t) => <TypeBadge key={t} type={t} size="sm" />)}</div>
+        </div>
+      </div>
+      <div>
+        <ProgressBar value={b.hp} max={b.maxHp || 1} color={hpColor(b.hp, b.maxHp)} />
+        <p className="text-[10px] text-text-muted text-right mt-0.5">{b.hp} / {b.maxHp} HP</p>
+      </div>
+      {stages.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {stages.map((s) => (
+            <span key={s.label} className={`text-[10px] font-semibold px-1.5 rounded border ${s.v > 0 ? 'text-green-400 border-green-500/30 bg-green-500/10' : 'text-red-400 border-red-500/30 bg-red-500/10'}`}>
+              {s.label} {s.v > 0 ? '+' : ''}{s.v}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="space-y-1">
+        {b.moves.map((id, i) => {
+          const m = moves.get(String(id))
+          return (
+            <div key={i} className="flex items-center gap-1.5 text-[11px] text-text-primary min-w-0">
+              {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
+              <span className="capitalize truncate">{m ? formatName(m.name) : `move ${id}`}</span>
+              {m && isDamagingMove(m) && targets.map((t) => (
+                <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(m.type.name, t.types, GEN)} /></span>
+              ))}
+              <span className="ml-auto text-text-muted tabular-nums">{b.pp[i]}{m?.pp ? `/${m.pp}` : ''} PP</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activePids: Set<number>; species: Map<number, PokemonData> }) {
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      <span className="text-[11px] text-text-muted mr-1">{party.length === 1 ? 'Opponent has 1 Pokémon' : `Opponent's team (${party.filter((m) => m.hp !== 0).length}/${party.length} left)`}</span>
+      {party.map((m) => {
+        const name = species.get(m.species)?.name ?? `#${m.species}`
+        return (
+          <div
+            key={m.pid}
+            title={`${formatName(name)} Lv. ${m.level ?? '?'} · ${m.hp}/${m.maxHp} HP`}
+            className={`rounded-md border p-0.5 ${activePids.has(m.pid) ? 'border-red-500/60 bg-red-500/10' : 'border-border'}`}
+          >
+            <PokemonSprite pokemonId={m.species} pokemonName={name} size={32} grayscale={m.hp === 0} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function LiveBattlePanel({ battle, party }: { battle: LiveBattle | null; party: LiveMon[] }) {
+  const ids = useMemo(
+    () => [...new Set([...(battle?.battlers.map((b) => b.species) ?? []), ...(battle?.opponentParty?.map((m) => m.species) ?? [])])],
+    [battle],
+  )
+  const species = useSpecies(ids)
+
+  if (!battle) {
+    return (
+      <Card>
+        <CardContent className="py-3 flex items-center gap-2 text-xs text-text-muted">
+          <Swords className="w-4 h-4" /> Not in a battle. When one starts in the game it shows up here within a few seconds.
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const sides = (['player', 'opponent'] as const).map((side) => battle.battlers.filter((b) => b.side === side))
+  const typesOf = (b: LiveBattleMon) => {
+    const d = species.get(b.species)
+    return { name: d?.name ?? `#${b.species}`, types: d ? getPokemonTypes(d, GEN) : [] }
+  }
+  const nicknameOf = (b: LiveBattleMon) => {
+    const m = party.find((p) => p.pid === b.pid)
+    return m?.isNicknamed && m.nickname ? m.nickname : null
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Swords className="w-4 h-4 text-red-400" /> Battle <Badge variant="danger">In battle</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          {sides.map((list, i) => (
+            <div key={i} className="space-y-2">
+              <p className="text-[11px] uppercase tracking-wide text-text-muted">{i === 0 ? 'You' : 'Opponent'}</p>
+              {list.map((b) => (
+                <BattlerCard
+                  key={b.battler}
+                  b={b}
+                  data={species.get(b.species)}
+                  nickname={b.side === 'player' ? nicknameOf(b) : null}
+                  targets={sides[1 - i].filter((t) => t.hp > 0).map(typesOf).filter((t) => t.types.length > 0)}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+        {battle.opponentParty && (
+          <OpponentParty party={battle.opponentParty} activePids={new Set(sides[1].map((b) => b.pid))} species={species} />
+        )}
+      </CardContent>
+    </Card>
+  )
+}
