@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Swords } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
@@ -14,7 +14,10 @@ import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/mo
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { useLivePlayer } from '../../hooks/useLive'
 import { runRoutes, routesForLocation, gen4LocationName } from '../../data/gen4Locations'
-import { MapPin } from 'lucide-react'
+import { MapPin, Target } from 'lucide-react'
+import { Modal } from '../ui/Modal'
+import { Button } from '../ui/Button'
+import { CatchCalculator } from '../pokemon/CatchCalculator'
 
 const GEN = 4
 const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
@@ -29,6 +32,18 @@ export function statusLabel(status: number | undefined): string | null {
   if (status & 0x20) return 'Frozen'
   if (status & 0x40) return 'Paralyzed'
   return null
+}
+
+/** The catch calculator's status key for a Gen 4 status value */
+function catchStatus(status: number | undefined): string {
+  if (!status) return 'none'
+  if (status & 0x7) return 'sleep'
+  if (status & 0x80) return 'toxic'
+  if (status & 0x8) return 'poison'
+  if (status & 0x10) return 'burn'
+  if (status & 0x20) return 'freeze'
+  if (status & 0x40) return 'paralysis'
+  return 'none'
 }
 
 export function hpColor(hp: number, max: number): string {
@@ -57,8 +72,10 @@ function MultBadge({ mult }: { mult: number }) {
   return <span className={`text-[10px] font-bold px-1 rounded border ${cls}`}>{mult === 0 ? '0×' : formatMultiplier(mult)}</span>
 }
 
-function BattlerCard({ b, data, nickname, targets }: {
+function BattlerCard({ b, data, nickname, targets, extra }: {
   b: LiveBattleMon
+  /** Shown under the HP bar */
+  extra?: React.ReactNode
   data: PokemonData | undefined
   nickname: string | null
   /** The other side's active Pokémon, for move effectiveness */
@@ -90,6 +107,7 @@ function BattlerCard({ b, data, nickname, targets }: {
         <ProgressBar value={b.hp} max={b.maxHp || 1} color={hpColor(b.hp, b.maxHp)} />
         <p className="text-[10px] text-text-muted text-right mt-0.5">{b.hp} / {b.maxHp} HP</p>
       </div>
+      {extra}
       {stages.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {stages.map((s) => (
@@ -145,14 +163,20 @@ function chainIds(link: ChainLink, out = new Set<number>()): Set<number> {
   return out
 }
 
-/** For a wild Pokémon: has anyone in the run already caught one of its evolution line? */
-function WildDupeInfo({ species, name }: { species: number; name: string }) {
-  const { catches, players } = useAppStore(useShallow((s) => ({ catches: s.catches, players: s.players })))
+/** The run's catches of a species' evolution line; `ready` once the line is known */
+function useLineCaught(species: number) {
+  const catches = useAppStore((s) => s.catches)
   const { data: speciesData } = usePokemonSpecies(species)
   const { data: chain } = useEvolutionChain(speciesData?.evolution_chain?.url ?? '')
   const family = useMemo(() => (chain ? chainIds(chain.chain) : new Set([species])), [chain, species])
-  const caught = catches.filter((c) => c.pokemon_id && family.has(c.pokemon_id) && c.status !== 'failed')
-  if (!chain) return null
+  return { ready: !!chain, speciesData, caught: catches.filter((c) => c.pokemon_id && family.has(c.pokemon_id) && c.status !== 'failed') }
+}
+
+/** For a wild Pokémon: has anyone in the run already caught one of its evolution line? */
+function WildDupeInfo({ species, name }: { species: number; name: string }) {
+  const players = useAppStore((s) => s.players)
+  const { ready, caught } = useLineCaught(species)
+  if (!ready) return null
   return (
     <p className="text-xs">
       {caught.length === 0 ? (
@@ -174,11 +198,20 @@ function WildDupeInfo({ species, name }: { species: number; name: string }) {
   )
 }
 
-/** Wild battle: which route it's on and whether it's the first encounter there */
-function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
+/** The run route a battle location belongs to, and this player's encounter there */
+function useWildRoute(location: number | null) {
   const { activeRun, players, catches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches })))
   const [me] = useLivePlayer(activeRun?.id ?? null, players)
   const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
+  const route = location === null ? undefined : routesForLocation(location, routes)[0]
+  const here = route ? catches.filter((c) => c.route_id === route.id) : []
+  const mine = me ? here.find((c) => c.player_id === me.id) : undefined
+  return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine }
+}
+
+/** Wild battle: which route it's on and whether it's the first encounter there */
+function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
+  const { players, catches, me, route, here, mine } = useWildRoute(location)
 
   if (location === null) {
     return (
@@ -194,7 +227,6 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
   }
 
   const name = gen4LocationName(location) ?? `location #${location}`
-  const route = routesForLocation(location, routes)[0]
   if (!route) {
     return (
       <p className="text-xs text-text-secondary flex items-center gap-1.5">
@@ -202,8 +234,6 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
       </p>
     )
   }
-  const here = catches.filter((c) => c.route_id === route.id)
-  const mine = me ? here.find((c) => c.player_id === me.id) : undefined
   const describe = (c: (typeof catches)[number]) => c.status === 'failed' ? 'failed' : `${formatName(c.pokemon_name ?? '?')}${c.status === 'dead' ? ' †' : ''}`
 
   return (
@@ -236,12 +266,44 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
   )
 }
 
+/**
+ * Catch chances for a wild Pokémon as it is right now. Offered only when it
+ * would count: the first encounter on the route, and no Pokémon of its
+ * evolution line caught in the run yet.
+ */
+function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: PokemonData | undefined; firstEncounter: boolean }) {
+  const activeRun = useAppStore((s) => s.activeRun)
+  const { ready, caught, speciesData } = useLineCaught(b.species)
+  const [open, setOpen] = useState(false)
+  if (!firstEncounter || !ready || caught.length > 0 || b.hp === 0 || !data) return null
+  const name = formatName(data.name)
+  return (
+    <>
+      <Button size="sm" variant="secondary" className="w-full" onClick={() => setOpen(true)}>
+        <Target className="w-3.5 h-3.5" /> Catch chances
+      </Button>
+      <Modal open={open} onOpenChange={setOpen} title={`Catching ${name.replace(/^./, (c) => c.toUpperCase())} · Lv. ${b.level}`} description="Updates live as the battle goes on." size="lg">
+        <CatchCalculator
+          pokemonData={data}
+          speciesData={speciesData}
+          generation={activeRun?.generation ?? GEN}
+          gameId={activeRun?.game ?? 'platinum'}
+          level={b.level}
+          storagePrefix="live_"
+          live={{ hp: b.hp, maxHp: b.maxHp, status: catchStatus(b.status), types: getPokemonTypes(data, GEN) }}
+        />
+      </Modal>
+    </>
+  )
+}
+
 export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattle | null; party: LiveMon[]; learning: LiveState['locationLearning'] }) {
   const ids = useMemo(
     () => [...new Set([...(battle?.battlers.map((b) => b.species) ?? []), ...(battle?.opponentParty?.map((m) => m.species) ?? [])])],
     [battle],
   )
   const species = useSpecies(ids)
+  const { firstEncounter } = useWildRoute(battle?.kind === 'wild' ? battle.location : null)
 
   if (!battle) {
     return (
@@ -289,6 +351,9 @@ export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattl
                   data={species.get(b.species)}
                   nickname={b.side === 'player' ? nicknameOf(b) : null}
                   targets={sides[1 - i].filter((t) => t.hp > 0).map(typesOf).filter((t) => t.types.length > 0)}
+                  extra={b.side === 'opponent' && battle.kind === 'wild'
+                    ? <CatchCalcButton b={b} data={species.get(b.species)} firstEncounter={firstEncounter} />
+                    : undefined}
                 />
               ))}
             </div>
