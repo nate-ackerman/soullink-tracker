@@ -38,6 +38,12 @@ function setStored(key: string, value: string | null) {
   emit()
 }
 
+/** Whether a Live Game page card is minimized (remembered on this computer) */
+export function useLiveCollapsed(name: string): [boolean, (collapsed: boolean) => void] {
+  const key = `live_collapsed_${name}`
+  return [useStored(key) === '1', (collapsed) => setStored(key, collapsed ? '1' : null)]
+}
+
 /** Which of the run's players is playing on this computer. */
 export function useLivePlayer(runId: string | null, players: Player[]): [Player | null, (id: string) => void] {
   const key = runId ? `live_player_${runId}` : null

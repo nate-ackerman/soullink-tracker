@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLiveState, useLiveSuggestions } from '../hooks/useLive'
+import { useLiveState, useLiveSuggestions, useLiveCollapsed } from '../hooks/useLive'
+import { CollapseToggle } from '../components/live/CollapseToggle'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { gen4LocationName } from '../data/gen4Locations'
 import { MoveLink } from '../components/pokemon/MoveDetailModal'
@@ -149,6 +150,7 @@ const STATUS_BADGE: Record<LiveState['status'], { label: string; variant: 'succe
 export function LiveGame() {
   const state = useLiveState()
   const suggestions = useLiveSuggestions(state)
+  const [connectionMin, setConnectionMin] = useLiveCollapsed('connection')
   const matchup = useBattleMatchup(state?.status === 'tracking' ? state.battle : null)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
   const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
@@ -192,6 +194,8 @@ export function LiveGame() {
   }
 
   const ago = state.updatedAt ? Math.max(0, Math.round((Date.now() - state.updatedAt) / 1000)) : null
+  // Once it's tracking, the connection card can be minimized to its header
+  const collapsed = connectionMin && state.status === 'tracking'
 
   return (
     <div className="p-4 space-y-4 max-w-5xl">
@@ -199,9 +203,17 @@ export function LiveGame() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Radio className="w-4 h-4 text-accent-teal" /> Live Game <span className="text-[10px] font-normal uppercase tracking-wide text-amber-400">beta · Platinum</span>
+            {collapsed && (
+              <span className="flex items-center gap-2 text-xs font-normal">
+                <Badge variant={badge.variant}>{badge.label}</Badge>
+                {ago !== null && <span className="text-text-muted">updated {ago}s ago</span>}
+                {state.message && <span className="text-amber-400 truncate">{state.message}</span>}
+              </span>
+            )}
+            {state.status === 'tracking' && <CollapseToggle collapsed={collapsed} onToggle={() => setConnectionMin(!collapsed)} what="the connection" />}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        {!collapsed && <CardContent className="space-y-3">
           <p className="text-xs text-text-muted">
             Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
             faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
@@ -235,7 +247,7 @@ export function LiveGame() {
               <li>Load Pokémon Platinum and continue your save, then press Connect.</li>
             </ol>
           )}
-        </CardContent>
+        </CardContent>}
       </Card>
 
       {state.status === 'choose' && (

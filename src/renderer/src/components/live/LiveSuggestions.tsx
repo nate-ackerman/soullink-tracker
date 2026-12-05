@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Sparkles, Link2, Plus, Skull, X, XCircle, Tag } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
@@ -8,7 +8,8 @@ import { useAppStore } from '../../store/appStore'
 import { useApi } from '../../lib/useApi'
 import { usePokemonById } from '../../api/pokeapi'
 import { runRoutes, routesForLocation, starterRoute, gen4LocationName } from '../../data/gen4Locations'
-import { faintKey, wildKey, nickKey, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion, type NicknameSuggestion } from '../../hooks/useLive'
+import { CollapseToggle } from './CollapseToggle'
+import { faintKey, wildKey, nickKey, useLiveCollapsed, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion, type NicknameSuggestion } from '../../hooks/useLive'
 import type { RouteInfo } from '../../data/games'
 import type { Catch, Player } from '../../types'
 import type { LiveMon } from '../../types/live'
@@ -286,6 +287,16 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
   const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
   const mine = useMemo(() => catches.filter((c) => c.player_id === s.player?.id), [catches, s.player])
 
+  // Once you've chosen who you're playing as, the card can be minimized to its
+  // header; something new to review opens it again
+  const [minimized, setMinimized] = useLiveCollapsed('updates')
+  const collapsed = minimized && !!s.player
+  const lastCount = useRef(s.count)
+  useEffect(() => {
+    if (s.count > lastCount.current && minimized) setMinimized(false)
+    lastCount.current = s.count
+  }, [s.count, minimized, setMinimized])
+
   if (!activeRun) return null
   const supported = GEN4_GAMES.has(activeRun.game)
 
@@ -294,10 +305,12 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-accent-teal" /> Run updates
-          {s.count > 0 && <span className="text-[11px] font-normal text-text-muted">{s.count} to review</span>}
+          {s.count > 0 && <span className={`text-[11px] font-normal ${collapsed ? 'text-amber-400' : 'text-text-muted'}`}>{s.count} to review</span>}
+          {collapsed && s.count === 0 && <span className="text-[11px] font-normal text-text-muted">Nothing to review · playing as {s.player!.name}</span>}
+          {s.player && <CollapseToggle collapsed={collapsed} onToggle={() => setMinimized(!collapsed)} what="run updates" />}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      {!collapsed && <CardContent className="space-y-3">
         {players.length > 1 && (
           <div className="flex items-center gap-2 text-xs">
             <span className="text-text-secondary">You're playing as</span>
@@ -342,7 +355,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
             ))}
           </>
         )}
-      </CardContent>
+      </CardContent>}
     </Card>
   )
 }
