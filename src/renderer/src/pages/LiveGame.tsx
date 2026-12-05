@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLiveState, useLiveSuggestions } from '../hooks/useLive'
+import { useLiveState, useLiveSuggestions, useLiveCollapsed } from '../hooks/useLive'
+import { CollapseToggle } from '../components/live/CollapseToggle'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { gen4LocationName } from '../data/gen4Locations'
 import { MoveLink } from '../components/pokemon/MoveDetailModal'
@@ -15,13 +16,13 @@ import { Badge } from '../components/ui/Badge'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
-import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
-import { LiveBattlePanel, statusLabel, hpColor } from '../components/live/LiveBattlePanel'
+import { usePokemonById, useMoveDetailsBatch, getVersionGroups } from '../api/pokeapi'
+import { LiveBattlePanel, statusLabel, hpColor, useBattleMatchup, MatchupBadges, ThreatLine, type BattleMatchup } from '../components/live/LiveBattlePanel'
+import { getPokemonTypes } from '../api/pokeapi'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 import { NATURE_NAMES } from '../data/natures'
 import { StatBars, NatureLine } from '../components/pokemon/StatBars'
 import { AbilityLink, abilityLabel, useAbility } from '../components/pokemon/AbilityDetailModal'
-import { getVersionGroups } from '../api/pokeapi'
 
 // The live reader supports Platinum only
 const VERSION_GROUPS = getVersionGroups('platinum', 4)
@@ -57,9 +58,11 @@ function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
   )
 }
 
-function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
+function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
   mon: LiveMon
   inBattle: boolean
+  /** In a battle: the opponent's active Pokémon, to mark how its moves and theirs would hit */
+  matchup: BattleMatchup | null
   statScale: number
   /** The soul link of the run catch this Pokémon is linked to */
   link: SoulLink | null
@@ -71,6 +74,7 @@ function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
   const name = mon.isNicknamed && mon.nickname ? mon.nickname : formatName(speciesName)
   const fainted = mon.hp === 0
   const cond = statusLabel(mon.status)
+  const showMatchup = matchup && !fainted && !mon.isEgg
 
   return (
     <div className={`rounded-lg border bg-card p-3 space-y-2 ${inBattle ? 'border-accent-teal/60' : fainted ? 'border-red-800/60' : 'border-border'}`}>
@@ -110,10 +114,12 @@ function LiveMonCard({ mon, inBattle, statScale, link, onOpenLink }: {
             <MoveLink key={i} data={m} generation={4} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0 px-0.5 -mx-0.5">
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="truncate">{m ? formatName(m.name) : `move ${id}`}</span>
+              {m && showMatchup && <MatchupBadges move={m} targets={matchup.targets} />}
             </MoveLink>
           )
         })}
       </div>
+      {showMatchup && data && matchup.threatsLoaded && <ThreatLine types={getPokemonTypes(data, 4)} threats={matchup.threats} />}
       <p className="text-[10px] text-text-muted">
         Met at Lv. {mon.metLevel || '?'} · {gen4LocationName(mon.metLocation) ?? `location #${mon.metLocation}`}
       </p>
@@ -144,6 +150,8 @@ const STATUS_BADGE: Record<LiveState['status'], { label: string; variant: 'succe
 export function LiveGame() {
   const state = useLiveState()
   const suggestions = useLiveSuggestions(state)
+  const [connectionMin, setConnectionMin] = useLiveCollapsed('connection')
+  const matchup = useBattleMatchup(state?.status === 'tracking' ? state.battle : null)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
   const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
   const [copied, setCopied] = useState(false)
@@ -186,6 +194,8 @@ export function LiveGame() {
   }
 
   const ago = state.updatedAt ? Math.max(0, Math.round((Date.now() - state.updatedAt) / 1000)) : null
+  // Once it's tracking, the connection card can be minimized to its header
+  const collapsed = connectionMin && state.status === 'tracking'
 
   return (
     <div className="p-4 space-y-4 max-w-5xl">
@@ -193,9 +203,17 @@ export function LiveGame() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Radio className="w-4 h-4 text-accent-teal" /> Live Game <span className="text-[10px] font-normal uppercase tracking-wide text-amber-400">beta · Platinum</span>
+            {collapsed && (
+              <span className="flex items-center gap-2 text-xs font-normal">
+                <Badge variant={badge.variant}>{badge.label}</Badge>
+                {ago !== null && <span className="text-text-muted">updated {ago}s ago</span>}
+                {state.message && <span className="text-amber-400 truncate">{state.message}</span>}
+              </span>
+            )}
+            {state.status === 'tracking' && <CollapseToggle collapsed={collapsed} onToggle={() => setConnectionMin(!collapsed)} what="the connection" />}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        {!collapsed && <CardContent className="space-y-3">
           <p className="text-xs text-text-muted">
             Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
             faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
@@ -229,7 +247,7 @@ export function LiveGame() {
               <li>Load Pokémon Platinum and continue your save, then press Connect.</li>
             </ol>
           )}
-        </CardContent>
+        </CardContent>}
       </Card>
 
       {state.status === 'choose' && (
@@ -247,7 +265,7 @@ export function LiveGame() {
 
       {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} matchup={matchup} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
       <SoulLinkModal link={shownLink} onClose={() => setOpenLink(null)} />

@@ -7,7 +7,7 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { PokemonSprite } from '../pokemon/PokemonSprite'
 import { TypeBadge } from '../pokemon/TypeBadge'
 import { MoveLink } from '../pokemon/MoveDetailModal'
-import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, type PokemonData } from '../../api/pokeapi'
+import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, type MoveData, type PokemonData } from '../../api/pokeapi'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
@@ -206,6 +206,78 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
         )
       })}
     </div>
+  )
+}
+
+/** The opponent's active Pokémon: their types (for move effectiveness) and their damaging moves */
+export interface BattleMatchup {
+  targets: { name: string; types: string[] }[]
+  threats: { move: MoveData; user: string }[]
+  /** Every opponent move's details have loaded (until then `threats` may be missing some) */
+  threatsLoaded: boolean
+}
+
+/** What the party cards need to show matchups against the opponent's active Pokémon (null outside a battle) */
+export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | null {
+  const foes = useMemo(() => battle?.battlers.filter((b) => b.side === 'opponent' && b.hp > 0) ?? [], [battle])
+  const species = useSpecies(useMemo(() => [...new Set(foes.map((b) => b.species))], [foes]))
+  const moveIds = [...new Set(foes.flatMap((b) => b.moves))].map(String)
+  const moveData = useMoveDetailsBatch(moveIds)
+  if (!battle || !foes.length) return null
+  const nameOf = (b: LiveBattleMon) => species.get(b.species)?.name ?? `#${b.species}`
+  return {
+    targets: foes.flatMap((b) => {
+      const d = species.get(b.species)
+      return d ? [{ name: nameOf(b), types: getPokemonTypes(d, GEN) }] : []
+    }),
+    threats: foes.flatMap((b) => b.moves.map((id) => moveData.get(String(id)))
+      .filter((m): m is MoveData => !!m && isDamagingMove(m))
+      .map((move) => ({ move, user: nameOf(b) }))),
+    threatsLoaded: moveIds.every((id) => moveData.has(id)),
+  }
+}
+
+/** Badges for how a move of the given type would hit each target */
+export function MatchupBadges({ move, targets }: { move: MoveData; targets: BattleMatchup['targets'] }) {
+  if (!isDamagingMove(move)) return null
+  return <>{targets.map((t) => (
+    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(move.type.name, t.types, GEN)} /></span>
+  ))}</>
+}
+
+/**
+ * The opponent's most effective damaging move(s) against a Pokémon of these
+ * types: all the moves at the highest multiplier (4×, else 2×, 1×, ½×, ¼×), or
+ * "none" when no move can hurt it (or the opponent has no damaging moves)
+ */
+export function ThreatLine({ types, threats }: { types: string[]; threats: BattleMatchup['threats'] }) {
+  if (!types.length) return null
+  const scored = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, GEN) }))
+  const top = Math.max(0, ...scored.map((t) => t.mult))
+  // The same move from two opponents (doubles) shows once, with both names
+  const best = new Map<string, { move: MoveData; users: string[] }>()
+  for (const t of scored) {
+    if (top === 0 || t.mult !== top) continue
+    const b = best.get(t.move.name)
+    if (b) { if (!b.users.includes(t.user)) b.users.push(t.user) } else best.set(t.move.name, { move: t.move, users: [t.user] })
+  }
+  const showUser = new Set(threats.map((t) => t.user)).size > 1
+  return (
+    <p className="text-[10px] text-text-muted flex items-center gap-1 flex-wrap">
+      <span>{best.size > 1 ? 'Their best moves:' : 'Their best move:'}</span>
+      {best.size === 0
+        ? <span>none</span>
+        : <>
+          {[...best.values()].map((b, i, all) => (
+            <span key={b.move.name} className="capitalize" title={b.users.map((u) => `${formatName(u)}'s ${formatName(b.move.name)}`).join(', ')}>
+              {formatName(b.move.name)}{showUser && <span className="normal-case"> ({b.users.map(formatName).join(', ')})</span>}{i < all.length - 1 && ','}
+            </span>
+          ))}
+          {top === 1
+            ? <span className="text-[10px] font-bold px-1 rounded border text-text-secondary border-border">1×</span>
+            : <MultBadge mult={top} />}
+        </>}
+    </p>
   )
 }
 

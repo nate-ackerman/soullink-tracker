@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Sparkles, Link2, Plus, Skull, X, XCircle, Tag } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
@@ -8,7 +8,8 @@ import { useAppStore } from '../../store/appStore'
 import { useApi } from '../../lib/useApi'
 import { usePokemonById } from '../../api/pokeapi'
 import { runRoutes, routesForLocation, starterRoute, gen4LocationName } from '../../data/gen4Locations'
-import { faintKey, wildKey, nickKey, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion, type NicknameSuggestion } from '../../hooks/useLive'
+import { CollapseToggle } from './CollapseToggle'
+import { faintKey, wildKey, nickKey, useLiveCollapsed, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion, type NicknameSuggestion } from '../../hooks/useLive'
 import type { RouteInfo } from '../../data/games'
 import type { Catch, Player } from '../../types'
 import type { LiveMon } from '../../types/live'
@@ -41,7 +42,7 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
   onIgnore: () => void
 }) {
   const api = useApi()
-  const { activeRun, updateCatchMeta } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, updateCatchMeta: s.updateCatchMeta })))
+  const { activeRun, updateCatchMeta, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, updateCatchMeta: s.updateCatchMeta, soulLinks: s.soulLinks })))
   const refreshAll = useRefreshAll()
   const { data } = usePokemonById(mon.species)
   const speciesName = data?.name
@@ -79,10 +80,11 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
       level: mon.metLevel || mon.level || 5,
     })
     if (!created?.id) throw new Error('The catch could not be saved')
-    await updateCatchMeta(created.id, { pid: mon.pid })
+    await updateCatchMeta(created.id, { pid: mon.pid, offerNickname: true })
     await refreshAll()
   })
-  const link = () => run(() => updateCatchMeta(linkId, { pid: mon.pid }))
+  // A catch already in a soul link keeps the link's name: its in-game nickname isn't offered
+  const link = () => run(() => updateCatchMeta(linkId, { pid: mon.pid, offerNickname: !soulLinks.some((l) => l.catch_ids.includes(linkId)) }))
 
   return (
     <div className="rounded-lg border border-border bg-elevated/40 p-3 space-y-2">
@@ -234,6 +236,9 @@ function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Pla
 function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes: RouteInfo[]; onDismiss: () => void }) {
   const api = useApi()
   const refreshAll = useRefreshAll()
+  const updateCatchMeta = useAppStore((st) => st.updateCatchMeta)
+  // Offered once: taken or turned down, it isn't offered again (even for a later nickname)
+  const done = () => updateCatchMeta(s.catchId, { offerNickname: undefined })
   const { data } = usePokemonById(s.mon.species)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -245,6 +250,7 @@ function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes:
     try {
       await api.soulLinks.update(s.link.id, { nickname: s.nickname })
       for (const id of s.link.catch_ids) await api.catches.update(id, { nickname: s.nickname })
+      await done()
       await refreshAll()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -268,7 +274,7 @@ function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes:
       </div>
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={apply} disabled={busy}><Tag className="w-3.5 h-3.5" /> Name the link “{s.nickname}”</Button>
-        <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>{s.link.nickname ? `Keep “${s.link.nickname}”` : 'Leave it unnamed'}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { onDismiss(); void done() }} disabled={busy}>{s.link.nickname ? `Keep “${s.link.nickname}”` : 'Leave it unnamed'}</Button>
       </div>
       {error && <p className="text-[11px] text-red-400">{error}</p>}
     </div>
@@ -281,6 +287,16 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
   const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
   const mine = useMemo(() => catches.filter((c) => c.player_id === s.player?.id), [catches, s.player])
 
+  // Once you've chosen who you're playing as, the card can be minimized to its
+  // header; something new to review opens it again
+  const [minimized, setMinimized] = useLiveCollapsed('updates')
+  const collapsed = minimized && !!s.player
+  const lastCount = useRef(s.count)
+  useEffect(() => {
+    if (s.count > lastCount.current && minimized) setMinimized(false)
+    lastCount.current = s.count
+  }, [s.count, minimized, setMinimized])
+
   if (!activeRun) return null
   const supported = GEN4_GAMES.has(activeRun.game)
 
@@ -289,10 +305,12 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-accent-teal" /> Run updates
-          {s.count > 0 && <span className="text-[11px] font-normal text-text-muted">{s.count} to review</span>}
+          {s.count > 0 && <span className={`text-[11px] font-normal ${collapsed ? 'text-amber-400' : 'text-text-muted'}`}>{s.count} to review</span>}
+          {collapsed && s.count === 0 && <span className="text-[11px] font-normal text-text-muted">Nothing to review · playing as {s.player!.name}</span>}
+          {s.player && <CollapseToggle collapsed={collapsed} onToggle={() => setMinimized(!collapsed)} what="run updates" />}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      {!collapsed && <CardContent className="space-y-3">
         {players.length > 1 && (
           <div className="flex items-center gap-2 text-xs">
             <span className="text-text-secondary">You're playing as</span>
@@ -337,7 +355,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
             ))}
           </>
         )}
-      </CardContent>
+      </CardContent>}
     </Card>
   )
 }
