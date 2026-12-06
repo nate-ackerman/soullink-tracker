@@ -30,7 +30,7 @@ function useRefreshAll() {
   return () => Promise.all([refreshCatches(), refreshSoulLinks(), refreshParty()])
 }
 
-function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
+function NewMonCard({ mon, inPc, player, routes, mine, unlinked, relinkable, onIgnore }: {
   mon: LiveMon
   /** Just caught into the PC (party was full) */
   inPc: boolean
@@ -39,6 +39,8 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
   /** This player's catches */
   mine: Catch[]
   unlinked: Catch[]
+  /** Catches linked to a Pokémon no longer in the game (recaught after a crash) */
+  relinkable: Catch[]
   onIgnore: () => void
 }) {
   const api = useApi()
@@ -56,8 +58,10 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
     return (matches.find((r) => !taken.has(r.id)) ?? matches[0])?.id ?? ''
   }, [routes, taken, matches, location, mon.metLevel])
   const defaultLink = useMemo(
-    () => (unlinked.find((c) => c.pokemon_id === mon.species) ?? unlinked.find((c) => matches.some((r) => r.id === c.route_id)))?.id ?? '',
-    [unlinked, mon.species, matches],
+    () => (unlinked.find((c) => c.pokemon_id === mon.species) ?? unlinked.find((c) => matches.some((r) => r.id === c.route_id))
+      // A recatch: the same species, met on the same route as a catch whose Pokémon is gone
+      ?? relinkable.find((c) => c.pokemon_id === mon.species && matches.some((r) => r.id === c.route_id)))?.id ?? '',
+    [unlinked, relinkable, mon.species, matches],
   )
 
   const [routeId, setRouteId] = useState(defaultRoute)
@@ -83,8 +87,12 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
     await updateCatchMeta(created.id, { pid: mon.pid, offerNickname: true })
     await refreshAll()
   })
-  // A catch already in a soul link keeps the link's name: its in-game nickname isn't offered
-  const link = () => run(() => updateCatchMeta(linkId, { pid: mon.pid, offerNickname: !soulLinks.some((l) => l.catch_ids.includes(linkId)) }))
+  const relinking = relinkable.some((c) => c.id === linkId)
+  // A catch already in a soul link keeps the link's name: its in-game nickname isn't
+  // offered. A relinked catch isn't new either: its offer, if any, stays as it was.
+  const link = () => run(() => updateCatchMeta(linkId, relinking
+    ? { pid: mon.pid }
+    : { pid: mon.pid, offerNickname: !soulLinks.some((l) => l.catch_ids.includes(linkId)) }))
 
   return (
     <div className="rounded-lg border border-border bg-elevated/40 p-3 space-y-2">
@@ -121,17 +129,30 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, onIgnore }: {
       </div>
       {routeTaken && <p className="text-[11px] text-amber-400">{player.name} already has an encounter on this route.</p>}
 
-      {unlinked.length > 0 && (
+      {(unlinked.length > 0 || relinkable.length > 0) && (
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-text-secondary w-24 shrink-0">or it's already</span>
           <select aria-label="Existing catch" className={selectCls} value={linkId} onChange={(e) => setLinkId(e.target.value)}>
             <option value="">Choose a logged catch…</option>
-            {unlinked.map((c) => <option key={c.id} value={c.id}>{catchLabel(c, routes)}</option>)}
+            {unlinked.length > 0 && relinkable.length > 0
+              ? <optgroup label="Not linked yet">{unlinked.map((c) => <option key={c.id} value={c.id}>{catchLabel(c, routes)}</option>)}</optgroup>
+              : unlinked.map((c) => <option key={c.id} value={c.id}>{catchLabel(c, routes)}</option>)}
+            {relinkable.length > 0 && (
+              <optgroup label="Relink: its Pokémon isn't in your party">
+                {relinkable.map((c) => <option key={c.id} value={c.id}>{catchLabel(c, routes)} (relink)</option>)}
+              </optgroup>
+            )}
           </select>
           <Button size="sm" variant="secondary" onClick={link} disabled={!linkId || busy}>
-            <Link2 className="w-3.5 h-3.5" /> Link
+            <Link2 className="w-3.5 h-3.5" /> {relinking ? 'Relink' : 'Link'}
           </Button>
         </div>
+      )}
+      {relinking && (
+        <p className="text-[11px] text-text-muted">
+          For a Pokémon you caught again (say, after the game crashed before saving): the catch follows this one from now on, and keeps
+          its encounter, soul link and nickname. If its old Pokémon is only in a PC box, don't relink: that one would stop being tracked.
+        </p>
       )}
       {error && <p className="text-[11px] text-red-400">{error}</p>}
     </div>
@@ -350,6 +371,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
                 routes={routes}
                 mine={mine}
                 unlinked={s.unlinked}
+                relinkable={s.relinkable}
                 onIgnore={() => s.dismiss(`pid:${m.pid}`)}
               />
             ))}
