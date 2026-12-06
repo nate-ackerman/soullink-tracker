@@ -18,6 +18,8 @@ export interface CatchStrength {
   moves: string[]
   /** Types (of `types`) its moves hit super-effectively, as a bitmask */
   coverage: number
+  /** Types of the moves that give coverage (damaging, and their type decides the damage) */
+  moveTypes: string[]
 }
 
 /**
@@ -75,7 +77,8 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
         if (!givesTypeCoverage(m)) continue
         types.forEach((t, i) => { if (moveMultiplier(m!.type.name, [t], generation) > 1) coverage |= 1 << i })
       }
-      out.set(c.id, { stats, score: statScore(stats, data.filter(givesTypeCoverage)), fromGame: !!meta?.syncedAt, moves, coverage })
+      const moveTypes = [...new Set(data.filter(givesTypeCoverage).map((m) => m!.type.name))]
+      out.set(c.id, { stats, score: statScore(stats, data.filter(givesTypeCoverage)), fromGame: !!meta?.syncedAt, moves, coverage, moveTypes })
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
