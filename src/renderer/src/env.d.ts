@@ -73,6 +73,10 @@ interface API {
     debugDump(): Promise<string>
     onState(fn: (state: LiveState) => void): () => void
   }
+  showdown: {
+    /** Uploads a team to PokéPaste; resolves to its link */
+    pokepaste(paste: { title: string; paste: string; notes: string }): Promise<string>
+  }
 }
 
 declare global {

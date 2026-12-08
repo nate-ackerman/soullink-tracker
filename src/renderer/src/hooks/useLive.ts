@@ -9,6 +9,7 @@ import { STAT_KEYS, baseStats, calcStats } from '../utils/stats'
 import type { LiveFaint, LiveMon, LiveState, LiveWildEnd } from '../types/live'
 import type { RouteInfo } from '../data/games'
 import { runRoutes, routesForLocation } from '../data/gen4Locations'
+import HELD_ITEMS from '../data/heldItems.json'
 
 /** The live game state pushed from the main process. */
 export function useLiveState(): LiveState | null {
@@ -169,7 +170,15 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
 
 // ── Keeping the run's catches in step with the game ──────────────────────────
 
-type GameFields = Required<Pick<CatchMeta, 'species' | 'moves' | 'ability' | 'nature' | 'level' | 'stats' | 'ivs' | 'evs'>>
+type GameFields = Required<Pick<CatchMeta,
+  'species' | 'moves' | 'ability' | 'nature' | 'level' | 'stats' | 'ivs' | 'evs' | 'item' | 'gender' | 'shiny' | 'happiness' | 'form'>>
+
+/** A held item's English name from its number in a Gen 4 or Gen 5 game (null: none, or one not known) */
+export const heldItemName = (id: number): string | null => (id ? (HELD_ITEMS as Record<string, string>)[id] ?? null : null)
+
+/** Shiny, from its personality value and its original trainer's IDs (Gen 3–5) */
+export const isShiny = (m: Pick<LiveMon, 'pid' | 'otId' | 'otSecretId'>): boolean =>
+  ((m.otId ^ m.otSecretId ^ (m.pid >>> 16) ^ (m.pid & 0xffff)) & 0xffff) < 8
 
 const spread = (s: { [K in keyof StatSpread]: number }): StatSpread =>
   Object.fromEntries(STAT_KEYS.map((k) => [k, s[k]])) as unknown as StatSpread
@@ -179,12 +188,14 @@ function sameGameFields(meta: CatchMeta | undefined, g: GameFields): boolean {
   return !!meta?.syncedAt
     && (meta.moves ?? []).join() === g.moves.join()
     && meta.species === g.species && meta.ability === g.ability && meta.nature === g.nature && meta.level === g.level
+    && meta.item === g.item && meta.gender === g.gender && meta.shiny === g.shiny && meta.happiness === g.happiness && meta.form === g.form
     && sameSpread(meta.stats, g.stats) && sameSpread(meta.ivs, g.ivs) && sameSpread(meta.evs, g.evs)
 }
 
 /**
  * While the game is connected, copies each linked party Pokémon's moves,
- * species, ability, nature, level, stats, IVs and EVs into its catch whenever they
+ * species, ability, nature, level, stats, IVs, EVs, held item, gender, shininess,
+ * friendship and form into its catch whenever they
  * differ from what the run has (only this computer's player's catches).
  *
  * A catch sent straight to the PC is synced once too, from the copy read there:
@@ -242,6 +253,11 @@ export function useLiveCatchSync(state: LiveState | null) {
         stats: spread(stats),
         ivs: spread(mon.ivs),
         evs: spread(mon.evs),
+        item: heldItemName(mon.heldItem),
+        gender: mon.gender === 'male' ? 'M' : mon.gender === 'female' ? 'F' : 'N',
+        shiny: isShiny(mon),
+        happiness: mon.friendship,
+        form: mon.form,
       }
       if (sameGameFields(meta[c.id], g)) continue
       // The store updates at once, so the next run of this effect sees it as done

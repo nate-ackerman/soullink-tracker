@@ -79,6 +79,15 @@ export interface CatchMeta {
   stats?: StatSpread
   ivs?: StatSpread
   evs?: StatSpread
+  /** Held item, English name (null: none) */
+  item?: string | null
+  /** 'M', 'F' or 'N' (genderless) */
+  gender?: 'M' | 'F' | 'N'
+  shiny?: boolean
+  /** Friendship (0–255) */
+  happiness?: number
+  /** The game's form number (Rotom's appliance, Wormadam's cloak, Giratina's Origin Forme…) */
+  form?: number
   /** When this Pokémon was last read from the game. When set, `moves` is its whole moveset. */
   syncedAt?: string
 }

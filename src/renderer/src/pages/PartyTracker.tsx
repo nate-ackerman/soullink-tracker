@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, createContext, useContext, memo } from 
 import { useSessionState } from '../hooks/useSessionState'
 import { useCatchMeta, gameSpeciesOf } from '../hooks/useCatchEvolution'
 import { useCatchStrength, coverageCount, type CatchStrength } from '../hooks/useCatchStrength'
-import { Plus, X, Link2, AlertTriangle, PauseCircle, TrendingUp } from 'lucide-react'
+import { Plus, X, Link2, AlertTriangle, PauseCircle, TrendingUp, Swords } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
@@ -20,6 +20,7 @@ import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
 import { getGameById } from '../data/games'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
 import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
+import { ShowdownExportModal } from '../components/pokemon/ShowdownExportModal'
 import { TypeComboReportView } from '../components/pokemon/TypeComboReport'
 import { typeComboReport, type TypeComboReport, type PartyMemberTypes } from '../utils/typeCombos'
 import type { GymLeader } from '../data/games'
@@ -1275,6 +1276,7 @@ export function PartyTracker() {
   const api = useApi()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [showdownOpen, setShowdownOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
   const [activeTab, setActiveTab] = useSessionState('party_tab', 'party')
 
@@ -1409,6 +1411,14 @@ export function PartyTracker() {
                   ) : (
                     <>
                       <button
+                        onClick={() => setShowdownOpen(true)}
+                        disabled={partySlots.length === 0}
+                        title="Your party as a Pokémon Showdown team"
+                        className="text-xs px-2 py-1 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                      >
+                        <Swords className="w-3.5 h-3.5" /> Export to Showdown
+                      </button>
+                      <button
                         onClick={handleClearParty}
                         disabled={partySlots.length === 0}
                         className="text-xs px-2 py-1 rounded border border-border text-text-muted hover:text-red-400 hover:border-red-700/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1499,6 +1509,17 @@ export function PartyTracker() {
         />
       )}
       <SoulLinkModal link={shownLink} onClose={() => setShownLink(null)} />
+      {showdownOpen && (
+        <ShowdownExportModal
+          open
+          onClose={() => setShowdownOpen(false)}
+          players={players}
+          partySlots={partySlots}
+          catchById={partyData.catchById}
+          resolved={partyData.resolved}
+          generation={partyData.generation}
+        />
+      )}
     </div>
     </OpenLinkContext.Provider>
     </PartyDataContext.Provider>
