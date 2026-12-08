@@ -76,6 +76,9 @@ const api = {
       ipcRenderer.on('live:state', listener)
       return () => { ipcRenderer.removeListener('live:state', listener) }
     }
+  },
+  showdown: {
+    pokepaste: (paste: { title: string; paste: string; notes: string }) => ipcRenderer.invoke('showdown:pokepaste', paste)
   }
 }
 
