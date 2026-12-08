@@ -12,7 +12,7 @@ import { StatusBadge } from '../components/pokemon/StatusBadge'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById } from '../data/games'
+import { getGameById, battlesForRun } from '../data/games'
 import type { RouteInfo } from '../data/games'
 import { usePokemonByName } from '../api/pokeapi'
 import { PokemonAutocomplete } from '../components/pokemon/PokemonAutocomplete'
@@ -484,7 +484,7 @@ export function RouteTracker() {
   })
 
   // Checkpoint-gated accessibility (only for games with locations data on gymLeaders)
-  const sortedLeaders = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
+  const sortedLeaders = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
   const hasGating = sortedLeaders.some((g) => (g.locations?.length ?? 0) > 0)
   const completedCount = battleRecords.filter((b) => b.outcome === 'victory').length
 

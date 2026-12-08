@@ -8,6 +8,7 @@ import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
 import { LATEST_MOVE_GENERATION } from '../hooks/useMoveGeneration'
+import { getGameById, type Difficulty } from '../data/games'
 
 function SliderRow({
   label,
@@ -83,6 +84,7 @@ export function Settings() {
   )
   const [randomized, setRandomized] = useState(activeRun?.ruleset.randomized ?? false)
   const [moveGeneration, setMoveGeneration] = useState<number | null>(activeRun?.ruleset.moveGeneration ?? null)
+  const [difficulty, setDifficulty] = useState<Difficulty>(activeRun?.ruleset.difficulty ?? 'normal')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -90,6 +92,7 @@ export function Settings() {
 
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
 
+  const hasDifficulty = !!getGameById(activeRun.game)?.hasDifficulty
   const currentGuaranteed = guaranteedEvoEnabled ? guaranteedEvoLevel : null
   const isDirty =
     runName.trim() !== activeRun.name ||
@@ -101,7 +104,8 @@ export function Settings() {
     skipNonImportantLevelCaps !== (activeRun.ruleset.skipNonImportantLevelCaps ?? false) ||
     allowFreeProgressionBattle !== (activeRun.ruleset.allowFreeProgressionBattle ?? false) ||
     randomized !== (activeRun.ruleset.randomized ?? false) ||
-    moveGeneration !== (activeRun.ruleset.moveGeneration ?? null)
+    moveGeneration !== (activeRun.ruleset.moveGeneration ?? null) ||
+    difficulty !== (activeRun.ruleset.difficulty ?? 'normal')
 
   // When cross-team limit decreases, clamp per-team limit so it never exceeds it
   function handleMaxSharedChange(v: number) {
@@ -122,6 +126,7 @@ export function Settings() {
       await updateRuleset((r) => ({
         ...r, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed,
         hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration,
+        difficulty: hasDifficulty ? difficulty : (r.difficulty ?? null),
       }))
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
@@ -304,6 +309,27 @@ export function Settings() {
           <CardTitle>Battle Settings</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          {hasDifficulty && (
+            <>
+              <div className="space-y-1">
+                <label htmlFor="difficulty" className="text-sm font-medium text-text-primary">Difficulty</label>
+                <select
+                  id="difficulty"
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value as Difficulty)}
+                  className="block h-8 rounded-md border border-border bg-elevated px-2 text-sm text-text-primary"
+                >
+                  <option value="normal">Normal Mode</option>
+                  <option value="challenge">Challenge Mode</option>
+                </select>
+                <p className="text-xs text-text-muted">
+                  Which Gym Leader, Elite Four and Champion teams the battle list and level caps use. Other trainers
+                  use their Normal Mode teams either way.
+                </p>
+              </div>
+              <div className="border-t border-border/50" />
+            </>
+          )}
           <Switch
             id="hide-non-important"
             checked={hideNonImportantBattles}

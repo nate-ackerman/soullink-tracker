@@ -9,7 +9,7 @@ import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById } from '../data/games'
+import { getGameById, battlesForRun } from '../data/games'
 import { useCatchEvolution } from '../hooks/useCatchEvolution'
 import { TrainerTeamPreview } from '../components/pokemon/TrainerTeamPreview'
 import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
@@ -256,7 +256,7 @@ export function RunDashboard() {
     if (!activeRun) return
     const gameInfo = getGameById(activeRun.game)
     const modifier = activeRun.ruleset.trainerLevelModifier ?? 100
-    const leaders = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
+    const leaders = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
     if (leaders.length === 0) return
     const adj = (base: number) => Math.round(base * modifier / 100)
 
@@ -278,7 +278,7 @@ export function RunDashboard() {
       // All fights done — hold at the champion's cap
       setLevelCap(adj(leaders[leaders.length - 1].levelCap))
     }
-  }, [activeRunId, battleRecords, freeProgressionTarget, activeRun?.ruleset.skipNonImportantLevelCaps, activeRun?.ruleset.allowFreeProgressionBattle])
+  }, [activeRunId, battleRecords, freeProgressionTarget, activeRun?.ruleset.skipNonImportantLevelCaps, activeRun?.ruleset.allowFreeProgressionBattle, activeRun?.ruleset.difficulty])
 
   if (!activeRun) {
     return (
@@ -295,7 +295,7 @@ export function RunDashboard() {
 
   const gameInfo = getGameById(activeRun.game)
   const modifier = activeRun.ruleset.trainerLevelModifier ?? 100
-  const gymLeaders = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
+  const gymLeaders = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
   const adjustedCap = (base: number) => Math.round(base * modifier / 100)
 
   const visibleLeaders = activeRun.ruleset.hideNonImportantBattles
