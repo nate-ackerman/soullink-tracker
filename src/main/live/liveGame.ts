@@ -1,15 +1,17 @@
 import { RetroArchClient, RetroArchError } from './retroarch'
-import { decodeMon, PARTY_MON_SIZE, type DecodedMon } from './pk4'
-import { decodeBattleArray, scanForBattle, BATTLE_ARRAY_BYTES, type BattleMon, type BattleScan } from './battle'
+import { decodeMon, GEN4, GEN5, type DecodedMon, type PkmFormat } from './pk4'
+import { gen4BattleReader, type BattleMon, type BattleScan, type BattleReader, type BattleRead } from './battle'
+import { Gen5BattleReader } from './battle5'
+import { detectGame, formatFor, isB2W2, type GameInfo } from './games'
 import { findMapTable, pointerWindows, fieldsMatching, fieldGives, locationOf, DEFAULT_LOCATION_FIELDS, type MapTable, type PointerWindow, type LocationField } from './location'
 
 /**
- * Live game reader (proof of concept: Pokémon Platinum in RetroArch's
- * melonDS DS core).
+ * Live game reader: Gen 4 (Platinum, Diamond, Pearl) and Gen 5 (Black 2,
+ * White 2) in RetroArch's melonDS DS core.
  *
  * Finds the player's party in DS main RAM by scanning for the game's Party
- * structure — { u32 capacity = 6; u32 count; 6 × 236-byte Pokémon } — whose
- * Pokémon pass the Gen 4 checksum. That needs no hard-coded addresses, so it
+ * structure — { u32 capacity = 6; u32 count; 6 × 236-byte (Gen 4) or 220-byte
+ * (Gen 5) Pokémon } — whose Pokémon pass the checksum. That needs no hard-coded addresses, so it
  * works whatever the region, ROM revision or randomizer. Once found, only that
  * ~1.4 KB block is read each second.
  *
@@ -23,7 +25,7 @@ import { findMapTable, pointerWindows, fieldsMatching, fieldGives, locationOf, D
 
 const MAIN_RAM = 0x02000000
 const MAIN_RAM_SIZE = 0x400000
-const PARTY_BYTES = 8 + 6 * PARTY_MON_SIZE
+const partyBytes = (format: PkmFormat) => 8 + 6 * format.partyMonSize
 const POLL_MS = 1000
 const RETRY_MS = 2000
 /** Shortest gap between whole-RAM searches for a battle (as long as the search took, if longer) */
@@ -57,6 +59,8 @@ export interface LiveState {
   /** Recent wild battles and how they ended (newest last) */
   wildEnds: WildBattleEnd[]
   locationLearning: LocationLearning
+  /** The game running, from its cartridge header (null if not recognised) */
+  game: GameInfo | null
 }
 
 /** How a wild battle ended, worked out a few seconds after it did */
@@ -66,7 +70,7 @@ export interface WildBattleEnd {
   at: number
   species: number
   level: number
-  /** Gen 4 location ID, if it was read */
+  /** Location ID (the generation's met-location list), if it was read */
   location: number | null
   /** 'caught' (in the party), 'caught-pc' (party was full), or 'not-caught' (fled, fainted, ran away…) */
   outcome: 'caught' | 'caught-pc' | 'not-caught'
@@ -89,7 +93,7 @@ export interface LiveBattle {
   opponentParty: DecodedMon[] | null
   /** Wild Pokémon carry your trainer ID until caught; a trainer's don't. Null if unknown. */
   kind: 'wild' | 'trainer' | null
-  /** Where the battle takes place (Gen 4 location ID), once learned (see location.ts) */
+  /** Where the battle takes place (a met-location ID): Gen 4 once learned (see location.ts), Gen 5 from the battle setup */
   location: number | null
 }
 
@@ -119,14 +123,14 @@ export interface LearnedStore {
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
 
 /** Decodes a Party structure at `offset`, or null if it isn't one. */
-export function readParty(buf: Uint8Array, offset = 0): DecodedMon[] | null {
-  if (offset + PARTY_BYTES > buf.length) return null
+export function readParty(buf: Uint8Array, offset = 0, format: PkmFormat = GEN4): DecodedMon[] | null {
+  if (offset + partyBytes(format) > buf.length) return null
   if (u32(buf, offset) !== 6) return null
   const count = u32(buf, offset + 4)
   if (count < 1 || count > 6) return null
   const mons: DecodedMon[] = []
   for (let i = 0; i < count; i++) {
-    const mon = decodeMon(buf, offset + 8 + i * PARTY_MON_SIZE, true)
+    const mon = decodeMon(buf, offset + 8 + i * format.partyMonSize, true, format)
     if (!mon) return null
     mons.push(mon)
   }
@@ -134,11 +138,11 @@ export function readParty(buf: Uint8Array, offset = 0): DecodedMon[] | null {
 }
 
 /** Every Party structure in a RAM dump. */
-export function findParties(ram: Uint8Array, baseAddress: number): PartyCandidate[] {
+export function findParties(ram: Uint8Array, baseAddress: number, format: PkmFormat = GEN4): PartyCandidate[] {
   const out: PartyCandidate[] = []
-  for (let o = 0; o + PARTY_BYTES <= ram.length; o += 4) {
+  for (let o = 0; o + partyBytes(format) <= ram.length; o += 4) {
     if (ram[o] !== 6 || ram[o + 1] || ram[o + 2] || ram[o + 3]) continue  // fast reject
-    const mons = readParty(ram, o)
+    const mons = readParty(ram, o, format)
     if (mons) out.push({ address: baseAddress + o, count: mons.length, species: mons.map((m) => m.species), pids: mons.map((m) => m.pid) })
   }
   return out
@@ -149,12 +153,12 @@ export function findParties(ram: Uint8Array, baseAddress: number): PartyCandidat
  * personality values that isn't inside a party (the battle keeps party
  * copies of the wild Pokémon too) and has catch data filled in.
  */
-export function findInPc(ram: Uint8Array, pids: Set<number>): DecodedMon | null {
-  const inParty: [number, number][] = findParties(ram, 0).map((p) => [p.address, p.address + PARTY_BYTES])
+export function findInPc(ram: Uint8Array, pids: Set<number>, format: PkmFormat = GEN4): DecodedMon | null {
+  const inParty: [number, number][] = findParties(ram, 0, format).map((p) => [p.address, p.address + partyBytes(format)])
   for (let o = 0; o + 136 <= ram.length; o += 4) {
     if (!pids.has(u32(ram, o))) continue
     if (inParty.some(([a, b]) => o >= a && o < b)) continue
-    const mon = decodeMon(ram, o, false)
+    const mon = decodeMon(ram, o, false, format)
     if (mon && mon.metLocation > 0) return mon
   }
   return null
@@ -164,7 +168,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function describeError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err)
-  if (/no memory map|no descriptor|no data/i.test(msg)) return 'RetroArch is running, but no DS game is loaded (or the core doesn\'t expose memory). Load Platinum with the melonDS DS core.'
+  if (/no memory map|no descriptor|no data/i.test(msg)) return 'RetroArch is running, but no DS game is loaded (or the core doesn\'t expose memory). Load your game with the melonDS DS core.'
   if (err instanceof RetroArchError && /No reply/.test(msg)) return 'Can\'t reach RetroArch. Is it open, with Settings → Network → Network Commands turned on (port 55355)?'
   return msg
 }
@@ -180,7 +184,12 @@ export class LiveGameService {
     status: 'off', message: null, host: '127.0.0.1', port: 55355, version: null,
     partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [], wildEnds: [],
     locationLearning: { catches: 0, fields: DEFAULT_LOCATION_FIELDS.length, mapTable: null },
+    game: null,
   }
+  /** The running game's Pokémon format and battle reader (set by each full scan) */
+  private format: PkmFormat = GEN4
+  private battleReader: BattleReader = gen4BattleReader
+  private gen5Reader = new Gen5BattleReader()
   private learned: { fields: LocationField[]; catches: number } = { fields: [...DEFAULT_LOCATION_FIELDS], catches: 0 }
   private mapTable: MapTable | null = null
   private mapTableSearched = false
@@ -272,6 +281,7 @@ export class LiveGameService {
     const s = this.state
     const lines = [
       `status: ${s.status}  retroarch: ${s.version ?? '-'}  chunk: ${this.client?.chunkSize ?? '-'} × ${this.client?.parallelReads ?? '-'}`,
+      `game: ${s.game ? `${s.game.name} (${s.game.code})` : 'not recognised'}  format: gen ${this.format.gen}`,
       `message: ${s.message ?? '-'}`,
       `party address: ${s.partyAddress !== null ? '0x' + s.partyAddress.toString(16) : '-'}`,
       `candidates: ${s.candidates.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}]`).join('  ') || '-'}`,
@@ -289,12 +299,13 @@ export class LiveGameService {
         `last battle search: ${Math.round((Date.now() - scan.at) / 1000)}s ago, took ${scan.ms} ms, array ${scan.arrayAddress !== null ? '0x' + scan.arrayAddress.toString(16) : 'not found'}`,
         `battle spots checked each second: ${this.battleHints.map((a) => '0x' + a.toString(16)).join('  ') || '-'}  last found by: ${this.lastBattleFound ? `${this.lastBattleFound.how === 'hint' ? 'a known spot' : 'a full search'}, ${Math.round((Date.now() - this.lastBattleFound.at) / 1000)}s ago` : '-'}`,
         `other parties: ${scan.otherParties.map((c) => `0x${c.address.toString(16)} [${c.species.join(',')}] pids[${c.pids.map((p) => p.toString(16)).join(',')}]`).join('  ') || '-'}`,
+        ...(scan.debug ?? []).map((d) => `battle search: ${d}`),
         ...scan.hits.map((h) => `pid hit 0x${h.address.toString(16)} ${h.side} ${h.pid.toString(16)} (from -0xc0):\n${h.context.replace(/(.{96})/g, '$1\n')}`),
       )
     }
     if (this.client && s.partyAddress !== null) {
       try {
-        const raw = await this.client.readMemory(s.partyAddress, PARTY_BYTES)
+        const raw = await this.client.readMemory(s.partyAddress, partyBytes(this.format))
         lines.push('raw:', Buffer.from(raw).toString('hex').replace(/(.{96})/g, '$1\n'))
       } catch (err) {
         lines.push(`raw: (read failed: ${describeError(err)})`)
@@ -333,7 +344,7 @@ export class LiveGameService {
     this.update({ status: 'scanning' })
     const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
     if (token !== this.runToken) return
-    const candidates = findParties(ram, MAIN_RAM)
+    const candidates = this.useGame(ram)
     if (candidates.length === 0) {
       this.update({ candidates, message: 'No party found yet. Load your save and walk around in the game (outside a battle).' })
       return
@@ -349,11 +360,35 @@ export class LiveGameService {
     }
   }
 
+  /**
+   * Works out the game from its header (or, failing that, from which party
+   * layout turns up), switches to its format, and returns its parties.
+   */
+  private useGame(ram: Uint8Array): PartyCandidate[] {
+    const game = detectGame(ram, MAIN_RAM)
+    let format = formatFor(game)
+    let candidates = findParties(ram, MAIN_RAM, format)
+    if (!game) {
+      // Unknown header: whichever layout finds more Pokémon (Gen 4 on a tie)
+      const gen5 = findParties(ram, MAIN_RAM, GEN5)
+      const mons = (c: PartyCandidate[]) => c.reduce((n, p) => n + p.count, 0)
+      if (mons(gen5) > mons(candidates)) { format = GEN5; candidates = gen5 }
+    }
+    if (format !== this.format) {
+      this.format = format
+      this.resetBattle()
+    }
+    this.battleReader = format.gen === 5 ? this.gen5Reader : gen4BattleReader
+    if (this.state.game?.code !== game?.code) this.update({ game })
+    return candidates
+  }
+
   private async poll(client: RetroArchClient, token: number): Promise<void> {
     const address = this.state.partyAddress!
-    const block = await client.readMemory(address, PARTY_BYTES)
-    if (token !== this.runToken || this.state.partyAddress !== address) return
-    const party = readParty(block)
+    const format = this.format
+    const block = await client.readMemory(address, partyBytes(format))
+    if (token !== this.runToken || this.state.partyAddress !== address || this.format !== format) return
+    const party = readParty(block, 0, format)
     if (!party) {
       // Mid-write, soft reset, or the game moved its data: look again after a few misses
       if (++this.invalidPolls >= 3) this.update({ partyAddress: null, status: 'scanning', message: 'Lost track of the party; searching again…' })
@@ -388,7 +423,7 @@ export class LiveGameService {
    * is where that battle was, so keep only the fields that held it.
    */
   private learnFromCatch(mon: DecodedMon): void {
-    if (this.learnedFrom.has(mon.pid)) return
+    if (this.learnedFrom.has(mon.pid) || this.format.gen !== 4) return
     const snap = this.battleSnapshots.find((s) => s.pids.includes(mon.pid))
     if (!snap) return
     this.learnedFrom.add(mon.pid)
@@ -422,7 +457,7 @@ export class LiveGameService {
     } else if (this.state.party.length >= 6) {
       const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
       if (token !== this.runToken) return
-      mon = findInPc(ram, pids)
+      mon = findInPc(ram, pids, this.format)
       if (mon) outcome = 'caught-pc'
     }
     const first = (mon && foes.find((b) => b.pid === mon!.pid)) ?? foes[0]
@@ -460,29 +495,33 @@ export class LiveGameService {
   }
 
   /** A battle that has started where one was found before (a few small reads), if any */
-  private async battleAtHint(client: RetroArchClient, token: number, playerPids: Set<number>): Promise<{ address: number; battlers: BattleMon[] } | null> {
+  private async battleAtHint(client: RetroArchClient, token: number, playerPids: Set<number>): Promise<(BattleRead & { address: number }) | null> {
     if (!this.battleHints.length || !playerPids.size) return null
     const hints = this.battleHints
-    const bufs = await Promise.all(hints.map((a) => client.readMemory(a, BATTLE_ARRAY_BYTES)))
-    if (token !== this.runToken) return null
-    for (let i = 0; i < hints.length; i++) {
-      const battlers = decodeBattleArray(bufs[i], 0, playerPids)
-      if (battlers) return { address: hints[i], battlers }
-    }
-    return null
+    const reader = this.battleReader
+    const results = await Promise.all(hints.map((a) => reader.read((at, n) => client.readMemory(at, n), a, playerPids)))
+    if (token !== this.runToken || reader !== this.battleReader) return null
+    const i = results.findIndex((r) => r !== null)
+    return i < 0 ? null : { ...results[i]!, address: hints[i] }
+  }
+
+  /** Gen 5 knows the location from its zone table only in Black 2 / White 2 */
+  private readLocation(location: number | null | undefined): number | null {
+    return location != null && isB2W2(this.state.game) ? location : null
   }
 
   private async checkBattle(client: RetroArchClient, token: number): Promise<void> {
     const playerPids = new Set(this.knownPids)
+    const read = (at: number, n: number) => client.readMemory(at, n)
 
-    // In a battle: follow the battler array and the opponent's party
+    // In a battle: follow it (and, in Gen 4, the opponent's party)
     if (this.battleAddress !== null) {
       const arrayAddress = this.battleAddress
-      const buf = await client.readMemory(arrayAddress, BATTLE_ARRAY_BYTES)
-      if (token !== this.runToken || this.battleAddress !== arrayAddress) return
-      const battlers = decodeBattleArray(buf, 0, playerPids)
-      if (!battlers) {
-        // The battle ended (its memory was freed and reused)
+      const reader = this.battleReader
+      const res = await reader.read(read, arrayAddress, playerPids)
+      if (token !== this.runToken || this.battleAddress !== arrayAddress || reader !== this.battleReader) return
+      if (!res) {
+        // The battle ended (Gen 4: its memory was freed and reused; Gen 5: the game cleared it)
         if (this.state.battle?.kind === 'wild') this.pendingWildEnd = { battle: this.state.battle, polls: 0 }
         this.battleAddress = null
         this.opponentPartyAddress = null
@@ -491,10 +530,16 @@ export class LiveGameService {
         this.update({ battle: null })
         return
       }
+      const battlers = res.battlers
       for (const b of battlers) if (playerPids.has(b.pid)) this.noteHp(b.pid, b.species, b.hp, 'battle')
+      if (res.opponentParty !== undefined) {
+        const opponentParty = res.opponentParty
+        this.update({ battle: { arrayAddress, battlers, opponentParty, kind: res.kind ?? this.battleKind(opponentParty), location: this.readLocation(res.location) } })
+        return
+      }
       let opponentParty = this.state.battle?.opponentParty ?? null
       if (this.opponentPartyAddress !== null) {
-        const party = readParty(await client.readMemory(this.opponentPartyAddress, PARTY_BYTES))
+        const party = readParty(await client.readMemory(this.opponentPartyAddress, partyBytes(this.format)), 0, this.format)
         if (token !== this.runToken) return
         opponentParty = party && party.some((m) => battlers.some((b) => b.pid === m.pid)) ? party : null
       }
@@ -512,13 +557,19 @@ export class LiveGameService {
     if (!this.search && Date.now() >= this.nextBattleScanAt) this.startSearch(client, token, null)
     const hit = await this.battleAtHint(client, token, playerPids)
     if (!hit || token !== this.runToken || this.battleAddress !== null) return
-    // A battle where one was before: show it now, and fill in the opponent's
-    // team, the kind of battle and where it is from a fresh search
     this.battleAddress = hit.address
     this.opponentPartyAddress = null
     this.lastBattleFound = { how: 'hint', at: Date.now() }
-    this.detailSearches = 1
     this.searchAbort?.abort()   // a search running now is for a battle we have
+    if (hit.opponentParty !== undefined) {
+      // Gen 5: the battle itself says everything
+      this.detailSearches = 0
+      this.update({ battle: { arrayAddress: hit.address, battlers: hit.battlers, opponentParty: hit.opponentParty, kind: hit.kind ?? this.battleKind(hit.opponentParty), location: this.readLocation(hit.location) } })
+      return
+    }
+    // Gen 4: show it now, and fill in the opponent's team, the kind of battle
+    // and where it is from a fresh search
+    this.detailSearches = 1
     this.update({ battle: { arrayAddress: hit.address, battlers: hit.battlers, opponentParty: null, kind: null, location: null } })
     this.startSearch(client, token, hit.address)
   }
@@ -545,22 +596,34 @@ export class LiveGameService {
     const t0 = Date.now()
     const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE, signal)
     // Stale: disconnected, rescanned, or the battle was found (or ended) another way meanwhile
-    if (token !== this.runToken || epoch !== this.battleEpoch || this.battleAddress !== follow) return false
+    const stale = () => token !== this.runToken || epoch !== this.battleEpoch || this.battleAddress !== follow
+    if (stale()) return false
     const ms = Date.now() - t0
     this.nextBattleScanAt = Date.now() + Math.max(BATTLE_SCAN_MIN_MS, ms)
-    const parties = findParties(ram, MAIN_RAM)
-    const scan = scanForBattle(ram, MAIN_RAM, parties, playerPids)
+    const format = this.format
+    const parties = findParties(ram, MAIN_RAM, format)
+    const scan = await this.battleReader.scan(ram, MAIN_RAM, parties, playerPids)
+    if (stale() || format !== this.format) return false
     this.lastBattleScan = { ...scan, at: Date.now(), ms }
     if (scan.arrayAddress === null || (follow !== null && scan.arrayAddress !== follow)) return false
-    const opp = scan.otherParties.find((p) => p.pids.includes(scan.battlers[1].pid))
     this.battleAddress = scan.arrayAddress
     if (follow === null) this.lastBattleFound = { how: 'search', at: Date.now() }
     if (this.battleHints[0] !== scan.arrayAddress) {
       this.battleHints = [scan.arrayAddress, ...this.battleHints.filter((a) => a !== scan.arrayAddress)].slice(0, BATTLE_HINTS)
       this.persist()
     }
+
+    if (scan.opponentParty !== undefined) {
+      // Gen 5: the battle itself says who, what kind and where
+      this.opponentPartyAddress = null
+      const opponentParty = scan.opponentParty
+      this.update({ battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: scan.kind ?? this.battleKind(opponentParty), location: this.readLocation(scan.location) } })
+      return true
+    }
+
+    const opp = scan.otherParties.find((p) => p.pids.includes(scan.battlers[1].pid))
     this.opponentPartyAddress = opp?.address ?? null
-    const opponentParty = opp ? readParty(ram, opp.address - MAIN_RAM) : null
+    const opponentParty = opp ? readParty(ram, opp.address - MAIN_RAM, format) : null
 
     // Where is it? Keep the structures pointing to the opponent's party, to read
     // the location from (if learned) and to learn from if this Pokémon is caught

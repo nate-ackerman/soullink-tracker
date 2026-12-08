@@ -1,4 +1,4 @@
-import { decodeMon, PARTY_MON_SIZE } from './pk4'
+import { decodeMon, PARTY_MON_SIZE, type DecodedMon } from './pk4'
 import type { PartyCandidate } from './liveGame'
 
 /**
@@ -106,12 +106,37 @@ export interface PidHit {
 }
 
 export interface BattleScan {
-  /** RAM address of the battler array, if one was found */
+  /** RAM address of the battle (Gen 4: the battler array), if one was found */
   arrayAddress: number | null
   battlers: BattleMon[]
   /** Parties that aren't the player's (opponents, current or left over) */
   otherParties: PartyCandidate[]
   hits: PidHit[]
+  /** Set by readers that know these from the battle itself (Gen 5); undefined otherwise */
+  opponentParty?: DecodedMon[] | null
+  kind?: 'wild' | 'trainer' | null
+  location?: number | null
+  /** Notes for the debug dump */
+  debug?: string[]
+}
+
+export type MemRead = (address: number, length: number) => Promise<Uint8Array>
+
+/** One look at a battle being followed */
+export interface BattleRead {
+  battlers: BattleMon[]
+  /** As in BattleScan: set only by readers that know them */
+  opponentParty?: DecodedMon[] | null
+  kind?: 'wild' | 'trainer' | null
+  location?: number | null
+}
+
+/** Finds and follows battles for one game's layout */
+export interface BattleReader {
+  /** Searches a dump of main RAM for a battle with the player's Pokémon in it */
+  scan(ram: Uint8Array, base: number, parties: PartyCandidate[], playerPids: Set<number>): Promise<BattleScan>
+  /** Reads the battle at `address` (from a scan); null if there is none there (any more) */
+  read(read: MemRead, address: number, playerPids: Set<number>): Promise<BattleRead | null>
 }
 
 /**
@@ -153,3 +178,12 @@ export function scanForBattle(ram: Uint8Array, base: number, parties: PartyCandi
 }
 
 export const BATTLE_ARRAY_BYTES = 4 * BATTLE_MON_SIZE
+
+/** Gen 4: the battler array */
+export const gen4BattleReader: BattleReader = {
+  scan: async (ram, base, parties, playerPids) => scanForBattle(ram, base, parties, playerPids),
+  read: async (read, address, playerPids) => {
+    const battlers = decodeBattleArray(await read(address, BATTLE_ARRAY_BYTES), 0, playerPids)
+    return battlers && { battlers }
+  },
+}

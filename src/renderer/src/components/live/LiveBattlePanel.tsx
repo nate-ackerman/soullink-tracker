@@ -14,17 +14,25 @@ import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/mo
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { useLivePlayer } from '../../hooks/useLive'
 import { useLineCaught } from '../../hooks/useLineCaught'
-import { runRoutes, routesForLocation, gen4LocationName } from '../../data/gen4Locations'
+import { runRoutes, routesForLocation, locationName } from '../../data/gen4Locations'
 import { MapPin, Target } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { CatchCalculator } from '../pokemon/CatchCalculator'
 import { AbilityLink, abilityLabel, useAbility } from '../pokemon/AbilityDetailModal'
 
-const GEN = 4
 const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
 const formatName = (n: string) => n.replace(/-/g, ' ')
-const VERSION_GROUPS = getVersionGroups('platinum', GEN)
+
+/** The run's generation and version groups, for move, type and ability data (Platinum when unsure) */
+export function useLiveGen(): { gen: number; versionGroups: string[] } {
+  const game = useAppStore((s) => s.activeRun?.game)
+  const generation = useAppStore((s) => s.activeRun?.generation)
+  return useMemo(() => {
+    const gen = generation === 5 ? 5 : 4
+    return { gen, versionGroups: getVersionGroups(game ?? 'platinum', gen) }
+  }, [game, generation])
+}
 
 const BASE_STAT_ROWS: [string, string][] = [
   ['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['special-attack', 'SpA'], ['special-defense', 'SpD'], ['speed', 'Spe'],
@@ -52,9 +60,10 @@ function BaseStats({ data }: { data: PokemonData }) {
 }
 
 function AbilityName({ name }: { name: string }) {
+  const { gen, versionGroups } = useLiveGen()
   const { data } = useAbility(name)
   return (
-    <AbilityLink data={data} versionGroups={VERSION_GROUPS} generation={GEN} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
+    <AbilityLink data={data} versionGroups={versionGroups} generation={gen} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
       {abilityLabel(name)}
     </AbilityLink>
   )
@@ -62,7 +71,8 @@ function AbilityName({ name }: { name: string }) {
 
 /** The abilities its species could have in Gen 4: which one it has isn't shown in the game */
 function PossibleAbilities({ data }: { data: PokemonData }) {
-  const list = getPokemonAbilities(data, GEN)
+  const { gen } = useLiveGen()
+  const list = getPokemonAbilities(data, gen)
   if (list.length === 0) return null
   return (
     <p className="text-[11px] text-text-secondary flex items-center gap-1 flex-wrap">
@@ -130,9 +140,10 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
   /** The other side's active Pokémon, for move effectiveness */
   targets: { name: string; types: string[] }[]
 }) {
+  const { gen } = useLiveGen()
   const moves = useMoveDetailsBatch(b.moves.map(String))
   const speciesName = data?.name ?? `#${b.species}`
-  const types = data ? getPokemonTypes(data, GEN) : []
+  const types = data ? getPokemonTypes(data, gen) : []
   const cond = statusLabel(b.status)
   const fainted = b.hp === 0
   // The opponent's exact HP and actual stats aren't shown in the game (remaining PP can be counted)
@@ -174,11 +185,11 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
         {b.moves.map((id, i) => {
           const m = moves.get(String(id))
           return (
-            <MoveLink key={i} data={m} generation={GEN} className="w-full flex items-center gap-1.5 text-[11px] text-text-primary min-w-0 px-1 -mx-1 py-0.5">
+            <MoveLink key={i} data={m} generation={gen} className="w-full flex items-center gap-1.5 text-[11px] text-text-primary min-w-0 px-1 -mx-1 py-0.5">
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="capitalize truncate">{m ? formatName(m.name) : `move ${id}`}</span>
               {m && isDamagingMove(m) && targets.map((t) => (
-                <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(m.type.name, t.types, GEN)} /></span>
+                <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(m.type.name, t.types, gen)} /></span>
               ))}
               <span className="ml-auto text-text-muted tabular-nums">{b.pp[i]}{m?.pp ? `/${m.pp}` : ''} PP</span>
             </MoveLink>
@@ -219,6 +230,7 @@ export interface BattleMatchup {
 
 /** What the party cards need to show matchups against the opponent's active Pokémon (null outside a battle) */
 export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | null {
+  const { gen } = useLiveGen()
   const foes = useMemo(() => battle?.battlers.filter((b) => b.side === 'opponent' && b.hp > 0) ?? [], [battle])
   const species = useSpecies(useMemo(() => [...new Set(foes.map((b) => b.species))], [foes]))
   const moveIds = [...new Set(foes.flatMap((b) => b.moves))].map(String)
@@ -228,7 +240,7 @@ export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | nul
   return {
     targets: foes.flatMap((b) => {
       const d = species.get(b.species)
-      return d ? [{ name: nameOf(b), types: getPokemonTypes(d, GEN) }] : []
+      return d ? [{ name: nameOf(b), types: getPokemonTypes(d, gen) }] : []
     }),
     threats: foes.flatMap((b) => b.moves.map((id) => moveData.get(String(id)))
       .filter((m): m is MoveData => !!m && isDamagingMove(m))
@@ -239,9 +251,10 @@ export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | nul
 
 /** Badges for how a move of the given type would hit each target */
 export function MatchupBadges({ move, targets }: { move: MoveData; targets: BattleMatchup['targets'] }) {
+  const { gen } = useLiveGen()
   if (!isDamagingMove(move)) return null
   return <>{targets.map((t) => (
-    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(move.type.name, t.types, GEN)} /></span>
+    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(move.type.name, t.types, gen)} /></span>
   ))}</>
 }
 
@@ -251,8 +264,9 @@ export function MatchupBadges({ move, targets }: { move: MoveData; targets: Batt
  * "none" when no move can hurt it (or the opponent has no damaging moves)
  */
 export function ThreatLine({ types, threats }: { types: string[]; threats: BattleMatchup['threats'] }) {
+  const { gen } = useLiveGen()
   if (!types.length) return null
-  const scored = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, GEN) }))
+  const scored = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, gen) }))
   const top = Math.max(0, ...scored.map((t) => t.mult))
   // The same move from two opponents (doubles) shows once, with both names
   const best = new Map<string, { move: MoveData; users: string[] }>()
@@ -312,16 +326,23 @@ function useWildRoute(location: number | null) {
   const { activeRun, players, catches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches })))
   const [me] = useLivePlayer(activeRun?.id ?? null, players)
   const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
-  const route = location === null ? undefined : routesForLocation(location, routes)[0]
+  const route = location === null ? undefined : routesForLocation(location, routes, activeRun?.generation)[0]
   const here = route ? catches.filter((c) => c.route_id === route.id) : []
   const mine = me ? here.find((c) => c.player_id === me.id) : undefined
-  return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine }
+  return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine, generation: activeRun?.generation }
 }
 
 /** Wild battle: which route it's on and whether it's the first encounter there */
 function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
-  const { players, catches, me, route, here, mine } = useWildRoute(location)
+  const { players, catches, me, route, here, mine, generation } = useWildRoute(location)
 
+  if (location === null && generation === 5) {
+    return (
+      <p className="text-[11px] text-text-muted flex items-center gap-1.5">
+        <MapPin className="w-3.5 h-3.5 shrink-0" /> Couldn't read the route for this battle.
+      </p>
+    )
+  }
   if (location === null) {
     return (
       <p className="text-[11px] text-text-muted flex items-center gap-1.5">
@@ -335,7 +356,7 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
     )
   }
 
-  const name = gen4LocationName(location) ?? `location #${location}`
+  const name = locationName(location, generation) ?? `location #${location}`
   if (!route) {
     return (
       <p className="text-xs text-text-secondary flex items-center gap-1.5">
@@ -381,6 +402,7 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
  * evolution line caught in the run yet.
  */
 function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: PokemonData | undefined; firstEncounter: boolean }) {
+  const { gen } = useLiveGen()
   const activeRun = useAppStore((s) => s.activeRun)
   const { ready, caught, speciesData } = useLineCaught(b.species)
   const [open, setOpen] = useState(false)
@@ -396,11 +418,11 @@ function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: 
         <CatchCalculator
           pokemonData={data}
           speciesData={speciesData}
-          generation={activeRun?.generation ?? GEN}
+          generation={activeRun?.generation ?? 4}
           gameId={activeRun?.game ?? 'platinum'}
           level={b.level}
           storagePrefix="live_"
-          live={{ hp: b.hp, maxHp: b.maxHp, status: catchStatus(b.status), types: getPokemonTypes(data, GEN) }}
+          live={{ hp: b.hp, maxHp: b.maxHp, status: catchStatus(b.status), types: getPokemonTypes(data, gen) }}
         />
         </div>
       </Modal>
@@ -409,6 +431,7 @@ function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: 
 }
 
 export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattle | null; party: LiveMon[]; learning: LiveState['locationLearning'] }) {
+  const { gen } = useLiveGen()
   const ids = useMemo(
     () => [...new Set([...(battle?.battlers.map((b) => b.species) ?? []), ...(battle?.opponentParty?.map((m) => m.species) ?? [])])],
     [battle],
@@ -429,7 +452,7 @@ export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattl
   const sides = (['player', 'opponent'] as const).map((side) => battle.battlers.filter((b) => b.side === side))
   const typesOf = (b: LiveBattleMon) => {
     const d = species.get(b.species)
-    return { name: d?.name ?? `#${b.species}`, types: d ? getPokemonTypes(d, GEN) : [] }
+    return { name: d?.name ?? `#${b.species}`, types: d ? getPokemonTypes(d, gen) : [] }
   }
   const nicknameOf = (b: LiveBattleMon) => {
     const m = party.find((p) => p.pid === b.pid)

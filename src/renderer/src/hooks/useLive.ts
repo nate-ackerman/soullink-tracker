@@ -124,7 +124,7 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
     const failed: FailedSuggestion[] = []
     for (const end of state.wildEnds) {
       if (end.outcome !== 'not-caught' || end.location === null || dismissed.has(wildKey(end))) continue
-      const route = routesForLocation(end.location, routes)[0]
+      const route = routesForLocation(end.location, routes, activeRun.generation)[0]
       if (!route || logged.has(route.id) || failed.some((f) => f.route.id === route.id)) continue
       failed.push({ end, route })
     }

@@ -23,6 +23,8 @@ export interface LiveMon {
   evs: LiveStatSpread
   /** 0–24, Hardy … Quirky */
   nature: number
+  /** Gen 5: has its hidden ability */
+  hiddenAbility?: boolean
   level?: number
   hp?: number
   maxHp?: number
@@ -63,6 +65,16 @@ export interface LiveState {
   faints: LiveFaint[]
   wildEnds: LiveWildEnd[]
   locationLearning: { catches: number; fields: number; mapTable: boolean | null }
+  /** The game running, from its cartridge header (null if not recognised; absent from older main processes) */
+  game?: LiveGameInfo | null
+}
+
+export interface LiveGameInfo {
+  code: string
+  /** The tracker's game id, e.g. black2 */
+  id: string
+  name: string
+  generation: 4 | 5
 }
 
 export interface LiveFaint {

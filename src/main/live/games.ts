@@ -1,0 +1,47 @@
+import { GEN4, GEN5, type PkmFormat } from './pk4'
+
+/**
+ * Which game is running, from the cartridge header the DS copies into main
+ * RAM at boot (0x027FFE00, which with 4 MB of RAM is the same as 0x023FFE00).
+ * The game code is at +0x0C: three letters for the game, then the region.
+ */
+export const HEADER_GAME_CODE = 0x023ffe0c
+
+export interface GameInfo {
+  /** The 4-letter game code, e.g. IREO */
+  code: string
+  /** The tracker's id for the game (games.ts), e.g. black2 */
+  id: string
+  name: string
+  generation: 4 | 5
+}
+
+const GAMES: Record<string, { id: string; name: string; generation: 4 | 5 }> = {
+  ADA: { id: 'diamond', name: 'Pokémon Diamond', generation: 4 },
+  APA: { id: 'pearl', name: 'Pokémon Pearl', generation: 4 },
+  CPU: { id: 'platinum', name: 'Pokémon Platinum', generation: 4 },
+  IPK: { id: 'heartgold', name: 'Pokémon HeartGold', generation: 4 },
+  IPG: { id: 'soulsilver', name: 'Pokémon SoulSilver', generation: 4 },
+  IRB: { id: 'black', name: 'Pokémon Black', generation: 5 },
+  IRA: { id: 'white', name: 'Pokémon White', generation: 5 },
+  IRE: { id: 'black2', name: 'Pokémon Black 2', generation: 5 },
+  IRD: { id: 'white2', name: 'Pokémon White 2', generation: 5 },
+}
+
+/** The game whose code is in `ram` (main RAM from 0x02000000), or null if it isn't one we know */
+export function detectGame(ram: Uint8Array, base: number): GameInfo | null {
+  const o = HEADER_GAME_CODE - base
+  if (o < 0 || o + 4 > ram.length) return null
+  const code = String.fromCharCode(...ram.subarray(o, o + 4))
+  const game = GAMES[code.slice(0, 3)]
+  return game ? { code, ...game } : null
+}
+
+export function formatFor(game: GameInfo | null): PkmFormat {
+  return game?.generation === 5 ? GEN5 : GEN4
+}
+
+/** Black 2 / White 2, whose battle and zone layouts the Gen 5 reader knows */
+export function isB2W2(game: GameInfo | null): boolean {
+  return game?.id === 'black2' || game?.id === 'white2'
+}
