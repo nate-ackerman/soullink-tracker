@@ -15104,476 +15104,8 @@
   ],
   "bw": [
     {
-      "nzId": "--n1",
-      "kind": "boss",
-      "name": "N",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-n-2",
-      "team": [
-        {
-          "species": "purrloin",
-          "level": 7,
-          "moves": [
-            "scratch",
-            "growl"
-          ],
-          "ability": "unburden"
-        }
-      ]
-    },
-    {
-      "nzId": "--n2",
-      "kind": "boss",
-      "name": "N",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-n-2",
-      "team": [
-        {
-          "species": "pidove",
-          "level": 13,
-          "moves": [
-            "gust",
-            "quick-attack",
-            "leer",
-            "growl"
-          ],
-          "ability": "super-luck"
-        },
-        {
-          "species": "timburr",
-          "level": 13,
-          "moves": [
-            "low-kick",
-            "focus-energy",
-            "bide",
-            "leer"
-          ],
-          "ability": "guts"
-        },
-        {
-          "species": "tympole",
-          "level": 13,
-          "moves": [
-            "bubble-beam",
-            "supersonic",
-            "growl",
-            "round"
-          ],
-          "ability": "swift-swim"
-        }
-      ]
-    },
-    {
-      "nzId": "--n3",
-      "kind": "boss",
-      "name": "N",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-n-2",
-      "team": [
-        {
-          "species": "sandile",
-          "level": 22,
-          "moves": [
-            "assurance",
-            "embargo",
-            "sand-tomb",
-            "mud-slap"
-          ],
-          "ability": "moxie"
-        },
-        {
-          "species": "scraggy",
-          "level": 22,
-          "moves": [
-            "swagger",
-            "headbutt",
-            "brick-break",
-            "feint-attack"
-          ],
-          "ability": "shed-skin"
-        },
-        {
-          "species": "darumaka",
-          "level": 22,
-          "moves": [
-            "fire-punch",
-            "headbutt",
-            "facade",
-            "uproar"
-          ],
-          "ability": "hustle"
-        },
-        {
-          "species": "sigilyph",
-          "level": 22,
-          "moves": [
-            "whirlwind",
-            "psybeam",
-            "tailwind",
-            "air-cutter"
-          ],
-          "ability": "magic-guard"
-        }
-      ]
-    },
-    {
-      "nzId": "--n4",
-      "kind": "boss",
-      "name": "N",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-n-2",
-      "team": [
-        {
-          "species": "boldore",
-          "level": 28,
-          "moves": [
-            "mud-slap",
-            "iron-defense",
-            "smack-down",
-            "power-gem"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "ferroseed",
-          "level": 28,
-          "moves": [
-            "pin-missile",
-            "metal-claw",
-            "gyro-ball",
-            "iron-defense"
-          ],
-          "ability": "iron-barbs"
-        },
-        {
-          "species": "joltik",
-          "level": 28,
-          "moves": [
-            "electroweb",
-            "bug-bite",
-            "gastro-acid",
-            "slash"
-          ],
-          "ability": "unnerve"
-        },
-        {
-          "species": "klink",
-          "level": 28,
-          "moves": [
-            "gear-grind",
-            "bind",
-            "thunder-shock",
-            "charge-beam"
-          ],
-          "ability": "plus"
-        }
-      ]
-    },
-    {
-      "nzId": "--n5a",
-      "kind": "boss",
-      "name": "N",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-n-2",
-      "team": [
-        {
-          "species": "zekrom",
-          "level": 52,
-          "moves": [
-            "fusion-bolt",
-            "zen-headbutt",
-            "giga-impact",
-            "light-screen"
-          ],
-          "ability": "teravolt"
-        },
-        {
-          "species": "klinklang",
-          "level": 50,
-          "moves": [
-            "flash-cannon",
-            "metal-sound",
-            "hyper-beam",
-            "thunderbolt"
-          ],
-          "ability": "plus"
-        },
-        {
-          "species": "zoroark",
-          "level": 50,
-          "moves": [
-            "flamethrower",
-            "focus-blast",
-            "night-slash",
-            "retaliate"
-          ],
-          "ability": "illusion"
-        },
-        {
-          "species": "carracosta",
-          "level": 50,
-          "moves": [
-            "stone-edge",
-            "aqua-jet",
-            "crunch",
-            "waterfall"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "archeops",
-          "level": 50,
-          "moves": [
-            "stone-edge",
-            "acrobatics",
-            "dragon-claw",
-            "crunch"
-          ],
-          "ability": "defeatist"
-        },
-        {
-          "species": "vanilluxe",
-          "level": 50,
-          "moves": [
-            "blizzard",
-            "hail",
-            "flash-cannon",
-            "frost-breath"
-          ],
-          "ability": "ice-body"
-        }
-      ]
-    },
-    {
-      "nzId": "--n5b",
-      "kind": "boss",
-      "name": "N",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-n-2",
-      "team": [
-        {
-          "species": "reshiram",
-          "level": 52,
-          "moves": [
-            "hyper-beam",
-            "fusion-flare",
-            "extrasensory",
-            "reflect"
-          ],
-          "ability": "turboblaze"
-        },
-        {
-          "species": "klinklang",
-          "level": 50,
-          "moves": [
-            "flash-cannon",
-            "metal-sound",
-            "hyper-beam",
-            "thunderbolt"
-          ],
-          "ability": "plus"
-        },
-        {
-          "species": "zoroark",
-          "level": 50,
-          "moves": [
-            "flamethrower",
-            "focus-blast",
-            "night-slash",
-            "retaliate"
-          ],
-          "ability": "illusion"
-        },
-        {
-          "species": "carracosta",
-          "level": 50,
-          "moves": [
-            "stone-edge",
-            "aqua-jet",
-            "crunch",
-            "waterfall"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "archeops",
-          "level": 50,
-          "moves": [
-            "stone-edge",
-            "acrobatics",
-            "dragon-claw",
-            "crunch"
-          ],
-          "ability": "defeatist"
-        },
-        {
-          "species": "vanilluxe",
-          "level": 50,
-          "moves": [
-            "blizzard",
-            "hail",
-            "flash-cannon",
-            "frost-breath"
-          ],
-          "ability": "ice-body"
-        }
-      ]
-    },
-    {
-      "nzId": "--gh",
-      "kind": "boss",
-      "name": "Ghestsis",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-ghetsis",
-      "team": [
-        {
-          "species": "cofagrigus",
-          "level": 52,
-          "moves": [
-            "toxic",
-            "shadow-ball",
-            "protect",
-            "psychic"
-          ],
-          "ability": "mummy"
-        },
-        {
-          "species": "bouffalant",
-          "level": 52,
-          "moves": [
-            "head-charge",
-            "wild-charge",
-            "earthquake",
-            "poison-jab"
-          ],
-          "ability": "reckless"
-        },
-        {
-          "species": "seismitoad",
-          "level": 52,
-          "moves": [
-            "muddy-water",
-            "rain-dance",
-            "earthquake",
-            "sludge-wave"
-          ],
-          "ability": "swift-swim"
-        },
-        {
-          "species": "bisharp",
-          "level": 52,
-          "moves": [
-            "night-slash",
-            "stone-edge",
-            "x-scissor",
-            "metal-burst"
-          ],
-          "ability": "defiant"
-        },
-        {
-          "species": "eelektross",
-          "level": 52,
-          "moves": [
-            "crunch",
-            "flamethrower",
-            "acrobatics",
-            "wild-charge"
-          ],
-          "ability": "levitate"
-        },
-        {
-          "species": "hydreigon",
-          "level": 54,
-          "moves": [
-            "dragon-pulse",
-            "fire-blast",
-            "surf",
-            "focus-blast"
-          ],
-          "ability": "levitate"
-        }
-      ]
-    },
-    {
-      "nzId": "--morimoto",
-      "kind": "boss",
-      "name": "Morimoto",
-      "specialty": "",
-      "team": [
-        {
-          "species": "liepard",
-          "level": 75,
-          "moves": [
-            "fake-out",
-            "grass-knot",
-            "night-slash",
-            "sucker-punch"
-          ],
-          "ability": "limber"
-        },
-        {
-          "species": "simisear",
-          "level": 75,
-          "moves": [
-            "flamethrower",
-            "acrobatics",
-            "crunch",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "petaya-berry"
-        },
-        {
-          "species": "simipour",
-          "level": 75,
-          "moves": [
-            "surf",
-            "acrobatics",
-            "crunch",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "petaya-berry"
-        },
-        {
-          "species": "simisage",
-          "level": 75,
-          "moves": [
-            "energy-ball",
-            "acrobatics",
-            "crunch",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "petaya-berry"
-        },
-        {
-          "species": "swoobat",
-          "level": 75,
-          "moves": [
-            "air-slash",
-            "endeavor",
-            "psychic",
-            "psyshock"
-          ],
-          "ability": "unaware"
-        },
-        {
-          "species": "zebstrika",
-          "level": 77,
-          "moves": [
-            "pursuit",
-            "giga-impact",
-            "flame-charge",
-            "wild-charge"
-          ],
-          "ability": "lightning-rod"
-        }
-      ]
-    },
-    {
       "nzId": "--b1",
-      "kind": "boss",
+      "kind": "rival",
       "name": "Bianca",
       "specialty": "",
       "imageUrl": "/leaders/blwh-bianca",
@@ -15611,8 +15143,65 @@
       ]
     },
     {
-      "nzId": "--b2",
+      "nzId": "--c1",
+      "kind": "rival",
+      "name": "Cheren",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-cheren",
+      "team": [
+        {
+          "species": "oshawott",
+          "level": 5,
+          "moves": [
+            "tackle",
+            "tail-whip"
+          ],
+          "ability": "torrent",
+          "starter": "fire"
+        },
+        {
+          "species": "snivy",
+          "level": 5,
+          "moves": [
+            "tackle",
+            "leer"
+          ],
+          "ability": "overgrow",
+          "starter": "water"
+        },
+        {
+          "species": "tepig",
+          "level": 5,
+          "moves": [
+            "tackle",
+            "tail-whip"
+          ],
+          "ability": "blaze",
+          "starter": "grass"
+        }
+      ]
+    },
+    {
+      "nzId": "--n1",
       "kind": "boss",
+      "name": "N",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-n-2",
+      "team": [
+        {
+          "species": "purrloin",
+          "level": 7,
+          "moves": [
+            "scratch",
+            "growl"
+          ],
+          "ability": "unburden"
+        }
+      ]
+    },
+    {
+      "nzId": "--b2",
+      "kind": "rival",
       "name": "Bianca",
       "specialty": "",
       "imageUrl": "/leaders/blwh-bianca",
@@ -15663,8 +15252,285 @@
       ]
     },
     {
-      "nzId": "--b3",
+      "nzId": "--c2",
+      "kind": "rival",
+      "name": "Cheren",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-cheren",
+      "team": [
+        {
+          "species": "oshawott",
+          "level": 8,
+          "moves": [
+            "tackle",
+            "tail-whip",
+            "water-gun"
+          ],
+          "ability": "torrent",
+          "heldItem": "oran-berry",
+          "starter": "fire"
+        },
+        {
+          "species": "snivy",
+          "level": 8,
+          "moves": [
+            "tackle",
+            "leer",
+            "vine-whip"
+          ],
+          "ability": "overgrow",
+          "heldItem": "oran-berry",
+          "starter": "water"
+        },
+        {
+          "species": "tepig",
+          "level": 8,
+          "moves": [
+            "tackle",
+            "tail-whip",
+            "ember"
+          ],
+          "ability": "blaze",
+          "heldItem": "oran-berry",
+          "starter": "grass"
+        },
+        {
+          "species": "purrloin",
+          "level": 8,
+          "moves": [
+            "scratch",
+            "growl",
+            "assist"
+          ],
+          "ability": "limber"
+        }
+      ]
+    },
+    {
+      "nzId": "--1",
+      "kind": "gym",
+      "name": "Chili, Cress or Cilan",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-ccc",
+      "team": [
+        {
+          "species": "lillipup",
+          "level": 12,
+          "moves": [
+            "bite",
+            "work-up"
+          ],
+          "ability": "pickup"
+        },
+        {
+          "species": "pansear",
+          "level": 14,
+          "moves": [
+            "incinerate",
+            "work-up"
+          ],
+          "ability": "gluttony",
+          "starter": "grass"
+        },
+        {
+          "species": "panpour",
+          "level": 14,
+          "moves": [
+            "water-gun",
+            "work-up"
+          ],
+          "ability": "gluttony",
+          "starter": "fire"
+        },
+        {
+          "species": "pansage",
+          "level": 14,
+          "moves": [
+            "vine-whip",
+            "work-up"
+          ],
+          "ability": "gluttony",
+          "starter": "water"
+        }
+      ]
+    },
+    {
+      "nzId": "--c3",
+      "kind": "rival",
+      "name": "Cheren",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-cheren",
+      "team": [
+        {
+          "species": "oshawott",
+          "level": 14,
+          "moves": [
+            "tackle",
+            "tail-whip",
+            "water-gun",
+            "water-sport"
+          ],
+          "ability": "torrent",
+          "heldItem": "oran-berry",
+          "starter": "fire"
+        },
+        {
+          "species": "snivy",
+          "level": 14,
+          "moves": [
+            "tackle",
+            "leer",
+            "vine-whip",
+            "wrap"
+          ],
+          "ability": "overgrow",
+          "heldItem": "oran-berry",
+          "starter": "water"
+        },
+        {
+          "species": "tepig",
+          "level": 14,
+          "moves": [
+            "tackle",
+            "tail-whip",
+            "ember",
+            "defense-curl"
+          ],
+          "ability": "blaze",
+          "heldItem": "oran-berry",
+          "starter": "grass"
+        },
+        {
+          "species": "purrloin",
+          "level": 12,
+          "moves": [
+            "fury-swipes",
+            "growl",
+            "assist",
+            "sand-attack"
+          ],
+          "ability": "limber"
+        }
+      ]
+    },
+    {
+      "nzId": "--n2",
       "kind": "boss",
+      "name": "N",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-n-2",
+      "team": [
+        {
+          "species": "pidove",
+          "level": 13,
+          "moves": [
+            "gust",
+            "quick-attack",
+            "leer",
+            "growl"
+          ],
+          "ability": "super-luck"
+        },
+        {
+          "species": "timburr",
+          "level": 13,
+          "moves": [
+            "low-kick",
+            "focus-energy",
+            "bide",
+            "leer"
+          ],
+          "ability": "guts"
+        },
+        {
+          "species": "tympole",
+          "level": 13,
+          "moves": [
+            "bubble-beam",
+            "supersonic",
+            "growl",
+            "round"
+          ],
+          "ability": "swift-swim"
+        }
+      ]
+    },
+    {
+      "nzId": "--2",
+      "kind": "gym",
+      "name": "Lenora",
+      "specialty": "normal",
+      "imageUrl": "/leaders/blwh-lenora",
+      "team": [
+        {
+          "species": "herdier",
+          "level": 18,
+          "moves": [
+            "take-down",
+            "bite",
+            "retaliate",
+            "leer"
+          ],
+          "ability": "intimidate"
+        },
+        {
+          "species": "watchog",
+          "level": 20,
+          "moves": [
+            "leer",
+            "crunch",
+            "retaliate",
+            "hypnosis"
+          ],
+          "ability": "illuminate"
+        }
+      ]
+    },
+    {
+      "nzId": "--3",
+      "kind": "gym",
+      "name": "Burgh",
+      "specialty": "bug",
+      "imageUrl": "/leaders/blwh-burgh",
+      "team": [
+        {
+          "species": "whirlipede",
+          "level": 21,
+          "moves": [
+            "poison-tail",
+            "struggle-bug",
+            "screech",
+            "pursuit"
+          ],
+          "ability": "swarm"
+        },
+        {
+          "species": "dwebble",
+          "level": 21,
+          "moves": [
+            "smack-down",
+            "struggle-bug",
+            "sand-attack",
+            "feint-attack"
+          ],
+          "ability": "shell-armor"
+        },
+        {
+          "species": "leavanny",
+          "level": 23,
+          "moves": [
+            "razor-leaf",
+            "protect",
+            "string-shot",
+            "struggle-bug"
+          ],
+          "ability": "swarm"
+        }
+      ]
+    },
+    {
+      "nzId": "--b3",
+      "kind": "rival",
       "name": "Bianca",
       "specialty": "",
       "imageUrl": "/leaders/blwh-bianca",
@@ -15766,422 +15632,8 @@
       ]
     },
     {
-      "nzId": "--b4",
-      "kind": "boss",
-      "name": "Bianca",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-bianca",
-      "team": [
-        {
-          "species": "herdier",
-          "level": 26,
-          "moves": [
-            "crunch",
-            "odor-sleuth",
-            "take-down",
-            "work-up"
-          ],
-          "ability": "intimidate"
-        },
-        {
-          "species": "pansear",
-          "level": 26,
-          "moves": [
-            "amnesia",
-            "flame-burst",
-            "bite",
-            "yawn"
-          ],
-          "ability": "gluttony",
-          "starter": "grass"
-        },
-        {
-          "species": "panpour",
-          "level": 26,
-          "moves": [
-            "bite",
-            "taunt",
-            "scald",
-            "water-sport"
-          ],
-          "ability": "gluttony",
-          "starter": "fire"
-        },
-        {
-          "species": "pansage",
-          "level": 26,
-          "moves": [
-            "bite",
-            "torment",
-            "leech-seed",
-            "seed-bomb"
-          ],
-          "ability": "gluttony",
-          "starter": "water"
-        },
-        {
-          "species": "dewott",
-          "level": 28,
-          "moves": [
-            "water-pulse",
-            "razor-shell",
-            "revenge",
-            "fury-cutter"
-          ],
-          "ability": "torrent",
-          "starter": "grass"
-        },
-        {
-          "species": "servine",
-          "level": 28,
-          "moves": [
-            "slam",
-            "mega-drain",
-            "leaf-tornado",
-            "leech-seed"
-          ],
-          "ability": "overgrow",
-          "starter": "fire"
-        },
-        {
-          "species": "pignite",
-          "level": 28,
-          "moves": [
-            "arm-thrust",
-            "smog",
-            "rollout",
-            "take-down"
-          ],
-          "ability": "blaze",
-          "starter": "water"
-        },
-        {
-          "species": "munna",
-          "level": 26,
-          "moves": [
-            "defense-curl",
-            "lucky-chant",
-            "psybeam",
-            "hypnosis"
-          ],
-          "ability": "forewarn"
-        }
-      ]
-    },
-    {
-      "nzId": "--b5",
-      "kind": "boss",
-      "name": "Bianca",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-bianca",
-      "team": [
-        {
-          "species": "stoutland",
-          "level": 38,
-          "moves": [
-            "crunch",
-            "roar",
-            "retaliate",
-            "work-up"
-          ],
-          "ability": "intimidate"
-        },
-        {
-          "species": "simisear",
-          "level": 38,
-          "moves": [
-            "leer",
-            "fury-swipes",
-            "lick",
-            "flame-burst"
-          ],
-          "ability": "gluttony",
-          "starter": "grass"
-        },
-        {
-          "species": "simipour",
-          "level": 38,
-          "moves": [
-            "leer",
-            "fury-swipes",
-            "lick",
-            "scald"
-          ],
-          "ability": "gluttony",
-          "starter": "fire"
-        },
-        {
-          "species": "simisage",
-          "level": 38,
-          "moves": [
-            "leer",
-            "fury-swipes",
-            "lick",
-            "seed-bomb"
-          ],
-          "ability": "gluttony",
-          "starter": "water"
-        },
-        {
-          "species": "samurott",
-          "level": 40,
-          "moves": [
-            "aqua-jet",
-            "revenge",
-            "slash",
-            "encore"
-          ],
-          "ability": "torrent",
-          "starter": "grass"
-        },
-        {
-          "species": "serperior",
-          "level": 40,
-          "moves": [
-            "slam",
-            "coil",
-            "mega-drain",
-            "leaf-blade"
-          ],
-          "ability": "overgrow",
-          "starter": "fire"
-        },
-        {
-          "species": "emboar",
-          "level": 40,
-          "moves": [
-            "heat-crash",
-            "assurance",
-            "rollout",
-            "take-down"
-          ],
-          "ability": "blaze",
-          "starter": "water"
-        },
-        {
-          "species": "musharna",
-          "level": 38,
-          "moves": [
-            "defense-curl",
-            "lucky-chant",
-            "psybeam",
-            "hypnosis"
-          ],
-          "ability": "forewarn"
-        }
-      ]
-    },
-    {
-      "nzId": "--c1",
-      "kind": "champion",
-      "name": "Cheren",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-cheren",
-      "team": [
-        {
-          "species": "oshawott",
-          "level": 5,
-          "moves": [
-            "tackle",
-            "tail-whip"
-          ],
-          "ability": "torrent",
-          "starter": "fire"
-        },
-        {
-          "species": "snivy",
-          "level": 5,
-          "moves": [
-            "tackle",
-            "leer"
-          ],
-          "ability": "overgrow",
-          "starter": "water"
-        },
-        {
-          "species": "tepig",
-          "level": 5,
-          "moves": [
-            "tackle",
-            "tail-whip"
-          ],
-          "ability": "blaze",
-          "starter": "grass"
-        }
-      ]
-    },
-    {
-      "nzId": "--c2",
-      "kind": "champion",
-      "name": "Cheren",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-cheren",
-      "team": [
-        {
-          "species": "oshawott",
-          "level": 7,
-          "moves": [
-            "tackle",
-            "tail-whip",
-            "water-gun"
-          ],
-          "ability": "torrent",
-          "heldItem": "oran-berry",
-          "starter": "fire"
-        },
-        {
-          "species": "snivy",
-          "level": 7,
-          "moves": [
-            "tackle",
-            "leer",
-            "vine-whip"
-          ],
-          "ability": "overgrow",
-          "heldItem": "oran-berry",
-          "starter": "water"
-        },
-        {
-          "species": "tepig",
-          "level": 7,
-          "moves": [
-            "tackle",
-            "tail-whip",
-            "ember"
-          ],
-          "ability": "blaze",
-          "heldItem": "oran-berry",
-          "starter": "grass"
-        },
-        {
-          "species": "purrloin",
-          "level": 8,
-          "moves": [
-            "scratch",
-            "growl",
-            "assist"
-          ],
-          "ability": "limber"
-        }
-      ]
-    },
-    {
-      "nzId": "--c2",
-      "kind": "champion",
-      "name": "Cheren",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-cheren",
-      "team": [
-        {
-          "species": "oshawott",
-          "level": 7,
-          "moves": [
-            "tackle",
-            "tail-whip",
-            "water-gun"
-          ],
-          "ability": "torrent",
-          "heldItem": "oran-berry",
-          "starter": "fire"
-        },
-        {
-          "species": "snivy",
-          "level": 7,
-          "moves": [
-            "tackle",
-            "leer",
-            "vine-whip"
-          ],
-          "ability": "overgrow",
-          "heldItem": "oran-berry",
-          "starter": "water"
-        },
-        {
-          "species": "tepig",
-          "level": 7,
-          "moves": [
-            "tackle",
-            "tail-whip",
-            "ember"
-          ],
-          "ability": "blaze",
-          "heldItem": "oran-berry",
-          "starter": "grass"
-        },
-        {
-          "species": "purrloin",
-          "level": 8,
-          "moves": [
-            "scratch",
-            "growl",
-            "assist"
-          ],
-          "ability": "limber"
-        }
-      ]
-    },
-    {
-      "nzId": "--c3",
-      "kind": "champion",
-      "name": "Cheren",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-cheren",
-      "team": [
-        {
-          "species": "oshawott",
-          "level": 14,
-          "moves": [
-            "tackle",
-            "tail-whip",
-            "water-gun",
-            "water-sport"
-          ],
-          "ability": "torrent",
-          "heldItem": "oran-berry",
-          "starter": "fire"
-        },
-        {
-          "species": "snivy",
-          "level": 14,
-          "moves": [
-            "tackle",
-            "leer",
-            "vine-whip",
-            "wrap"
-          ],
-          "ability": "overgrow",
-          "heldItem": "oran-berry",
-          "starter": "water"
-        },
-        {
-          "species": "tepig",
-          "level": 14,
-          "moves": [
-            "tackle",
-            "tail-whip",
-            "ember",
-            "defense-curl"
-          ],
-          "ability": "blaze",
-          "heldItem": "oran-berry",
-          "starter": "grass"
-        },
-        {
-          "species": "purrloin",
-          "level": 12,
-          "moves": [
-            "fury-swipes",
-            "growl",
-            "assist",
-            "sand-attack"
-          ],
-          "ability": "limber"
-        }
-      ]
-    },
-    {
       "nzId": "--c4",
-      "kind": "champion",
+      "kind": "rival",
       "name": "Cheren",
       "specialty": "",
       "imageUrl": "/leaders/blwh-cheren",
@@ -16286,8 +15738,103 @@
       ]
     },
     {
+      "nzId": "--n3",
+      "kind": "boss",
+      "name": "N",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-n-2",
+      "team": [
+        {
+          "species": "sandile",
+          "level": 22,
+          "moves": [
+            "assurance",
+            "embargo",
+            "sand-tomb",
+            "mud-slap"
+          ],
+          "ability": "moxie"
+        },
+        {
+          "species": "scraggy",
+          "level": 22,
+          "moves": [
+            "swagger",
+            "headbutt",
+            "brick-break",
+            "feint-attack"
+          ],
+          "ability": "shed-skin"
+        },
+        {
+          "species": "darumaka",
+          "level": 22,
+          "moves": [
+            "fire-punch",
+            "headbutt",
+            "facade",
+            "uproar"
+          ],
+          "ability": "hustle"
+        },
+        {
+          "species": "sigilyph",
+          "level": 22,
+          "moves": [
+            "whirlwind",
+            "psybeam",
+            "tailwind",
+            "air-cutter"
+          ],
+          "ability": "magic-guard"
+        }
+      ]
+    },
+    {
+      "nzId": "--4",
+      "kind": "gym",
+      "name": "Elesa",
+      "specialty": "electric",
+      "imageUrl": "/leaders/blwh-elesa",
+      "team": [
+        {
+          "species": "emolga",
+          "level": 25,
+          "moves": [
+            "volt-switch",
+            "aerial-ace",
+            "pursuit",
+            "quick-attack"
+          ],
+          "ability": "static"
+        },
+        {
+          "species": "emolga",
+          "level": 25,
+          "moves": [
+            "volt-switch",
+            "aerial-ace",
+            "pursuit",
+            "quick-attack"
+          ],
+          "ability": "static"
+        },
+        {
+          "species": "zebstrika",
+          "level": 27,
+          "moves": [
+            "flame-charge",
+            "spark",
+            "volt-switch",
+            "quick-attack"
+          ],
+          "ability": "lightning-rod"
+        }
+      ]
+    },
+    {
       "nzId": "--c5",
-      "kind": "champion",
+      "kind": "rival",
       "name": "Cheren",
       "specialty": "",
       "imageUrl": "/leaders/blwh-cheren",
@@ -16395,8 +15942,248 @@
       ]
     },
     {
+      "nzId": "--b4",
+      "kind": "rival",
+      "name": "Bianca",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-bianca",
+      "team": [
+        {
+          "species": "herdier",
+          "level": 26,
+          "moves": [
+            "crunch",
+            "odor-sleuth",
+            "take-down",
+            "work-up"
+          ],
+          "ability": "intimidate"
+        },
+        {
+          "species": "pansear",
+          "level": 26,
+          "moves": [
+            "amnesia",
+            "flame-burst",
+            "bite",
+            "yawn"
+          ],
+          "ability": "gluttony",
+          "starter": "grass"
+        },
+        {
+          "species": "panpour",
+          "level": 26,
+          "moves": [
+            "bite",
+            "taunt",
+            "scald",
+            "water-sport"
+          ],
+          "ability": "gluttony",
+          "starter": "fire"
+        },
+        {
+          "species": "pansage",
+          "level": 26,
+          "moves": [
+            "bite",
+            "torment",
+            "leech-seed",
+            "seed-bomb"
+          ],
+          "ability": "gluttony",
+          "starter": "water"
+        },
+        {
+          "species": "dewott",
+          "level": 28,
+          "moves": [
+            "water-pulse",
+            "razor-shell",
+            "revenge",
+            "fury-cutter"
+          ],
+          "ability": "torrent",
+          "starter": "grass"
+        },
+        {
+          "species": "servine",
+          "level": 28,
+          "moves": [
+            "slam",
+            "mega-drain",
+            "leaf-tornado",
+            "leech-seed"
+          ],
+          "ability": "overgrow",
+          "starter": "fire"
+        },
+        {
+          "species": "pignite",
+          "level": 28,
+          "moves": [
+            "arm-thrust",
+            "smog",
+            "rollout",
+            "take-down"
+          ],
+          "ability": "blaze",
+          "starter": "water"
+        },
+        {
+          "species": "munna",
+          "level": 26,
+          "moves": [
+            "defense-curl",
+            "lucky-chant",
+            "psybeam",
+            "hypnosis"
+          ],
+          "ability": "forewarn"
+        }
+      ]
+    },
+    {
+      "nzId": "--5",
+      "kind": "gym",
+      "name": "Clay",
+      "specialty": "ground",
+      "imageUrl": "/leaders/blwh-clay",
+      "team": [
+        {
+          "species": "krokorok",
+          "level": 29,
+          "moves": [
+            "swagger",
+            "crunch",
+            "bulldoze",
+            "torment"
+          ],
+          "ability": "moxie"
+        },
+        {
+          "species": "palpitoad",
+          "level": 29,
+          "moves": [
+            "aqua-ring",
+            "bulldoze",
+            "muddy-water",
+            "bubble-beam"
+          ],
+          "ability": "swift-swim"
+        },
+        {
+          "species": "excadrill",
+          "level": 31,
+          "moves": [
+            "hone-claws",
+            "slash",
+            "rock-slide",
+            "bulldoze"
+          ],
+          "ability": "sand-rush"
+        }
+      ]
+    },
+    {
+      "nzId": "--n4",
+      "kind": "boss",
+      "name": "N",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-n-2",
+      "team": [
+        {
+          "species": "boldore",
+          "level": 28,
+          "moves": [
+            "mud-slap",
+            "iron-defense",
+            "smack-down",
+            "power-gem"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "ferroseed",
+          "level": 28,
+          "moves": [
+            "pin-missile",
+            "metal-claw",
+            "gyro-ball",
+            "iron-defense"
+          ],
+          "ability": "iron-barbs"
+        },
+        {
+          "species": "joltik",
+          "level": 28,
+          "moves": [
+            "electroweb",
+            "bug-bite",
+            "gastro-acid",
+            "slash"
+          ],
+          "ability": "unnerve"
+        },
+        {
+          "species": "klink",
+          "level": 28,
+          "moves": [
+            "gear-grind",
+            "bind",
+            "thunder-shock",
+            "charge-beam"
+          ],
+          "ability": "plus"
+        }
+      ]
+    },
+    {
+      "nzId": "--6",
+      "kind": "gym",
+      "name": "Skyla",
+      "specialty": "flying",
+      "imageUrl": "/leaders/blwh-skyla",
+      "team": [
+        {
+          "species": "swoobat",
+          "level": 33,
+          "moves": [
+            "amnesia",
+            "heart-stamp",
+            "acrobatics",
+            "assurance"
+          ],
+          "ability": "unaware"
+        },
+        {
+          "species": "unfezant",
+          "level": 33,
+          "moves": [
+            "quick-attack",
+            "razor-wind",
+            "air-slash",
+            "leer"
+          ],
+          "ability": "big-pecks"
+        },
+        {
+          "species": "swanna",
+          "level": 35,
+          "moves": [
+            "aqua-ring",
+            "aerial-ace",
+            "air-slash",
+            "bubble-beam"
+          ],
+          "ability": "keen-eye"
+        }
+      ]
+    },
+    {
       "nzId": "--c55",
-      "kind": "champion",
+      "kind": "rival",
       "name": "Cheren",
       "specialty": "",
       "imageUrl": "/leaders/blwh-cheren",
@@ -16506,8 +16293,243 @@
       ]
     },
     {
+      "nzId": "--7",
+      "kind": "gym",
+      "name": "Brycen",
+      "specialty": "ice",
+      "imageUrl": "/leaders/blwh-brycen",
+      "team": [
+        {
+          "species": "vanillish",
+          "level": 37,
+          "moves": [
+            "frost-breath",
+            "acid-armor",
+            "astonish",
+            "mirror-shot"
+          ],
+          "ability": "ice-body"
+        },
+        {
+          "species": "beartic",
+          "level": 39,
+          "moves": [
+            "swagger",
+            "icicle-crash",
+            "slash",
+            "brine"
+          ],
+          "ability": "snow-cloak"
+        },
+        {
+          "species": "cryogonal",
+          "level": 37,
+          "moves": [
+            "aurora-beam",
+            "reflect",
+            "frost-breath",
+            "rapid-spin"
+          ],
+          "ability": "levitate"
+        }
+      ]
+    },
+    {
+      "nzId": "--b5",
+      "kind": "rival",
+      "name": "Bianca",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-bianca",
+      "team": [
+        {
+          "species": "stoutland",
+          "level": 38,
+          "moves": [
+            "crunch",
+            "roar",
+            "retaliate",
+            "work-up"
+          ],
+          "ability": "intimidate"
+        },
+        {
+          "species": "simisear",
+          "level": 38,
+          "moves": [
+            "leer",
+            "fury-swipes",
+            "lick",
+            "flame-burst"
+          ],
+          "ability": "gluttony",
+          "starter": "grass"
+        },
+        {
+          "species": "simipour",
+          "level": 38,
+          "moves": [
+            "leer",
+            "fury-swipes",
+            "lick",
+            "scald"
+          ],
+          "ability": "gluttony",
+          "starter": "fire"
+        },
+        {
+          "species": "simisage",
+          "level": 38,
+          "moves": [
+            "leer",
+            "fury-swipes",
+            "lick",
+            "seed-bomb"
+          ],
+          "ability": "gluttony",
+          "starter": "water"
+        },
+        {
+          "species": "samurott",
+          "level": 40,
+          "moves": [
+            "aqua-jet",
+            "revenge",
+            "slash",
+            "encore"
+          ],
+          "ability": "torrent",
+          "starter": "grass"
+        },
+        {
+          "species": "serperior",
+          "level": 40,
+          "moves": [
+            "slam",
+            "coil",
+            "mega-drain",
+            "leaf-blade"
+          ],
+          "ability": "overgrow",
+          "starter": "fire"
+        },
+        {
+          "species": "emboar",
+          "level": 40,
+          "moves": [
+            "heat-crash",
+            "assurance",
+            "rollout",
+            "take-down"
+          ],
+          "ability": "blaze",
+          "starter": "water"
+        },
+        {
+          "species": "musharna",
+          "level": 38,
+          "moves": [
+            "defense-curl",
+            "lucky-chant",
+            "psybeam",
+            "hypnosis"
+          ],
+          "ability": "forewarn"
+        }
+      ]
+    },
+    {
+      "nzId": "--8a",
+      "kind": "gym",
+      "name": "Drayden",
+      "specialty": "dragon",
+      "imageUrl": "/leaders/blwh-drayden",
+      "team": [
+        {
+          "species": "fraxure",
+          "level": 41,
+          "moves": [
+            "dragon-tail",
+            "dragon-dance",
+            "assurance",
+            "dragon-rage"
+          ],
+          "ability": "rivalry"
+        },
+        {
+          "species": "druddigon",
+          "level": 41,
+          "moves": [
+            "night-slash",
+            "revenge",
+            "dragon-tail",
+            "chip-away"
+          ],
+          "ability": "rough-skin"
+        },
+        {
+          "species": "haxorus",
+          "level": 43,
+          "moves": [
+            "dragon-tail",
+            "dragon-dance",
+            "slash",
+            "assurance"
+          ],
+          "ability": "mold-breaker"
+        }
+      ],
+      "versions": [
+        "black"
+      ]
+    },
+    {
+      "nzId": "--8b",
+      "kind": "gym",
+      "name": "Iris",
+      "specialty": "dragon",
+      "imageUrl": "/leaders/blwh-iris",
+      "team": [
+        {
+          "species": "fraxure",
+          "level": 41,
+          "moves": [
+            "dragon-tail",
+            "dragon-dance",
+            "assurance",
+            "dragon-rage"
+          ],
+          "ability": "rivalry"
+        },
+        {
+          "species": "druddigon",
+          "level": 41,
+          "moves": [
+            "night-slash",
+            "revenge",
+            "dragon-tail",
+            "chip-away"
+          ],
+          "ability": "rough-skin"
+        },
+        {
+          "species": "haxorus",
+          "level": 43,
+          "moves": [
+            "dragon-tail",
+            "dragon-dance",
+            "slash",
+            "assurance"
+          ],
+          "ability": "mold-breaker"
+        }
+      ],
+      "versions": [
+        "white"
+      ]
+    },
+    {
       "nzId": "--c6",
-      "kind": "champion",
+      "kind": "rival",
       "name": "Cheren",
       "specialty": "",
       "imageUrl": "/leaders/blwh-cheren",
@@ -16613,514 +16635,6 @@
           "ability": "blaze",
           "heldItem": "leftovers",
           "starter": "grass"
-        }
-      ]
-    },
-    {
-      "nzId": "--c7",
-      "kind": "champion",
-      "name": "Cheren",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-cheren",
-      "team": [
-        {
-          "species": "liepard",
-          "level": 65,
-          "moves": [
-            "fake-out",
-            "aerial-ace",
-            "shadow-claw",
-            "night-slash"
-          ],
-          "ability": "unburden",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "simisage",
-          "level": 65,
-          "moves": [
-            "energy-ball",
-            "rock-slide",
-            "brick-break",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "miracle-seed",
-          "starter": "grass"
-        },
-        {
-          "species": "simisear",
-          "level": 65,
-          "moves": [
-            "flamethrower",
-            "rock-slide",
-            "brick-break",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "charcoal",
-          "starter": "fire"
-        },
-        {
-          "species": "simipour",
-          "level": 65,
-          "moves": [
-            "surf",
-            "rock-slide",
-            "brick-break",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "mystic-water",
-          "starter": "water"
-        },
-        {
-          "species": "unfezant",
-          "level": 65,
-          "moves": [
-            "u-turn",
-            "air-slash",
-            "quick-attack",
-            "facade"
-          ],
-          "ability": "super-luck",
-          "heldItem": "scope-lens"
-        },
-        {
-          "species": "gigalith",
-          "level": 65,
-          "moves": [
-            "giga-impact",
-            "earthquake",
-            "stone-edge",
-            "stealth-rock"
-          ],
-          "ability": "sturdy",
-          "heldItem": "leftovers"
-        },
-        {
-          "species": "haxorus",
-          "level": 65,
-          "moves": [
-            "outrage",
-            "x-scissor",
-            "rock-slide",
-            "surf"
-          ],
-          "ability": "rivalry",
-          "heldItem": "dragon-gem"
-        },
-        {
-          "species": "samurott",
-          "level": 67,
-          "moves": [
-            "hydro-pump",
-            "aqua-jet",
-            "blizzard",
-            "x-scissor"
-          ],
-          "ability": "torrent",
-          "heldItem": "focus-sash",
-          "starter": "fire"
-        },
-        {
-          "species": "serperior",
-          "level": 67,
-          "moves": [
-            "leaf-storm",
-            "leaf-blade",
-            "coil",
-            "dragon-tail"
-          ],
-          "ability": "overgrow",
-          "heldItem": "focus-sash",
-          "starter": "water"
-        },
-        {
-          "species": "emboar",
-          "level": 67,
-          "moves": [
-            "flame-charge",
-            "rollout",
-            "arm-thrust",
-            "smog"
-          ],
-          "ability": "blaze",
-          "heldItem": "focus-sash",
-          "starter": "grass"
-        }
-      ]
-    },
-    {
-      "nzId": "--1",
-      "kind": "gym",
-      "name": "Chili, Cress or Cilan",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-ccc",
-      "team": [
-        {
-          "species": "lillipup",
-          "level": 12,
-          "moves": [
-            "bite",
-            "work-up"
-          ],
-          "ability": "pickup"
-        },
-        {
-          "species": "pansear",
-          "level": 14,
-          "moves": [
-            "incinerate",
-            "work-up"
-          ],
-          "ability": "gluttony",
-          "starter": "grass"
-        },
-        {
-          "species": "panpour",
-          "level": 14,
-          "moves": [
-            "water-gun",
-            "work-up"
-          ],
-          "ability": "gluttony",
-          "starter": "fire"
-        },
-        {
-          "species": "pansage",
-          "level": 14,
-          "moves": [
-            "vine-whip",
-            "work-up"
-          ],
-          "ability": "gluttony",
-          "starter": "water"
-        }
-      ]
-    },
-    {
-      "nzId": "--2",
-      "kind": "gym",
-      "name": "Lenora",
-      "specialty": "normal",
-      "imageUrl": "/leaders/blwh-lenora",
-      "team": [
-        {
-          "species": "herdier",
-          "level": 18,
-          "moves": [
-            "take-down",
-            "bite",
-            "retaliate",
-            "leer"
-          ],
-          "ability": "intimidate"
-        },
-        {
-          "species": "watchog",
-          "level": 20,
-          "moves": [
-            "leer",
-            "crunch",
-            "retaliate",
-            "hypnosis"
-          ],
-          "ability": "illuminate"
-        }
-      ]
-    },
-    {
-      "nzId": "--3",
-      "kind": "gym",
-      "name": "Burgh",
-      "specialty": "bug",
-      "imageUrl": "/leaders/blwh-burgh",
-      "team": [
-        {
-          "species": "whirlipede",
-          "level": 21,
-          "moves": [
-            "poison-tail",
-            "struggle-bug",
-            "screech",
-            "pursuit"
-          ],
-          "ability": "swarm"
-        },
-        {
-          "species": "dwebble",
-          "level": 21,
-          "moves": [
-            "smack-down",
-            "struggle-bug",
-            "sand-attack",
-            "feint-attack"
-          ],
-          "ability": "shell-armor"
-        },
-        {
-          "species": "leavanny",
-          "level": 23,
-          "moves": [
-            "razor-leaf",
-            "protect",
-            "string-shot",
-            "struggle-bug"
-          ],
-          "ability": "swarm"
-        }
-      ]
-    },
-    {
-      "nzId": "--4",
-      "kind": "gym",
-      "name": "Elesa",
-      "specialty": "electric",
-      "imageUrl": "/leaders/blwh-elesa",
-      "team": [
-        {
-          "species": "emolga",
-          "level": 25,
-          "moves": [
-            "volt-switch",
-            "aerial-ace",
-            "pursuit",
-            "quick-attack"
-          ],
-          "ability": "static"
-        },
-        {
-          "species": "emolga",
-          "level": 25,
-          "moves": [
-            "volt-switch",
-            "aerial-ace",
-            "pursuit",
-            "quick-attack"
-          ],
-          "ability": "static"
-        },
-        {
-          "species": "zebstrika",
-          "level": 27,
-          "moves": [
-            "flame-charge",
-            "spark",
-            "volt-switch",
-            "quick-attack"
-          ],
-          "ability": "lightning-rod"
-        }
-      ]
-    },
-    {
-      "nzId": "--5",
-      "kind": "gym",
-      "name": "Clay",
-      "specialty": "ground",
-      "imageUrl": "/leaders/blwh-clay",
-      "team": [
-        {
-          "species": "krokorok",
-          "level": 29,
-          "moves": [
-            "swagger",
-            "crunch",
-            "bulldoze",
-            "torment"
-          ],
-          "ability": "moxie"
-        },
-        {
-          "species": "palpitoad",
-          "level": 29,
-          "moves": [
-            "aqua-ring",
-            "bulldoze",
-            "muddy-water",
-            "bubble-beam"
-          ],
-          "ability": "swift-swim"
-        },
-        {
-          "species": "excadrill",
-          "level": 31,
-          "moves": [
-            "hone-claws",
-            "slash",
-            "rock-slide",
-            "bulldoze"
-          ],
-          "ability": "sand-rush"
-        }
-      ]
-    },
-    {
-      "nzId": "--6",
-      "kind": "gym",
-      "name": "Skyla",
-      "specialty": "flying",
-      "imageUrl": "/leaders/blwh-skyla",
-      "team": [
-        {
-          "species": "swoobat",
-          "level": 33,
-          "moves": [
-            "amnesia",
-            "heart-stamp",
-            "acrobatics",
-            "assurance"
-          ],
-          "ability": "unaware"
-        },
-        {
-          "species": "unfezant",
-          "level": 33,
-          "moves": [
-            "quick-attack",
-            "razor-wind",
-            "air-slash",
-            "leer"
-          ],
-          "ability": "big-pecks"
-        },
-        {
-          "species": "swanna",
-          "level": 35,
-          "moves": [
-            "aqua-ring",
-            "aerial-ace",
-            "air-slash",
-            "bubble-beam"
-          ],
-          "ability": "keen-eye"
-        }
-      ]
-    },
-    {
-      "nzId": "--7",
-      "kind": "gym",
-      "name": "Brycen",
-      "specialty": "ice",
-      "imageUrl": "/leaders/blwh-brycen",
-      "team": [
-        {
-          "species": "vanillish",
-          "level": 37,
-          "moves": [
-            "frost-breath",
-            "acid-armor",
-            "astonish",
-            "mirror-shot"
-          ],
-          "ability": "ice-body"
-        },
-        {
-          "species": "beartic",
-          "level": 39,
-          "moves": [
-            "swagger",
-            "icicle-crash",
-            "slash",
-            "brine"
-          ],
-          "ability": "snow-cloak"
-        },
-        {
-          "species": "cryogonal",
-          "level": 37,
-          "moves": [
-            "aurora-beam",
-            "reflect",
-            "frost-breath",
-            "rapid-spin"
-          ],
-          "ability": "levitate"
-        }
-      ]
-    },
-    {
-      "nzId": "--8a",
-      "kind": "boss",
-      "name": "Drayden",
-      "specialty": "dragon",
-      "imageUrl": "/leaders/blwh-drayden",
-      "team": [
-        {
-          "species": "fraxure",
-          "level": 41,
-          "moves": [
-            "dragon-tail",
-            "dragon-dance",
-            "assurance",
-            "dragon-rage"
-          ],
-          "ability": "rivalry"
-        },
-        {
-          "species": "druddigon",
-          "level": 41,
-          "moves": [
-            "night-slash",
-            "revenge",
-            "dragon-tail",
-            "chip-away"
-          ],
-          "ability": "rough-skin"
-        },
-        {
-          "species": "haxorus",
-          "level": 43,
-          "moves": [
-            "dragon-tail",
-            "dragon-dance",
-            "slash",
-            "assurance"
-          ],
-          "ability": "mold-breaker"
-        }
-      ]
-    },
-    {
-      "nzId": "--8b",
-      "kind": "boss",
-      "name": "Iris",
-      "specialty": "dragon",
-      "imageUrl": "/leaders/blwh-iris",
-      "team": [
-        {
-          "species": "fraxure",
-          "level": 41,
-          "moves": [
-            "dragon-tail",
-            "dragon-dance",
-            "assurance",
-            "dragon-rage"
-          ],
-          "ability": "rivalry"
-        },
-        {
-          "species": "druddigon",
-          "level": 41,
-          "moves": [
-            "night-slash",
-            "revenge",
-            "dragon-tail",
-            "chip-away"
-          ],
-          "ability": "rough-skin"
-        },
-        {
-          "species": "haxorus",
-          "level": 43,
-          "moves": [
-            "dragon-tail",
-            "dragon-dance",
-            "slash",
-            "assurance"
-          ],
-          "ability": "mold-breaker"
         }
       ]
     },
@@ -17333,6 +16847,372 @@
             "retaliate"
           ],
           "ability": "inner-focus"
+        }
+      ]
+    },
+    {
+      "nzId": "--n5a",
+      "kind": "boss",
+      "name": "N",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-n-2",
+      "team": [
+        {
+          "species": "zekrom",
+          "level": 52,
+          "moves": [
+            "fusion-bolt",
+            "zen-headbutt",
+            "giga-impact",
+            "light-screen"
+          ],
+          "ability": "teravolt"
+        },
+        {
+          "species": "klinklang",
+          "level": 50,
+          "moves": [
+            "flash-cannon",
+            "metal-sound",
+            "hyper-beam",
+            "thunderbolt"
+          ],
+          "ability": "plus"
+        },
+        {
+          "species": "zoroark",
+          "level": 50,
+          "moves": [
+            "flamethrower",
+            "focus-blast",
+            "night-slash",
+            "retaliate"
+          ],
+          "ability": "illusion"
+        },
+        {
+          "species": "carracosta",
+          "level": 50,
+          "moves": [
+            "stone-edge",
+            "aqua-jet",
+            "crunch",
+            "waterfall"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "archeops",
+          "level": 50,
+          "moves": [
+            "stone-edge",
+            "acrobatics",
+            "dragon-claw",
+            "crunch"
+          ],
+          "ability": "defeatist"
+        },
+        {
+          "species": "vanilluxe",
+          "level": 50,
+          "moves": [
+            "blizzard",
+            "hail",
+            "flash-cannon",
+            "frost-breath"
+          ],
+          "ability": "ice-body"
+        }
+      ],
+      "versions": [
+        "black"
+      ]
+    },
+    {
+      "nzId": "--n5b",
+      "kind": "boss",
+      "name": "N",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-n-2",
+      "team": [
+        {
+          "species": "reshiram",
+          "level": 52,
+          "moves": [
+            "hyper-beam",
+            "fusion-flare",
+            "extrasensory",
+            "reflect"
+          ],
+          "ability": "turboblaze"
+        },
+        {
+          "species": "klinklang",
+          "level": 50,
+          "moves": [
+            "flash-cannon",
+            "metal-sound",
+            "hyper-beam",
+            "thunderbolt"
+          ],
+          "ability": "plus"
+        },
+        {
+          "species": "zoroark",
+          "level": 50,
+          "moves": [
+            "flamethrower",
+            "focus-blast",
+            "night-slash",
+            "retaliate"
+          ],
+          "ability": "illusion"
+        },
+        {
+          "species": "carracosta",
+          "level": 50,
+          "moves": [
+            "stone-edge",
+            "aqua-jet",
+            "crunch",
+            "waterfall"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "archeops",
+          "level": 50,
+          "moves": [
+            "stone-edge",
+            "acrobatics",
+            "dragon-claw",
+            "crunch"
+          ],
+          "ability": "defeatist"
+        },
+        {
+          "species": "vanilluxe",
+          "level": 50,
+          "moves": [
+            "blizzard",
+            "hail",
+            "flash-cannon",
+            "frost-breath"
+          ],
+          "ability": "ice-body"
+        }
+      ],
+      "versions": [
+        "white"
+      ]
+    },
+    {
+      "nzId": "--gh",
+      "kind": "boss",
+      "name": "Ghetsis",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-ghetsis",
+      "team": [
+        {
+          "species": "cofagrigus",
+          "level": 52,
+          "moves": [
+            "toxic",
+            "shadow-ball",
+            "protect",
+            "psychic"
+          ],
+          "ability": "mummy"
+        },
+        {
+          "species": "bouffalant",
+          "level": 52,
+          "moves": [
+            "head-charge",
+            "wild-charge",
+            "earthquake",
+            "poison-jab"
+          ],
+          "ability": "reckless"
+        },
+        {
+          "species": "seismitoad",
+          "level": 52,
+          "moves": [
+            "muddy-water",
+            "rain-dance",
+            "earthquake",
+            "sludge-wave"
+          ],
+          "ability": "swift-swim"
+        },
+        {
+          "species": "bisharp",
+          "level": 52,
+          "moves": [
+            "night-slash",
+            "stone-edge",
+            "x-scissor",
+            "metal-burst"
+          ],
+          "ability": "defiant"
+        },
+        {
+          "species": "eelektross",
+          "level": 52,
+          "moves": [
+            "crunch",
+            "flamethrower",
+            "acrobatics",
+            "wild-charge"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "hydreigon",
+          "level": 54,
+          "moves": [
+            "dragon-pulse",
+            "fire-blast",
+            "surf",
+            "focus-blast"
+          ],
+          "ability": "levitate"
+        }
+      ]
+    },
+    {
+      "nzId": "--c7",
+      "kind": "other",
+      "name": "Cheren",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-cheren",
+      "team": [
+        {
+          "species": "liepard",
+          "level": 65,
+          "moves": [
+            "fake-out",
+            "aerial-ace",
+            "shadow-claw",
+            "night-slash"
+          ],
+          "ability": "unburden",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "simisage",
+          "level": 65,
+          "moves": [
+            "energy-ball",
+            "rock-slide",
+            "brick-break",
+            "payback"
+          ],
+          "ability": "gluttony",
+          "heldItem": "miracle-seed",
+          "starter": "grass"
+        },
+        {
+          "species": "simisear",
+          "level": 65,
+          "moves": [
+            "flamethrower",
+            "rock-slide",
+            "brick-break",
+            "payback"
+          ],
+          "ability": "gluttony",
+          "heldItem": "charcoal",
+          "starter": "fire"
+        },
+        {
+          "species": "simipour",
+          "level": 65,
+          "moves": [
+            "surf",
+            "rock-slide",
+            "brick-break",
+            "payback"
+          ],
+          "ability": "gluttony",
+          "heldItem": "mystic-water",
+          "starter": "water"
+        },
+        {
+          "species": "unfezant",
+          "level": 65,
+          "moves": [
+            "u-turn",
+            "air-slash",
+            "quick-attack",
+            "facade"
+          ],
+          "ability": "super-luck",
+          "heldItem": "scope-lens"
+        },
+        {
+          "species": "gigalith",
+          "level": 65,
+          "moves": [
+            "giga-impact",
+            "earthquake",
+            "stone-edge",
+            "stealth-rock"
+          ],
+          "ability": "sturdy",
+          "heldItem": "leftovers"
+        },
+        {
+          "species": "haxorus",
+          "level": 65,
+          "moves": [
+            "outrage",
+            "x-scissor",
+            "rock-slide",
+            "surf"
+          ],
+          "ability": "rivalry",
+          "heldItem": "dragon-gem"
+        },
+        {
+          "species": "samurott",
+          "level": 67,
+          "moves": [
+            "hydro-pump",
+            "aqua-jet",
+            "blizzard",
+            "x-scissor"
+          ],
+          "ability": "torrent",
+          "heldItem": "focus-sash",
+          "starter": "fire"
+        },
+        {
+          "species": "serperior",
+          "level": 67,
+          "moves": [
+            "leaf-storm",
+            "leaf-blade",
+            "coil",
+            "dragon-tail"
+          ],
+          "ability": "overgrow",
+          "heldItem": "focus-sash",
+          "starter": "water"
+        },
+        {
+          "species": "emboar",
+          "level": 67,
+          "moves": [
+            "flame-charge",
+            "rollout",
+            "arm-thrust",
+            "smog"
+          ],
+          "ability": "blaze",
+          "heldItem": "focus-sash",
+          "starter": "grass"
         }
       ]
     },
@@ -17712,6 +17592,83 @@
       ]
     },
     {
+      "nzId": "--morimoto",
+      "kind": "boss",
+      "name": "Morimoto",
+      "specialty": "",
+      "team": [
+        {
+          "species": "liepard",
+          "level": 75,
+          "moves": [
+            "fake-out",
+            "grass-knot",
+            "night-slash",
+            "sucker-punch"
+          ],
+          "ability": "limber"
+        },
+        {
+          "species": "simisear",
+          "level": 75,
+          "moves": [
+            "flamethrower",
+            "acrobatics",
+            "crunch",
+            "payback"
+          ],
+          "ability": "gluttony",
+          "heldItem": "petaya-berry"
+        },
+        {
+          "species": "simipour",
+          "level": 75,
+          "moves": [
+            "surf",
+            "acrobatics",
+            "crunch",
+            "payback"
+          ],
+          "ability": "gluttony",
+          "heldItem": "petaya-berry"
+        },
+        {
+          "species": "simisage",
+          "level": 75,
+          "moves": [
+            "energy-ball",
+            "acrobatics",
+            "crunch",
+            "payback"
+          ],
+          "ability": "gluttony",
+          "heldItem": "petaya-berry"
+        },
+        {
+          "species": "swoobat",
+          "level": 75,
+          "moves": [
+            "air-slash",
+            "endeavor",
+            "psychic",
+            "psyshock"
+          ],
+          "ability": "unaware"
+        },
+        {
+          "species": "zebstrika",
+          "level": 77,
+          "moves": [
+            "pursuit",
+            "giga-impact",
+            "flame-charge",
+            "wild-charge"
+          ],
+          "ability": "lightning-rod"
+        }
+      ]
+    },
+    {
       "nzId": "--cc",
       "kind": "boss",
       "name": "Cynthia",
@@ -17789,6 +17746,395 @@
   ],
   "b2w2": [
     {
+      "nzId": "--r1",
+      "kind": "rival",
+      "name": "Hugh",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-hugh",
+      "team": [
+        {
+          "species": "tepig",
+          "level": 5,
+          "moves": [
+            "tackle",
+            "tail-whip"
+          ],
+          "ability": "blaze",
+          "starter": "grass"
+        },
+        {
+          "species": "oshawott",
+          "level": 5,
+          "moves": [
+            "tackle",
+            "tail-whip"
+          ],
+          "ability": "torrent",
+          "starter": "fire"
+        },
+        {
+          "species": "snivy",
+          "level": 5,
+          "moves": [
+            "tackle",
+            "leer"
+          ],
+          "ability": "overgrow",
+          "starter": "water"
+        }
+      ]
+    },
+    {
+      "nzId": "--r2",
+      "kind": "rival",
+      "name": "Hugh",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-hugh",
+      "team": [
+        {
+          "species": "tepig",
+          "level": 8,
+          "moves": [
+            "tackle",
+            "tail-whip"
+          ],
+          "ability": "blaze",
+          "starter": "grass"
+        },
+        {
+          "species": "oshawott",
+          "level": 8,
+          "moves": [
+            "tackle",
+            "tail-whip"
+          ],
+          "ability": "torrent",
+          "starter": "fire"
+        },
+        {
+          "species": "snivy",
+          "level": 8,
+          "moves": [
+            "tackle",
+            "leer"
+          ],
+          "ability": "overgrow",
+          "starter": "water"
+        }
+      ]
+    },
+    {
+      "nzId": "--1n",
+      "kind": "gym",
+      "name": "Cheren",
+      "specialty": "normal",
+      "imageUrl": "/leaders/blwh-cheren-boss",
+      "team": [
+        {
+          "species": "patrat",
+          "level": 11,
+          "moves": [
+            "tackle",
+            "work-up",
+            "bite"
+          ],
+          "ability": "keen-eye"
+        },
+        {
+          "species": "lillipup",
+          "level": 13,
+          "moves": [
+            "tackle",
+            "work-up",
+            "bite"
+          ],
+          "ability": "vital-spirit"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--1c",
+      "kind": "gym",
+      "name": "Cheren",
+      "specialty": "normal",
+      "imageUrl": "/leaders/blwh-cheren-boss",
+      "team": [
+        {
+          "species": "patrat",
+          "level": 12,
+          "moves": [
+            "tackle",
+            "work-up",
+            "bite",
+            "detect"
+          ],
+          "ability": "keen-eye"
+        },
+        {
+          "species": "pidove",
+          "level": 12,
+          "moves": [
+            "quick-attack",
+            "work-up",
+            "leer",
+            "tackle"
+          ],
+          "ability": "super-luck"
+        },
+        {
+          "species": "lillipup",
+          "level": 14,
+          "moves": [
+            "tackle",
+            "work-up",
+            "bite",
+            "helping-hand"
+          ],
+          "ability": "vital-spirit",
+          "heldItem": "oran-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
+      "nzId": "--2n",
+      "kind": "gym",
+      "name": "Roxie",
+      "specialty": "poison",
+      "imageUrl": "/leaders/blwh-roxie",
+      "team": [
+        {
+          "species": "koffing",
+          "level": 16,
+          "moves": [
+            "assurance",
+            "tackle",
+            "smog"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "whirlipede",
+          "level": 18,
+          "moves": [
+            "venoshock",
+            "poison-sting",
+            "protect",
+            "pursuit"
+          ],
+          "ability": "poison-point"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--2c",
+      "kind": "gym",
+      "name": "Roxie",
+      "specialty": "poison",
+      "imageUrl": "/leaders/blwh-roxie",
+      "team": [
+        {
+          "species": "koffing",
+          "level": 17,
+          "moves": [
+            "assurance",
+            "tackle",
+            "smog",
+            "venoshock"
+          ],
+          "ability": "levitate",
+          "heldItem": "oran-berry"
+        },
+        {
+          "species": "grimer",
+          "level": 17,
+          "moves": [
+            "venoshock",
+            "mud-slap",
+            "poison-gas",
+            "disable"
+          ],
+          "ability": "stench"
+        },
+        {
+          "species": "whirlipede",
+          "level": 19,
+          "moves": [
+            "venoshock",
+            "poison-sting",
+            "protect",
+            "rollout"
+          ],
+          "ability": "poison-point",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
+      "nzId": "--gf1",
+      "kind": "other",
+      "name": "Morimoto",
+      "specialty": "",
+      "team": [
+        {
+          "species": "pansage",
+          "level": 14,
+          "moves": [
+            "vine-whip",
+            "lick",
+            "fury-swipes"
+          ],
+          "ability": "gluttony",
+          "heldItem": "oran-berry"
+        },
+        {
+          "species": "pansear",
+          "level": 14,
+          "moves": [
+            "incinerate",
+            "lick",
+            "fury-swipes"
+          ],
+          "ability": "gluttony",
+          "heldItem": "oran-berry"
+        },
+        {
+          "species": "panpour",
+          "level": 14,
+          "moves": [
+            "water-gun",
+            "lick",
+            "fury-swipes"
+          ],
+          "ability": "gluttony",
+          "heldItem": "oran-berry"
+        }
+      ]
+    },
+    {
+      "nzId": "--gf2",
+      "kind": "other",
+      "name": "Nishino",
+      "specialty": "",
+      "team": [
+        {
+          "species": "clefairy",
+          "level": 16,
+          "moves": [
+            "growl",
+            "double-slap",
+            "follow-me",
+            "encore"
+          ],
+          "ability": "cute-charm",
+          "heldItem": "leftovers"
+        }
+      ]
+    },
+    {
+      "nzId": "--3n",
+      "kind": "gym",
+      "name": "Burgh",
+      "specialty": "bug",
+      "imageUrl": "/leaders/blwh-burgh",
+      "team": [
+        {
+          "species": "dwebble",
+          "level": 22,
+          "moves": [
+            "rock-polish",
+            "smack-down",
+            "feint-attack",
+            "struggle-bug"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "swadloon",
+          "level": 22,
+          "moves": [
+            "string-shot",
+            "struggle-bug",
+            "protect",
+            "razor-leaf"
+          ],
+          "ability": "leaf-guard"
+        },
+        {
+          "species": "leavanny",
+          "level": 24,
+          "moves": [
+            "cut",
+            "razor-leaf",
+            "string-shot",
+            "struggle-bug"
+          ],
+          "ability": "swarm",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--3c",
+      "kind": "gym",
+      "name": "Burgh",
+      "specialty": "bug",
+      "imageUrl": "/leaders/blwh-burgh",
+      "team": [
+        {
+          "species": "dwebble",
+          "level": 24,
+          "moves": [
+            "rock-polish",
+            "rock-blast",
+            "feint-attack",
+            "struggle-bug"
+          ],
+          "ability": "sturdy",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "shelmet",
+          "level": 24,
+          "moves": [
+            "acid",
+            "curse",
+            "mega-drain",
+            "struggle-bug"
+          ],
+          "ability": "shell-armor"
+        },
+        {
+          "species": "karrablast",
+          "level": 24,
+          "moves": [
+            "endure",
+            "headbutt",
+            "aerial-ace",
+            "struggle-bug"
+          ],
+          "ability": "shed-skin"
+        },
+        {
+          "species": "leavanny",
+          "level": 26,
+          "moves": [
+            "grass-whistle",
+            "razor-leaf",
+            "aerial-ace",
+            "struggle-bug"
+          ],
+          "ability": "swarm",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
       "nzId": "--col1",
       "kind": "boss",
       "name": "Colress",
@@ -17818,7 +18164,7 @@
       ]
     },
     {
-      "nzId": "--col3",
+      "nzId": "--col2",
       "kind": "boss",
       "name": "Colress",
       "specialty": "steel",
@@ -17826,66 +18172,213 @@
       "team": [
         {
           "species": "magneton",
-          "level": 50,
+          "level": 25,
           "moves": [
             "thunder-wave",
-            "volt-switch",
-            "tri-attack",
-            "flash-cannon"
-          ],
-          "ability": "sturdy",
-          "heldItem": "eviolite"
-        },
-        {
-          "species": "beheeyem",
-          "level": 50,
-          "moves": [
-            "psychic",
-            "calm-mind",
-            "energy-ball",
-            "recover"
-          ],
-          "ability": "synchronize"
-        },
-        {
-          "species": "metang",
-          "level": 50,
-          "moves": [
-            "meteor-mash",
-            "rock-slide",
-            "agility",
-            "zen-headbutt"
-          ],
-          "ability": "clear-body"
-        },
-        {
-          "species": "magnezone",
-          "level": 50,
-          "moves": [
-            "discharge",
-            "thunder-wave",
-            "flash-cannon",
-            "explosion"
+            "thunder-shock",
+            "supersonic",
+            "mirror-shot"
           ],
           "ability": "sturdy"
         },
         {
-          "species": "klinklang",
-          "level": 52,
+          "species": "elgyem",
+          "level": 25,
           "moves": [
-            "shift-gear",
-            "gear-grind",
-            "thunderbolt",
-            "giga-impact"
+            "growl",
+            "headbutt",
+            "psybeam",
+            "heal-block"
           ],
-          "ability": "plus",
-          "heldItem": "air-balloon"
+          "ability": "telepathy"
+        },
+        {
+          "species": "klink",
+          "level": 25,
+          "moves": [
+            "charge",
+            "thunder-shock",
+            "gear-grind",
+            "bind"
+          ],
+          "ability": "plus"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
+      "nzId": "--subway",
+      "kind": "other",
+      "name": "Ingo & Emmet",
+      "specialty": "",
+      "team": [
+        {
+          "species": "gurdurr",
+          "level": 26,
+          "moves": [
+            "wake-up-slap",
+            "low-kick",
+            "rock-throw",
+            "chip-away"
+          ],
+          "ability": "sheer-force"
+        },
+        {
+          "species": "boldore",
+          "level": 26,
+          "moves": [
+            "iron-defense",
+            "mud-slap",
+            "power-gem",
+            "smack-down"
+          ],
+          "ability": "sturdy"
+        }
+      ]
+    },
+    {
+      "nzId": "--4n",
+      "kind": "gym",
+      "name": "Elesa",
+      "specialty": "electric",
+      "imageUrl": "/leaders/blwh-elesa-2",
+      "team": [
+        {
+          "species": "emolga",
+          "level": 28,
+          "moves": [
+            "quick-attack",
+            "pursuit",
+            "volt-switch"
+          ],
+          "ability": "static"
+        },
+        {
+          "species": "flaaffy",
+          "level": 28,
+          "moves": [
+            "thunder-wave",
+            "volt-switch",
+            "take-down"
+          ],
+          "ability": "static"
+        },
+        {
+          "species": "zebstrika",
+          "level": 30,
+          "moves": [
+            "volt-switch",
+            "pursuit",
+            "flame-charge",
+            "quick-attack"
+          ],
+          "ability": "motor-drive",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--4c",
+      "kind": "gym",
+      "name": "Elesa",
+      "specialty": "electric",
+      "imageUrl": "/leaders/blwh-elesa-2",
+      "team": [
+        {
+          "species": "emolga",
+          "level": 30,
+          "moves": [
+            "quick-attack",
+            "pursuit",
+            "aerial-ace",
+            "volt-switch"
+          ],
+          "ability": "static",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "flaaffy",
+          "level": 30,
+          "moves": [
+            "thunder-wave",
+            "volt-switch",
+            "confuse-ray",
+            "take-down"
+          ],
+          "ability": "static"
+        },
+        {
+          "species": "joltik",
+          "level": 30,
+          "moves": [
+            "thunder-wave",
+            "volt-switch",
+            "energy-ball",
+            "x-scissor"
+          ],
+          "ability": "unnerve"
+        },
+        {
+          "species": "zebstrika",
+          "level": 32,
+          "moves": [
+            "volt-switch",
+            "pursuit",
+            "flame-charge",
+            "stomp"
+          ],
+          "ability": "motor-drive",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
+      "nzId": "--charles",
+      "kind": "other",
+      "name": "Charles",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-charles",
+      "team": [
+        {
+          "species": "sigilyph",
+          "level": 26,
+          "moves": [
+            "air-cutter",
+            "whirlwind",
+            "psybeam",
+            "light-screen"
+          ],
+          "ability": "magic-guard"
+        },
+        {
+          "species": "archen",
+          "level": 26,
+          "moves": [
+            "pluck",
+            "agility",
+            "ancient-power",
+            "quick-guard"
+          ],
+          "ability": "defeatist"
+        },
+        {
+          "species": "tirtouga",
+          "level": 26,
+          "moves": [
+            "wide-guard",
+            "ancient-power",
+            "aqua-jet",
+            "crunch"
+          ],
+          "ability": "solid-rock"
         }
       ]
     },
     {
       "nzId": "--rood",
-      "kind": "boss",
+      "kind": "other",
       "name": "Rood",
       "specialty": "",
       "imageUrl": "/leaders/blwh-rood",
@@ -17911,6 +18404,306 @@
             "attract"
           ],
           "ability": "unaware"
+        }
+      ]
+    },
+    {
+      "nzId": "--5n",
+      "kind": "gym",
+      "name": "Clay",
+      "specialty": "ground",
+      "imageUrl": "/leaders/blwh-clay",
+      "team": [
+        {
+          "species": "krokorok",
+          "level": 31,
+          "moves": [
+            "crunch",
+            "torment",
+            "sand-tomb",
+            "bulldoze"
+          ],
+          "ability": "intimidate"
+        },
+        {
+          "species": "sandslash",
+          "level": 31,
+          "moves": [
+            "bulldoze",
+            "rollout",
+            "crush-claw",
+            "fury-cutter"
+          ],
+          "ability": "sand-veil"
+        },
+        {
+          "species": "excadrill",
+          "level": 33,
+          "moves": [
+            "slash",
+            "bulldoze",
+            "metal-claw",
+            "rock-slide"
+          ],
+          "ability": "sand-force",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--5c",
+      "kind": "gym",
+      "name": "Clay",
+      "specialty": "ground",
+      "imageUrl": "/leaders/blwh-clay",
+      "team": [
+        {
+          "species": "krokorok",
+          "level": 34,
+          "moves": [
+            "crunch",
+            "torment",
+            "sandstorm",
+            "bulldoze"
+          ],
+          "ability": "intimidate",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "sandslash",
+          "level": 34,
+          "moves": [
+            "bulldoze",
+            "rock-slide",
+            "crush-claw",
+            "hone-claws"
+          ],
+          "ability": "sand-veil"
+        },
+        {
+          "species": "onix",
+          "level": 34,
+          "moves": [
+            "explosion",
+            "bulldoze",
+            "rock-polish",
+            "rock-slide"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "excadrill",
+          "level": 36,
+          "moves": [
+            "slash",
+            "bulldoze",
+            "metal-claw",
+            "rock-slide"
+          ],
+          "ability": "sand-force",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
+      "nzId": "--6n",
+      "kind": "gym",
+      "name": "Skyla",
+      "specialty": "flying",
+      "imageUrl": "/leaders/blwh-skyla",
+      "team": [
+        {
+          "species": "swoobat",
+          "level": 37,
+          "moves": [
+            "heart-stamp",
+            "attract",
+            "acrobatics",
+            "assurance"
+          ],
+          "ability": "unaware"
+        },
+        {
+          "species": "skarmory",
+          "level": 37,
+          "moves": [
+            "aerial-ace",
+            "steel-wing",
+            "fury-attack",
+            "agility"
+          ],
+          "ability": "sturdy",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "swanna",
+          "level": 39,
+          "moves": [
+            "roost",
+            "feather-dance",
+            "air-slash",
+            "bubble-beam"
+          ],
+          "ability": "big-pecks",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--6c",
+      "kind": "gym",
+      "name": "Skyla",
+      "specialty": "flying",
+      "imageUrl": "/leaders/blwh-skyla",
+      "team": [
+        {
+          "species": "swoobat",
+          "level": 40,
+          "moves": [
+            "psychic",
+            "acrobatics",
+            "energy-ball",
+            "attract"
+          ],
+          "ability": "unaware"
+        },
+        {
+          "species": "skarmory",
+          "level": 40,
+          "moves": [
+            "aerial-ace",
+            "steel-wing",
+            "x-scissor",
+            "agility"
+          ],
+          "ability": "sturdy",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "sigilyph",
+          "level": 40,
+          "moves": [
+            "psychic",
+            "hypnosis",
+            "air-cutter",
+            "flash-cannon"
+          ],
+          "ability": "magic-guard"
+        },
+        {
+          "species": "swanna",
+          "level": 42,
+          "moves": [
+            "roost",
+            "feather-dance",
+            "air-slash",
+            "surf"
+          ],
+          "ability": "big-pecks",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
+      "nzId": "--r4",
+      "kind": "rival",
+      "name": "Hugh",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-hugh",
+      "team": [
+        {
+          "species": "unfezant",
+          "level": 39,
+          "moves": [
+            "taunt",
+            "air-slash",
+            "razor-wind",
+            "detect"
+          ],
+          "ability": "super-luck",
+          "heldItem": "scope-lens"
+        },
+        {
+          "species": "simipour",
+          "level": 39,
+          "moves": [
+            "scald",
+            "leer",
+            "lick",
+            "fury-swipes"
+          ],
+          "ability": "gluttony",
+          "heldItem": "mystic-water",
+          "starter": "grass"
+        },
+        {
+          "species": "simisage",
+          "level": 39,
+          "moves": [
+            "seed-bomb",
+            "leer",
+            "lick",
+            "fury-swipes"
+          ],
+          "ability": "gluttony",
+          "heldItem": "miracle-seed",
+          "starter": "fire"
+        },
+        {
+          "species": "simisear",
+          "level": 39,
+          "moves": [
+            "flame-burst",
+            "leer",
+            "lick",
+            "fury-swipes"
+          ],
+          "ability": "gluttony",
+          "heldItem": "charcoal",
+          "starter": "water"
+        },
+        {
+          "species": "emboar",
+          "level": 41,
+          "moves": [
+            "take-down",
+            "assurance",
+            "heat-crash",
+            "rollout"
+          ],
+          "ability": "blaze",
+          "heldItem": "charcoal",
+          "starter": "grass"
+        },
+        {
+          "species": "samurott",
+          "level": 41,
+          "moves": [
+            "aqua-jet",
+            "encore",
+            "revenge",
+            "slash"
+          ],
+          "ability": "torrent",
+          "heldItem": "mystic-water",
+          "starter": "fire"
+        },
+        {
+          "species": "serperior",
+          "level": 41,
+          "moves": [
+            "coil",
+            "leaf-blade",
+            "mega-drain",
+            "slam"
+          ],
+          "ability": "overgrow",
+          "heldItem": "miracle-seed",
+          "starter": "water"
         }
       ]
     },
@@ -17968,6 +18761,106 @@
       ]
     },
     {
+      "nzId": "--7n",
+      "kind": "gym",
+      "name": "Drayden",
+      "specialty": "dragon",
+      "imageUrl": "/leaders/blwh-drayden",
+      "team": [
+        {
+          "species": "druddigon",
+          "level": 46,
+          "moves": [
+            "revenge",
+            "crunch",
+            "slash",
+            "dragon-tail"
+          ],
+          "ability": "sheer-force"
+        },
+        {
+          "species": "flygon",
+          "level": 46,
+          "moves": [
+            "rock-slide",
+            "dragon-tail",
+            "crunch",
+            "earth-power"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "haxorus",
+          "level": 48,
+          "moves": [
+            "dragon-dance",
+            "dragon-tail",
+            "slash",
+            "assurance"
+          ],
+          "ability": "mold-breaker",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--7c",
+      "kind": "gym",
+      "name": "Drayden",
+      "specialty": "dragon",
+      "imageUrl": "/leaders/blwh-drayden",
+      "team": [
+        {
+          "species": "druddigon",
+          "level": 50,
+          "moves": [
+            "revenge",
+            "crunch",
+            "dragon-tail",
+            "rock-slide"
+          ],
+          "ability": "sheer-force",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "flygon",
+          "level": 50,
+          "moves": [
+            "rock-slide",
+            "dragon-tail",
+            "crunch",
+            "earth-power"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "altaria",
+          "level": 50,
+          "moves": [
+            "cotton-guard",
+            "fire-blast",
+            "sing",
+            "dragon-pulse"
+          ],
+          "ability": "natural-cure"
+        },
+        {
+          "species": "haxorus",
+          "level": 52,
+          "moves": [
+            "dragon-dance",
+            "dragon-tail",
+            "x-scissor",
+            "shadow-claw"
+          ],
+          "ability": "mold-breaker",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
+    },
+    {
       "nzId": "--zinz2",
       "kind": "boss",
       "name": "Zinzolin",
@@ -18008,6 +18901,148 @@
           "ability": "pressure"
         }
       ]
+    },
+    {
+      "nzId": "--shad",
+      "kind": "boss",
+      "name": "Shadow",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-shadow",
+      "team": [
+        {
+          "species": "pawniard",
+          "level": 46,
+          "moves": [
+            "metal-claw",
+            "feint-attack",
+            "slash",
+            "scary-face"
+          ],
+          "ability": "defiant"
+        },
+        {
+          "species": "pawniard",
+          "level": 46,
+          "moves": [
+            "metal-claw",
+            "feint-attack",
+            "slash",
+            "scary-face"
+          ],
+          "ability": "inner-focus"
+        },
+        {
+          "species": "absol",
+          "level": 48,
+          "moves": [
+            "swords-dance",
+            "slash",
+            "night-slash",
+            "future-sight"
+          ],
+          "ability": "super-luck"
+        }
+      ]
+    },
+    {
+      "nzId": "--8n",
+      "kind": "gym",
+      "name": "Marlon",
+      "specialty": "water",
+      "imageUrl": "/leaders/blwh-marlon",
+      "team": [
+        {
+          "species": "carracosta",
+          "level": 49,
+          "moves": [
+            "smack-down",
+            "shell-smash",
+            "scald",
+            "crunch"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "wailord",
+          "level": 49,
+          "moves": [
+            "scald",
+            "amnesia",
+            "rollout",
+            "bounce"
+          ],
+          "ability": "water-veil"
+        },
+        {
+          "species": "jellicent",
+          "level": 51,
+          "moves": [
+            "brine",
+            "scald",
+            "recover",
+            "ominous-wind"
+          ],
+          "ability": "cursed-body",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--8c",
+      "kind": "gym",
+      "name": "Marlon",
+      "specialty": "water",
+      "imageUrl": "/leaders/blwh-marlon",
+      "team": [
+        {
+          "species": "wailord",
+          "level": 53,
+          "moves": [
+            "scald",
+            "rain-dance",
+            "ice-beam",
+            "earthquake"
+          ],
+          "ability": "water-veil"
+        },
+        {
+          "species": "carracosta",
+          "level": 53,
+          "moves": [
+            "rock-slide",
+            "shell-smash",
+            "scald",
+            "crunch"
+          ],
+          "ability": "sturdy",
+          "heldItem": "sitrus-berry"
+        },
+        {
+          "species": "mantine",
+          "level": 53,
+          "moves": [
+            "air-slash",
+            "confuse-ray",
+            "ice-beam",
+            "scald"
+          ],
+          "ability": "swift-swim"
+        },
+        {
+          "species": "jellicent",
+          "level": 55,
+          "moves": [
+            "energy-ball",
+            "recover",
+            "scald",
+            "shadow-ball"
+          ],
+          "ability": "cursed-body",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "challenge"
     },
     {
       "nzId": "--zinz3",
@@ -18081,90 +19116,6 @@
             "toxic"
           ],
           "ability": "poison-point"
-        }
-      ]
-    },
-    {
-      "nzId": "--zinz4",
-      "kind": "boss",
-      "name": "Zinzolin",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-zinzolin",
-      "team": [
-        {
-          "species": "cryogonal",
-          "level": 49,
-          "moves": [
-            "slash",
-            "ice-beam",
-            "confuse-ray",
-            "reflect"
-          ],
-          "ability": "levitate"
-        },
-        {
-          "species": "cryogonal",
-          "level": 49,
-          "moves": [
-            "slash",
-            "ice-beam",
-            "confuse-ray",
-            "light-screen"
-          ],
-          "ability": "levitate"
-        },
-        {
-          "species": "weavile",
-          "level": 51,
-          "moves": [
-            "slash",
-            "metal-claw",
-            "night-slash",
-            "ice-shard"
-          ],
-          "ability": "pressure"
-        }
-      ]
-    },
-    {
-      "nzId": "--shad",
-      "kind": "boss",
-      "name": "Shadow",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-shadow",
-      "team": [
-        {
-          "species": "pawniard",
-          "level": 46,
-          "moves": [
-            "metal-claw",
-            "feint-attack",
-            "slash",
-            "scary-face"
-          ],
-          "ability": "defiant"
-        },
-        {
-          "species": "pawniard",
-          "level": 46,
-          "moves": [
-            "metal-claw",
-            "feint-attack",
-            "slash",
-            "scary-face"
-          ],
-          "ability": "inner-focus"
-        },
-        {
-          "species": "absol",
-          "level": 48,
-          "moves": [
-            "swords-dance",
-            "slash",
-            "night-slash",
-            "future-sight"
-          ],
-          "ability": "super-luck"
         }
       ]
     },
@@ -18295,6 +19246,114 @@
       ]
     },
     {
+      "nzId": "--zinz4",
+      "kind": "boss",
+      "name": "Zinzolin",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-zinzolin",
+      "team": [
+        {
+          "species": "cryogonal",
+          "level": 49,
+          "moves": [
+            "slash",
+            "ice-beam",
+            "confuse-ray",
+            "reflect"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "cryogonal",
+          "level": 49,
+          "moves": [
+            "slash",
+            "ice-beam",
+            "confuse-ray",
+            "light-screen"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "weavile",
+          "level": 51,
+          "moves": [
+            "slash",
+            "metal-claw",
+            "night-slash",
+            "ice-shard"
+          ],
+          "ability": "pressure"
+        }
+      ]
+    },
+    {
+      "nzId": "--col3",
+      "kind": "boss",
+      "name": "Colress",
+      "specialty": "steel",
+      "imageUrl": "/leaders/blwh-colress",
+      "team": [
+        {
+          "species": "magneton",
+          "level": 50,
+          "moves": [
+            "thunder-wave",
+            "volt-switch",
+            "tri-attack",
+            "flash-cannon"
+          ],
+          "ability": "sturdy",
+          "heldItem": "eviolite"
+        },
+        {
+          "species": "beheeyem",
+          "level": 50,
+          "moves": [
+            "psychic",
+            "calm-mind",
+            "energy-ball",
+            "recover"
+          ],
+          "ability": "synchronize"
+        },
+        {
+          "species": "metang",
+          "level": 50,
+          "moves": [
+            "meteor-mash",
+            "rock-slide",
+            "agility",
+            "zen-headbutt"
+          ],
+          "ability": "clear-body"
+        },
+        {
+          "species": "magnezone",
+          "level": 50,
+          "moves": [
+            "discharge",
+            "thunder-wave",
+            "flash-cannon",
+            "explosion"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "klinklang",
+          "level": 52,
+          "moves": [
+            "shift-gear",
+            "gear-grind",
+            "thunderbolt",
+            "giga-impact"
+          ],
+          "ability": "plus",
+          "heldItem": "air-balloon"
+        }
+      ]
+    },
+    {
       "nzId": "--ghetsis",
       "kind": "boss",
       "name": "Ghetsis",
@@ -18368,351 +19427,6 @@
           ],
           "ability": "levitate",
           "heldItem": "life-orb"
-        }
-      ]
-    },
-    {
-      "nzId": "--alder",
-      "kind": "boss",
-      "name": "Alder",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-alder",
-      "team": [
-        {
-          "species": "accelgor",
-          "level": 60,
-          "moves": [
-            "focus-blast",
-            "acid-spray",
-            "giga-drain",
-            "bug-buzz"
-          ],
-          "ability": "sticky-hold"
-        },
-        {
-          "species": "escavalier",
-          "level": 60,
-          "moves": [
-            "x-scissor",
-            "swords-dance",
-            "iron-head",
-            "reversal"
-          ],
-          "ability": "shell-armor"
-        },
-        {
-          "species": "bouffalant",
-          "level": 60,
-          "moves": [
-            "wild-charge",
-            "earthquake",
-            "megahorn",
-            "head-charge"
-          ],
-          "ability": "reckless"
-        },
-        {
-          "species": "conkeldurr",
-          "level": 60,
-          "moves": [
-            "stone-edge",
-            "superpower",
-            "earthquake",
-            "poison-jab"
-          ],
-          "ability": "guts"
-        },
-        {
-          "species": "braviary",
-          "level": 60,
-          "moves": [
-            "crush-claw",
-            "superpower",
-            "rock-slide",
-            "aerial-ace"
-          ],
-          "ability": "keen-eye"
-        },
-        {
-          "species": "volcarona",
-          "level": 62,
-          "moves": [
-            "quiver-dance",
-            "silver-wind",
-            "heat-wave",
-            "psychic"
-          ],
-          "ability": "flame-body",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--r1",
-      "kind": "rival",
-      "name": "Hugh",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-hugh",
-      "team": [
-        {
-          "species": "tepig",
-          "level": 5,
-          "moves": [
-            "tackle",
-            "tail-whip"
-          ],
-          "ability": "blaze",
-          "starter": "grass"
-        },
-        {
-          "species": "oshawott",
-          "level": 5,
-          "moves": [
-            "tackle",
-            "tail-whip"
-          ],
-          "ability": "torrent",
-          "starter": "fire"
-        },
-        {
-          "species": "snivy",
-          "level": 5,
-          "moves": [
-            "tackle",
-            "leer"
-          ],
-          "ability": "overgrow",
-          "starter": "water"
-        }
-      ]
-    },
-    {
-      "nzId": "--r2",
-      "kind": "rival",
-      "name": "Hugh",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-hugh",
-      "team": [
-        {
-          "species": "tepig",
-          "level": 8,
-          "moves": [
-            "tackle",
-            "tail-whip"
-          ],
-          "ability": "blaze",
-          "starter": "grass"
-        },
-        {
-          "species": "oshawott",
-          "level": 8,
-          "moves": [
-            "tackle",
-            "tail-whip"
-          ],
-          "ability": "torrent",
-          "starter": "fire"
-        },
-        {
-          "species": "snivy",
-          "level": 8,
-          "moves": [
-            "tackle",
-            "leer"
-          ],
-          "ability": "overgrow",
-          "starter": "water"
-        }
-      ]
-    },
-    {
-      "nzId": "--r3",
-      "kind": "rival",
-      "name": "Hugh",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-hugh",
-      "team": [
-        {
-          "species": "pignite",
-          "level": 25,
-          "moves": [
-            "take-down",
-            "smog",
-            "heat-crash",
-            "rollout"
-          ],
-          "ability": "blaze",
-          "starter": "grass"
-        },
-        {
-          "species": "simipour",
-          "level": 25,
-          "moves": [
-            "scald",
-            "leer",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "starter": "grass"
-        },
-        {
-          "species": "dewott",
-          "level": 25,
-          "moves": [
-            "aqua-jet",
-            "water-pulse",
-            "revenge",
-            "fury-cutter"
-          ],
-          "ability": "torrent",
-          "starter": "fire"
-        },
-        {
-          "species": "simisage",
-          "level": 25,
-          "moves": [
-            "seed-bomb",
-            "leer",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "starter": "fire"
-        },
-        {
-          "species": "servine",
-          "level": 25,
-          "moves": [
-            "leech-seed",
-            "leaf-blade",
-            "mega-drain",
-            "slam"
-          ],
-          "ability": "overgrow",
-          "starter": "water"
-        },
-        {
-          "species": "simisear",
-          "level": 25,
-          "moves": [
-            "flame-burst",
-            "leer",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "starter": "water"
-        },
-        {
-          "species": "tranquill",
-          "level": 25,
-          "moves": [
-            "air-cutter",
-            "roost",
-            "taunt",
-            "detect"
-          ],
-          "ability": "super-luck"
-        }
-      ]
-    },
-    {
-      "nzId": "--r4",
-      "kind": "rival",
-      "name": "Hugh",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-hugh",
-      "team": [
-        {
-          "species": "unfezant",
-          "level": 39,
-          "moves": [
-            "taunt",
-            "air-slash",
-            "razor-wind",
-            "detect"
-          ],
-          "ability": "super-luck",
-          "heldItem": "scope-lens"
-        },
-        {
-          "species": "simipour",
-          "level": 39,
-          "moves": [
-            "scald",
-            "leer",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "mystic-water",
-          "starter": "grass"
-        },
-        {
-          "species": "simisage",
-          "level": 39,
-          "moves": [
-            "seed-bomb",
-            "leer",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "miracle-seed",
-          "starter": "fire"
-        },
-        {
-          "species": "simisear",
-          "level": 39,
-          "moves": [
-            "flame-burst",
-            "leer",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "charcoal",
-          "starter": "water"
-        },
-        {
-          "species": "emboar",
-          "level": 41,
-          "moves": [
-            "take-down",
-            "assurance",
-            "heat-crash",
-            "rollout"
-          ],
-          "ability": "blaze",
-          "heldItem": "charcoal",
-          "starter": "grass"
-        },
-        {
-          "species": "samurott",
-          "level": 41,
-          "moves": [
-            "aqua-jet",
-            "encore",
-            "revenge",
-            "slash"
-          ],
-          "ability": "torrent",
-          "heldItem": "mystic-water",
-          "starter": "fire"
-        },
-        {
-          "species": "serperior",
-          "level": 41,
-          "moves": [
-            "coil",
-            "leaf-blade",
-            "mega-drain",
-            "slam"
-          ],
-          "ability": "overgrow",
-          "heldItem": "miracle-seed",
-          "starter": "water"
         }
       ]
     },
@@ -18827,958 +19541,8 @@
       ]
     },
     {
-      "nzId": "--ch",
-      "kind": "boss",
-      "name": "Cheren",
-      "specialty": "normal",
-      "imageUrl": "/leaders/blwh-cheren-boss",
-      "team": [
-        {
-          "species": "stoutland",
-          "level": 25,
-          "moves": [
-            "tackle",
-            "work-up",
-            "odor-sleuth",
-            "bite"
-          ],
-          "ability": "intimidate"
-        },
-        {
-          "species": "cinccino",
-          "level": 25,
-          "moves": [
-            "sing",
-            "work-up",
-            "wake-up-slap",
-            "bullet-seed"
-          ],
-          "ability": "cute-charm"
-        },
-        {
-          "species": "watchog",
-          "level": 25,
-          "moves": [
-            "confuse-ray",
-            "work-up",
-            "hypnosis",
-            "bite"
-          ],
-          "ability": "illuminate"
-        }
-      ]
-    },
-    {
-      "nzId": "--col2",
-      "kind": "boss",
-      "name": "Colress",
-      "specialty": "steel",
-      "imageUrl": "/leaders/blwh-colress",
-      "team": [
-        {
-          "species": "magneton",
-          "level": 25,
-          "moves": [
-            "thunder-wave",
-            "thunder-shock",
-            "supersonic",
-            "mirror-shot"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "elgyem",
-          "level": 25,
-          "moves": [
-            "growl",
-            "headbutt",
-            "psybeam",
-            "heal-block"
-          ],
-          "ability": "telepathy"
-        },
-        {
-          "species": "klink",
-          "level": 25,
-          "moves": [
-            "charge",
-            "thunder-shock",
-            "gear-grind",
-            "bind"
-          ],
-          "ability": "plus"
-        }
-      ]
-    },
-    {
-      "nzId": "--gf1",
-      "kind": "boss",
-      "name": "Morimoto",
-      "specialty": "",
-      "team": [
-        {
-          "species": "pansage",
-          "level": 14,
-          "moves": [
-            "vine-whip",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "oran-berry"
-        },
-        {
-          "species": "pansear",
-          "level": 14,
-          "moves": [
-            "incinerate",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "oran-berry"
-        },
-        {
-          "species": "panpour",
-          "level": 14,
-          "moves": [
-            "water-gun",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "oran-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--gf2",
-      "kind": "boss",
-      "name": "Nishino",
-      "specialty": "",
-      "team": [
-        {
-          "species": "clefairy",
-          "level": 16,
-          "moves": [
-            "growl",
-            "double-slap",
-            "follow-me",
-            "encore"
-          ],
-          "ability": "cute-charm",
-          "heldItem": "leftovers"
-        }
-      ]
-    },
-    {
-      "nzId": "--subway",
-      "kind": "boss",
-      "name": "Ingo & Emmet",
-      "specialty": "",
-      "team": [
-        {
-          "species": "gurdurr",
-          "level": 26,
-          "moves": [
-            "wake-up-slap",
-            "low-kick",
-            "rock-throw",
-            "chip-away"
-          ],
-          "ability": "sheer-force"
-        },
-        {
-          "species": "boldore",
-          "level": 26,
-          "moves": [
-            "iron-defense",
-            "mud-slap",
-            "power-gem",
-            "smack-down"
-          ],
-          "ability": "sturdy"
-        }
-      ]
-    },
-    {
-      "nzId": "--charles",
-      "kind": "boss",
-      "name": "Charles",
-      "specialty": "",
-      "imageUrl": "/leaders/blwh-charles",
-      "team": [
-        {
-          "species": "sigilyph",
-          "level": 26,
-          "moves": [
-            "air-cutter",
-            "whirlwind",
-            "psybeam",
-            "light-screen"
-          ],
-          "ability": "magic-guard"
-        },
-        {
-          "species": "archen",
-          "level": 26,
-          "moves": [
-            "pluck",
-            "agility",
-            "ancient-power",
-            "quick-guard"
-          ],
-          "ability": "defeatist"
-        },
-        {
-          "species": "tirtouga",
-          "level": 26,
-          "moves": [
-            "wide-guard",
-            "ancient-power",
-            "aqua-jet",
-            "crunch"
-          ],
-          "ability": "solid-rock"
-        }
-      ]
-    },
-    {
-      "nzId": "--1n",
-      "kind": "boss",
-      "name": "Cheren",
-      "specialty": "normal",
-      "imageUrl": "/leaders/blwh-cheren-boss",
-      "team": [
-        {
-          "species": "patrat",
-          "level": 11,
-          "moves": [
-            "tackle",
-            "work-up",
-            "bite"
-          ],
-          "ability": "keen-eye"
-        },
-        {
-          "species": "lillipup",
-          "level": 13,
-          "moves": [
-            "tackle",
-            "work-up",
-            "bite"
-          ],
-          "ability": "vital-spirit"
-        }
-      ]
-    },
-    {
-      "nzId": "--1c",
-      "kind": "boss",
-      "name": "Cheren",
-      "specialty": "normal",
-      "imageUrl": "/leaders/blwh-cheren-boss",
-      "team": [
-        {
-          "species": "patrat",
-          "level": 12,
-          "moves": [
-            "tackle",
-            "work-up",
-            "bite",
-            "detect"
-          ],
-          "ability": "keen-eye"
-        },
-        {
-          "species": "pidove",
-          "level": 12,
-          "moves": [
-            "quick-attack",
-            "work-up",
-            "leer",
-            "tackle"
-          ],
-          "ability": "super-luck"
-        },
-        {
-          "species": "lillipup",
-          "level": 14,
-          "moves": [
-            "tackle",
-            "work-up",
-            "bite",
-            "helping-hand"
-          ],
-          "ability": "vital-spirit",
-          "heldItem": "oran-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--2n",
-      "kind": "boss",
-      "name": "Roxie",
-      "specialty": "poison",
-      "imageUrl": "/leaders/blwh-roxie",
-      "team": [
-        {
-          "species": "koffing",
-          "level": 16,
-          "moves": [
-            "assurance",
-            "tackle",
-            "smog"
-          ],
-          "ability": "levitate"
-        },
-        {
-          "species": "whirlipede",
-          "level": 18,
-          "moves": [
-            "venoshock",
-            "poison-sting",
-            "protect",
-            "pursuit"
-          ],
-          "ability": "poison-point"
-        }
-      ]
-    },
-    {
-      "nzId": "--2c",
-      "kind": "boss",
-      "name": "Roxie",
-      "specialty": "poison",
-      "imageUrl": "/leaders/blwh-roxie",
-      "team": [
-        {
-          "species": "koffing",
-          "level": 17,
-          "moves": [
-            "assurance",
-            "tackle",
-            "smog",
-            "venoshock"
-          ],
-          "ability": "levitate",
-          "heldItem": "oran-berry"
-        },
-        {
-          "species": "grimer",
-          "level": 17,
-          "moves": [
-            "venoshock",
-            "mud-slap",
-            "poison-gas",
-            "disable"
-          ],
-          "ability": "stench"
-        },
-        {
-          "species": "whirlipede",
-          "level": 19,
-          "moves": [
-            "venoshock",
-            "poison-sting",
-            "protect",
-            "rollout"
-          ],
-          "ability": "poison-point",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--3n",
-      "kind": "boss",
-      "name": "Burgh",
-      "specialty": "bug",
-      "imageUrl": "/leaders/blwh-burgh",
-      "team": [
-        {
-          "species": "dwebble",
-          "level": 22,
-          "moves": [
-            "rock-polish",
-            "smack-down",
-            "feint-attack",
-            "struggle-bug"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "swadloon",
-          "level": 22,
-          "moves": [
-            "string-shot",
-            "struggle-bug",
-            "protect",
-            "razor-leaf"
-          ],
-          "ability": "leaf-guard"
-        },
-        {
-          "species": "leavanny",
-          "level": 24,
-          "moves": [
-            "cut",
-            "razor-leaf",
-            "string-shot",
-            "struggle-bug"
-          ],
-          "ability": "swarm",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--3c",
-      "kind": "boss",
-      "name": "Burgh",
-      "specialty": "bug",
-      "imageUrl": "/leaders/blwh-burgh",
-      "team": [
-        {
-          "species": "dwebble",
-          "level": 24,
-          "moves": [
-            "rock-polish",
-            "rock-blast",
-            "feint-attack",
-            "struggle-bug"
-          ],
-          "ability": "sturdy",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "shelmet",
-          "level": 24,
-          "moves": [
-            "acid",
-            "curse",
-            "mega-drain",
-            "struggle-bug"
-          ],
-          "ability": "shell-armor"
-        },
-        {
-          "species": "karrablast",
-          "level": 24,
-          "moves": [
-            "endure",
-            "headbutt",
-            "aerial-ace",
-            "struggle-bug"
-          ],
-          "ability": "shed-skin"
-        },
-        {
-          "species": "leavanny",
-          "level": 26,
-          "moves": [
-            "grass-whistle",
-            "razor-leaf",
-            "aerial-ace",
-            "struggle-bug"
-          ],
-          "ability": "swarm",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--4n",
-      "kind": "boss",
-      "name": "Elesa",
-      "specialty": "electric",
-      "imageUrl": "/leaders/blwh-elesa-2",
-      "team": [
-        {
-          "species": "emolga",
-          "level": 28,
-          "moves": [
-            "quick-attack",
-            "pursuit",
-            "volt-switch"
-          ],
-          "ability": "static"
-        },
-        {
-          "species": "flaaffy",
-          "level": 28,
-          "moves": [
-            "thunder-wave",
-            "volt-switch",
-            "take-down"
-          ],
-          "ability": "static"
-        },
-        {
-          "species": "zebstrika",
-          "level": 30,
-          "moves": [
-            "volt-switch",
-            "pursuit",
-            "flame-charge",
-            "quick-attack"
-          ],
-          "ability": "motor-drive",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--4c",
-      "kind": "boss",
-      "name": "Elesa",
-      "specialty": "electric",
-      "imageUrl": "/leaders/blwh-elesa-2",
-      "team": [
-        {
-          "species": "emolga",
-          "level": 30,
-          "moves": [
-            "quick-attack",
-            "pursuit",
-            "aerial-ace",
-            "volt-switch"
-          ],
-          "ability": "static",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "flaaffy",
-          "level": 30,
-          "moves": [
-            "thunder-wave",
-            "volt-switch",
-            "confuse-ray",
-            "take-down"
-          ],
-          "ability": "static"
-        },
-        {
-          "species": "joltik",
-          "level": 30,
-          "moves": [
-            "thunder-wave",
-            "volt-switch",
-            "energy-ball",
-            "x-scissor"
-          ],
-          "ability": "unnerve"
-        },
-        {
-          "species": "zebstrika",
-          "level": 32,
-          "moves": [
-            "volt-switch",
-            "pursuit",
-            "flame-charge",
-            "stomp"
-          ],
-          "ability": "motor-drive",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--5n",
-      "kind": "boss",
-      "name": "Clay",
-      "specialty": "ground",
-      "imageUrl": "/leaders/blwh-clay",
-      "team": [
-        {
-          "species": "krokorok",
-          "level": 31,
-          "moves": [
-            "crunch",
-            "torment",
-            "sand-tomb",
-            "bulldoze"
-          ],
-          "ability": "intimidate"
-        },
-        {
-          "species": "sandslash",
-          "level": 31,
-          "moves": [
-            "bulldoze",
-            "rollout",
-            "crush-claw",
-            "fury-cutter"
-          ],
-          "ability": "sand-veil"
-        },
-        {
-          "species": "excadrill",
-          "level": 33,
-          "moves": [
-            "slash",
-            "bulldoze",
-            "metal-claw",
-            "rock-slide"
-          ],
-          "ability": "sand-force",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--5c",
-      "kind": "boss",
-      "name": "Clay",
-      "specialty": "ground",
-      "imageUrl": "/leaders/blwh-clay",
-      "team": [
-        {
-          "species": "krokorok",
-          "level": 34,
-          "moves": [
-            "crunch",
-            "torment",
-            "sandstorm",
-            "bulldoze"
-          ],
-          "ability": "intimidate",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "sandslash",
-          "level": 34,
-          "moves": [
-            "bulldoze",
-            "rock-slide",
-            "crush-claw",
-            "hone-claws"
-          ],
-          "ability": "sand-veil"
-        },
-        {
-          "species": "onix",
-          "level": 34,
-          "moves": [
-            "explosion",
-            "bulldoze",
-            "rock-polish",
-            "rock-slide"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "excadrill",
-          "level": 36,
-          "moves": [
-            "slash",
-            "bulldoze",
-            "metal-claw",
-            "rock-slide"
-          ],
-          "ability": "sand-force",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--6n",
-      "kind": "boss",
-      "name": "Skyla",
-      "specialty": "flying",
-      "imageUrl": "/leaders/blwh-skyla",
-      "team": [
-        {
-          "species": "swoobat",
-          "level": 37,
-          "moves": [
-            "heart-stamp",
-            "attract",
-            "acrobatics",
-            "assurance"
-          ],
-          "ability": "unaware"
-        },
-        {
-          "species": "skarmory",
-          "level": 37,
-          "moves": [
-            "aerial-ace",
-            "steel-wing",
-            "fury-attack",
-            "agility"
-          ],
-          "ability": "sturdy",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "swanna",
-          "level": 39,
-          "moves": [
-            "roost",
-            "feather-dance",
-            "air-slash",
-            "bubble-beam"
-          ],
-          "ability": "big-pecks",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--6c",
-      "kind": "boss",
-      "name": "Skyla",
-      "specialty": "flying",
-      "imageUrl": "/leaders/blwh-skyla",
-      "team": [
-        {
-          "species": "swoobat",
-          "level": 40,
-          "moves": [
-            "psychic",
-            "acrobatics",
-            "energy-ball",
-            "attract"
-          ],
-          "ability": "unaware"
-        },
-        {
-          "species": "skarmory",
-          "level": 40,
-          "moves": [
-            "aerial-ace",
-            "steel-wing",
-            "x-scissor",
-            "agility"
-          ],
-          "ability": "sturdy",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "sigilyph",
-          "level": 40,
-          "moves": [
-            "psychic",
-            "hypnosis",
-            "air-cutter",
-            "flash-cannon"
-          ],
-          "ability": "magic-guard"
-        },
-        {
-          "species": "swanna",
-          "level": 42,
-          "moves": [
-            "roost",
-            "feather-dance",
-            "air-slash",
-            "surf"
-          ],
-          "ability": "big-pecks",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--7n",
-      "kind": "boss",
-      "name": "Drayden",
-      "specialty": "dragon",
-      "imageUrl": "/leaders/blwh-drayden",
-      "team": [
-        {
-          "species": "druddigon",
-          "level": 46,
-          "moves": [
-            "revenge",
-            "crunch",
-            "slash",
-            "dragon-tail"
-          ],
-          "ability": "sheer-force"
-        },
-        {
-          "species": "flygon",
-          "level": 46,
-          "moves": [
-            "rock-slide",
-            "dragon-tail",
-            "crunch",
-            "earth-power"
-          ],
-          "ability": "levitate"
-        },
-        {
-          "species": "haxorus",
-          "level": 48,
-          "moves": [
-            "dragon-dance",
-            "dragon-tail",
-            "slash",
-            "assurance"
-          ],
-          "ability": "mold-breaker",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--7c",
-      "kind": "boss",
-      "name": "Drayden",
-      "specialty": "dragon",
-      "imageUrl": "/leaders/blwh-drayden",
-      "team": [
-        {
-          "species": "druddigon",
-          "level": 50,
-          "moves": [
-            "revenge",
-            "crunch",
-            "dragon-tail",
-            "rock-slide"
-          ],
-          "ability": "sheer-force",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "flygon",
-          "level": 50,
-          "moves": [
-            "rock-slide",
-            "dragon-tail",
-            "crunch",
-            "earth-power"
-          ],
-          "ability": "levitate"
-        },
-        {
-          "species": "altaria",
-          "level": 50,
-          "moves": [
-            "cotton-guard",
-            "fire-blast",
-            "sing",
-            "dragon-pulse"
-          ],
-          "ability": "natural-cure"
-        },
-        {
-          "species": "haxorus",
-          "level": 52,
-          "moves": [
-            "dragon-dance",
-            "dragon-tail",
-            "x-scissor",
-            "shadow-claw"
-          ],
-          "ability": "mold-breaker",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--8n",
-      "kind": "boss",
-      "name": "Marlon",
-      "specialty": "water",
-      "imageUrl": "/leaders/blwh-marlon",
-      "team": [
-        {
-          "species": "carracosta",
-          "level": 49,
-          "moves": [
-            "smack-down",
-            "shell-smash",
-            "scald",
-            "crunch"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "wailord",
-          "level": 49,
-          "moves": [
-            "scald",
-            "amnesia",
-            "rollout",
-            "bounce"
-          ],
-          "ability": "water-veil"
-        },
-        {
-          "species": "jellicent",
-          "level": 51,
-          "moves": [
-            "brine",
-            "scald",
-            "recover",
-            "ominous-wind"
-          ],
-          "ability": "cursed-body",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--8c",
-      "kind": "boss",
-      "name": "Marlon",
-      "specialty": "water",
-      "imageUrl": "/leaders/blwh-marlon",
-      "team": [
-        {
-          "species": "wailord",
-          "level": 53,
-          "moves": [
-            "scald",
-            "rain-dance",
-            "ice-beam",
-            "earthquake"
-          ],
-          "ability": "water-veil"
-        },
-        {
-          "species": "carracosta",
-          "level": 53,
-          "moves": [
-            "rock-slide",
-            "shell-smash",
-            "scald",
-            "crunch"
-          ],
-          "ability": "sturdy",
-          "heldItem": "sitrus-berry"
-        },
-        {
-          "species": "mantine",
-          "level": 53,
-          "moves": [
-            "air-slash",
-            "confuse-ray",
-            "ice-beam",
-            "scald"
-          ],
-          "ability": "swift-swim"
-        },
-        {
-          "species": "jellicent",
-          "level": 55,
-          "moves": [
-            "energy-ball",
-            "recover",
-            "scald",
-            "shadow-ball"
-          ],
-          "ability": "cursed-body",
-          "heldItem": "sitrus-berry"
-        }
-      ]
-    },
-    {
       "nzId": "--e1n",
-      "kind": "boss",
+      "kind": "elite4",
       "name": "Shauntal",
       "specialty": "ghost",
       "imageUrl": "/leaders/blwh-shauntal",
@@ -19828,11 +19592,255 @@
           "ability": "flame-body",
           "heldItem": "sitrus-berry"
         }
-      ]
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--e2n",
+      "kind": "elite4",
+      "name": "Grimsley",
+      "specialty": "dark",
+      "imageUrl": "/leaders/blwh-grimsley",
+      "team": [
+        {
+          "species": "liepard",
+          "level": 56,
+          "moves": [
+            "fake-out",
+            "attract",
+            "night-slash",
+            "aerial-ace"
+          ],
+          "ability": "limber"
+        },
+        {
+          "species": "scrafty",
+          "level": 56,
+          "moves": [
+            "rock-tomb",
+            "crunch",
+            "brick-break",
+            "poison-jab"
+          ],
+          "ability": "moxie"
+        },
+        {
+          "species": "krookodile",
+          "level": 56,
+          "moves": [
+            "crunch",
+            "dragon-claw",
+            "rock-tomb",
+            "earthquake"
+          ],
+          "ability": "intimidate"
+        },
+        {
+          "species": "bisharp",
+          "level": 58,
+          "moves": [
+            "night-slash",
+            "aerial-ace",
+            "x-scissor",
+            "metal-claw"
+          ],
+          "ability": "defiant",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--e3n",
+      "kind": "elite4",
+      "name": "Caitlin",
+      "specialty": "psychic",
+      "imageUrl": "/leaders/blwh-caitlin",
+      "team": [
+        {
+          "species": "musharna",
+          "level": 56,
+          "moves": [
+            "reflect",
+            "yawn",
+            "dream-eater",
+            "charge-beam"
+          ],
+          "ability": "synchronize"
+        },
+        {
+          "species": "sigilyph",
+          "level": 56,
+          "moves": [
+            "psychic",
+            "shadow-ball",
+            "ice-beam",
+            "air-slash"
+          ],
+          "ability": "wonder-skin"
+        },
+        {
+          "species": "reuniclus",
+          "level": 56,
+          "moves": [
+            "psychic",
+            "energy-ball",
+            "focus-blast",
+            "recover"
+          ],
+          "ability": "magic-guard"
+        },
+        {
+          "species": "gothitelle",
+          "level": 58,
+          "moves": [
+            "calm-mind",
+            "psychic",
+            "shadow-ball",
+            "thunderbolt"
+          ],
+          "ability": "frisk",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--e4n",
+      "kind": "elite4",
+      "name": "Marshal",
+      "specialty": "fighting",
+      "imageUrl": "/leaders/blwh-marshal",
+      "team": [
+        {
+          "species": "throh",
+          "level": 56,
+          "moves": [
+            "storm-throw",
+            "bulldoze",
+            "rock-tomb",
+            "payback"
+          ],
+          "ability": "guts"
+        },
+        {
+          "species": "sawk",
+          "level": 56,
+          "moves": [
+            "brick-break",
+            "rock-slide",
+            "retaliate",
+            "payback"
+          ],
+          "ability": "sturdy"
+        },
+        {
+          "species": "mienshao",
+          "level": 56,
+          "moves": [
+            "high-jump-kick",
+            "u-turn",
+            "bounce",
+            "retaliate"
+          ],
+          "ability": "regenerator"
+        },
+        {
+          "species": "conkeldurr",
+          "level": 58,
+          "moves": [
+            "hammer-arm",
+            "bulk-up",
+            "stone-edge",
+            "retaliate"
+          ],
+          "ability": "sheer-force",
+          "heldItem": "sitrus-berry"
+        }
+      ],
+      "mode": "normal"
+    },
+    {
+      "nzId": "--cn",
+      "kind": "champion",
+      "name": "Iris",
+      "specialty": "",
+      "imageUrl": "/leaders/blwh-iris-champion",
+      "team": [
+        {
+          "species": "hydreigon",
+          "level": 57,
+          "moves": [
+            "dragon-pulse",
+            "surf",
+            "flamethrower",
+            "charge-beam"
+          ],
+          "ability": "levitate"
+        },
+        {
+          "species": "druddigon",
+          "level": 57,
+          "moves": [
+            "dragon-tail",
+            "rock-slide",
+            "flamethrower",
+            "focus-blast"
+          ],
+          "ability": "sheer-force",
+          "heldItem": "life-orb"
+        },
+        {
+          "species": "aggron",
+          "level": 57,
+          "moves": [
+            "rock-slide",
+            "double-edge",
+            "earthquake",
+            "autotomize"
+          ],
+          "ability": "rock-head"
+        },
+        {
+          "species": "archeops",
+          "level": 57,
+          "moves": [
+            "acrobatics",
+            "rock-slide",
+            "dragon-claw",
+            "endeavor"
+          ],
+          "ability": "defeatist"
+        },
+        {
+          "species": "lapras",
+          "level": 57,
+          "moves": [
+            "surf",
+            "ice-beam",
+            "thunderbolt",
+            "sing"
+          ],
+          "ability": "water-absorb"
+        },
+        {
+          "species": "haxorus",
+          "level": 59,
+          "moves": [
+            "dual-chop",
+            "dragon-dance",
+            "earthquake",
+            "x-scissor"
+          ],
+          "ability": "mold-breaker",
+          "heldItem": "focus-sash"
+        }
+      ],
+      "mode": "normal"
     },
     {
       "nzId": "--e1c",
-      "kind": "boss",
+      "kind": "elite4",
       "name": "Shauntal",
       "specialty": "ghost",
       "imageUrl": "/leaders/blwh-shauntal",
@@ -19897,65 +19905,12 @@
           "ability": "flame-body",
           "heldItem": "choice-scarf"
         }
-      ]
-    },
-    {
-      "nzId": "--e2n",
-      "kind": "boss",
-      "name": "Grimsley",
-      "specialty": "dark",
-      "imageUrl": "/leaders/blwh-grimsley",
-      "team": [
-        {
-          "species": "liepard",
-          "level": 56,
-          "moves": [
-            "fake-out",
-            "attract",
-            "night-slash",
-            "aerial-ace"
-          ],
-          "ability": "limber"
-        },
-        {
-          "species": "scrafty",
-          "level": 56,
-          "moves": [
-            "rock-tomb",
-            "crunch",
-            "brick-break",
-            "poison-jab"
-          ],
-          "ability": "moxie"
-        },
-        {
-          "species": "krookodile",
-          "level": 56,
-          "moves": [
-            "crunch",
-            "dragon-claw",
-            "rock-tomb",
-            "earthquake"
-          ],
-          "ability": "intimidate"
-        },
-        {
-          "species": "bisharp",
-          "level": 58,
-          "moves": [
-            "night-slash",
-            "aerial-ace",
-            "x-scissor",
-            "metal-claw"
-          ],
-          "ability": "defiant",
-          "heldItem": "sitrus-berry"
-        }
-      ]
+      ],
+      "mode": "challenge"
     },
     {
       "nzId": "--e2c",
-      "kind": "boss",
+      "kind": "elite4",
       "name": "Grimsley",
       "specialty": "dark",
       "imageUrl": "/leaders/blwh-grimsley",
@@ -20020,65 +19975,12 @@
           "ability": "defiant",
           "heldItem": "quick-claw"
         }
-      ]
-    },
-    {
-      "nzId": "--e3n",
-      "kind": "boss",
-      "name": "Caitlin",
-      "specialty": "psychic",
-      "imageUrl": "/leaders/blwh-caitlin",
-      "team": [
-        {
-          "species": "musharna",
-          "level": 56,
-          "moves": [
-            "reflect",
-            "yawn",
-            "dream-eater",
-            "charge-beam"
-          ],
-          "ability": "synchronize"
-        },
-        {
-          "species": "sigilyph",
-          "level": 56,
-          "moves": [
-            "psychic",
-            "shadow-ball",
-            "ice-beam",
-            "air-slash"
-          ],
-          "ability": "wonder-skin"
-        },
-        {
-          "species": "reuniclus",
-          "level": 56,
-          "moves": [
-            "psychic",
-            "energy-ball",
-            "focus-blast",
-            "recover"
-          ],
-          "ability": "magic-guard"
-        },
-        {
-          "species": "gothitelle",
-          "level": 58,
-          "moves": [
-            "calm-mind",
-            "psychic",
-            "shadow-ball",
-            "thunderbolt"
-          ],
-          "ability": "frisk",
-          "heldItem": "sitrus-berry"
-        }
-      ]
+      ],
+      "mode": "challenge"
     },
     {
       "nzId": "--e3c",
-      "kind": "boss",
+      "kind": "elite4",
       "name": "Caitlin",
       "specialty": "psychic",
       "imageUrl": "/leaders/blwh-caitlin",
@@ -20143,65 +20045,12 @@
           "ability": "clear-body",
           "heldItem": "life-orb"
         }
-      ]
-    },
-    {
-      "nzId": "--e4n",
-      "kind": "boss",
-      "name": "Marshal",
-      "specialty": "fighting",
-      "imageUrl": "/leaders/blwh-marshal",
-      "team": [
-        {
-          "species": "throh",
-          "level": 56,
-          "moves": [
-            "storm-throw",
-            "bulldoze",
-            "rock-tomb",
-            "payback"
-          ],
-          "ability": "guts"
-        },
-        {
-          "species": "sawk",
-          "level": 56,
-          "moves": [
-            "brick-break",
-            "rock-slide",
-            "retaliate",
-            "payback"
-          ],
-          "ability": "sturdy"
-        },
-        {
-          "species": "mienshao",
-          "level": 56,
-          "moves": [
-            "high-jump-kick",
-            "u-turn",
-            "bounce",
-            "retaliate"
-          ],
-          "ability": "regenerator"
-        },
-        {
-          "species": "conkeldurr",
-          "level": 58,
-          "moves": [
-            "hammer-arm",
-            "bulk-up",
-            "stone-edge",
-            "retaliate"
-          ],
-          "ability": "sheer-force",
-          "heldItem": "sitrus-berry"
-        }
-      ]
+      ],
+      "mode": "challenge"
     },
     {
       "nzId": "--e4c",
-      "kind": "boss",
+      "kind": "elite4",
       "name": "Marshal",
       "specialty": "fighting",
       "imageUrl": "/leaders/blwh-marshal",
@@ -20266,11 +20115,12 @@
           "ability": "guts",
           "heldItem": "flame-orb"
         }
-      ]
+      ],
+      "mode": "challenge"
     },
     {
       "nzId": "--cc",
-      "kind": "boss",
+      "kind": "champion",
       "name": "Iris",
       "specialty": "",
       "imageUrl": "/leaders/blwh-iris-champion",
@@ -20347,82 +20197,82 @@
           "ability": "mold-breaker",
           "heldItem": "focus-sash"
         }
-      ]
+      ],
+      "mode": "challenge"
     },
     {
-      "nzId": "--cn",
+      "nzId": "--alder",
       "kind": "boss",
-      "name": "Iris",
+      "name": "Alder",
       "specialty": "",
-      "imageUrl": "/leaders/blwh-iris-champion",
+      "imageUrl": "/leaders/blwh-alder",
       "team": [
         {
-          "species": "hydreigon",
-          "level": 57,
+          "species": "accelgor",
+          "level": 60,
           "moves": [
-            "dragon-pulse",
-            "surf",
-            "flamethrower",
-            "charge-beam"
+            "focus-blast",
+            "acid-spray",
+            "giga-drain",
+            "bug-buzz"
           ],
-          "ability": "levitate"
+          "ability": "sticky-hold"
         },
         {
-          "species": "druddigon",
-          "level": 57,
+          "species": "escavalier",
+          "level": 60,
           "moves": [
-            "dragon-tail",
-            "rock-slide",
-            "flamethrower",
-            "focus-blast"
+            "x-scissor",
+            "swords-dance",
+            "iron-head",
+            "reversal"
           ],
-          "ability": "sheer-force",
-          "heldItem": "life-orb"
+          "ability": "shell-armor"
         },
         {
-          "species": "aggron",
-          "level": 57,
+          "species": "bouffalant",
+          "level": 60,
           "moves": [
-            "rock-slide",
-            "double-edge",
+            "wild-charge",
             "earthquake",
-            "autotomize"
+            "megahorn",
+            "head-charge"
           ],
-          "ability": "rock-head"
+          "ability": "reckless"
         },
         {
-          "species": "archeops",
-          "level": 57,
+          "species": "conkeldurr",
+          "level": 60,
           "moves": [
-            "acrobatics",
-            "rock-slide",
-            "dragon-claw",
-            "endeavor"
-          ],
-          "ability": "defeatist"
-        },
-        {
-          "species": "lapras",
-          "level": 57,
-          "moves": [
-            "surf",
-            "ice-beam",
-            "thunderbolt",
-            "sing"
-          ],
-          "ability": "water-absorb"
-        },
-        {
-          "species": "haxorus",
-          "level": 59,
-          "moves": [
-            "dual-chop",
-            "dragon-dance",
+            "stone-edge",
+            "superpower",
             "earthquake",
-            "x-scissor"
+            "poison-jab"
           ],
-          "ability": "mold-breaker",
-          "heldItem": "focus-sash"
+          "ability": "guts"
+        },
+        {
+          "species": "braviary",
+          "level": 60,
+          "moves": [
+            "crush-claw",
+            "superpower",
+            "rock-slide",
+            "aerial-ace"
+          ],
+          "ability": "keen-eye"
+        },
+        {
+          "species": "volcarona",
+          "level": 62,
+          "moves": [
+            "quiver-dance",
+            "silver-wind",
+            "heat-wave",
+            "psychic"
+          ],
+          "ability": "flame-body",
+          "heldItem": "sitrus-berry"
         }
       ]
     }

@@ -1,8 +1,13 @@
 /**
- * Gen 4 (Diamond / Pearl / Platinum / HeartGold / SoulSilver) Pokémon data.
+ * Gen 4 (Diamond / Pearl / Platinum / HeartGold / SoulSilver) and Gen 5
+ * (Black / White / Black 2 / White 2) Pokémon data.
  *
- * Each Pokémon is a 136-byte "box" structure, plus 100 bytes of battle stats
- * when it is in a party (236 bytes total):
+ * Each Pokémon is a 136-byte "box" structure, plus battle stats when it is in
+ * a party: 100 bytes in Gen 4 (236 total), 84 in Gen 5 (220 total). Gen 5
+ * keeps the same encryption and block layout, with these differences: the
+ * nature is a byte of its own (0x41) instead of the PID mod 25, nicknames are
+ * UTF-16, and only the 0x80 met-location field is used.
+ *
  *
  *   0x00 u32  personality value (PID)
  *   0x04 u16  flags (bit 0: party stats stored decrypted, bit 1: box data stored decrypted)
@@ -11,11 +16,23 @@
  *             with a PRNG seeded by the checksum
  *   0x88      party-only battle stats, XOR-encrypted with a PRNG seeded by the PID
  *
- * References: Project Pokémon / Bulbapedia "Pokémon data structure (Generation IV)".
+ * References: Project Pokémon / Bulbapedia "Pokémon data structure (Generation IV/V)".
  */
 
 export const BOX_SIZE = 136
+/** Gen 4 party Pokémon size; use the format's partyMonSize for other games */
 export const PARTY_MON_SIZE = 236
+
+/** What differs between the generations' Pokémon data */
+export interface PkmFormat {
+  gen: 4 | 5
+  /** Bytes per party Pokémon */
+  partyMonSize: number
+  maxSpecies: number
+  maxMove: number
+}
+export const GEN4: PkmFormat = { gen: 4, partyMonSize: 236, maxSpecies: 493, maxMove: 467 }
+export const GEN5: PkmFormat = { gen: 5, partyMonSize: 220, maxSpecies: 649, maxMove: 559 }
 
 // Stored order of blocks A–D for each shuffle value ((PID >> 13) & 31) % 24
 const BLOCK_ORDERS = [
@@ -57,15 +74,18 @@ export interface DecodedMon {
   nickname: string
   gender: 'male' | 'female' | 'genderless'
   form: number
-  metLocation: number      // Platinum met-location ID (falls back to the DP field)
+  /** Location ID in the generation's own list (Gen 4: the Platinum field, falling back to the DP one) */
+  metLocation: number
   metLevel: number
   ball: number
   /** Individual values, 0–31 */
   ivs: StatSpread
   /** Effort values, 0–255 */
   evs: StatSpread
-  /** Nature index 0–24 (Hardy … Quirky): the PID mod 25 */
+  /** Nature index 0–24 (Hardy … Quirky): the PID mod 25 in Gen 4, its own byte in Gen 5 */
   nature: number
+  /** Gen 5: has its hidden ability */
+  hiddenAbility?: boolean
   /** Party-only fields (undefined for box Pokémon) */
   level?: number
   hp?: number
@@ -111,14 +131,14 @@ function decryptBlocks(raw: Uint8Array, offset: number): Uint8Array | null {
   return out
 }
 
-/** Decodes one Pokémon; `withPartyStats` for the 236-byte party form. Null if invalid. */
-export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boolean): DecodedMon | null {
+/** Decodes one Pokémon; `withPartyStats` for the party form. Null if invalid. */
+export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boolean, format: PkmFormat = GEN4): DecodedMon | null {
   const blocks = decryptBlocks(raw, offset)
   if (!blocks) return null
   // Offsets below are relative to the start of the Pokémon (blocks begin at 0x08)
   const at = (o: number) => o - 8
   const species = u16(blocks, at(0x08))
-  if (species === 0 || species > 493) return null
+  if (species === 0 || species > format.maxSpecies) return null
 
   const ivWord = u32(blocks, at(0x38))
   const genderByte = blocks[at(0x40)]
@@ -129,8 +149,10 @@ export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boole
   const pp: number[] = []
   for (let i = 0; i < 4; i++) {
     const m = u16(blocks, at(0x28) + i * 2)
+    if (m > format.maxMove) return null
     if (m) { moves.push(m); pp.push(blocks[at(0x30) + i]) }
   }
+  const gen5 = format.gen === 5
 
   const mon: DecodedMon = {
     pid: u32(raw, offset),
@@ -145,10 +167,10 @@ export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boole
     pp,
     isEgg: !!(ivWord & 0x40000000),
     isNicknamed: !!(ivWord & 0x80000000),
-    nickname: decodeGen4String(blocks, at(0x48), 11),
+    nickname: gen5 ? decodeGen5String(blocks, at(0x48), 11) : decodeGen4String(blocks, at(0x48), 11),
     gender: genderByte & 0x4 ? 'genderless' : genderByte & 0x2 ? 'female' : 'male',
     form: genderByte >>> 3,
-    metLocation: metPt || metDp,
+    metLocation: gen5 ? metDp : metPt || metDp,
     metLevel: blocks[at(0x84)] & 0x7f,
     ball: blocks[at(0x83)],
     // IVs: 5 bits each in HP, Atk, Def, Spe, SpA, SpD order
@@ -161,14 +183,19 @@ export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boole
       hp: blocks[at(0x18)], attack: blocks[at(0x19)], defense: blocks[at(0x1a)],
       speed: blocks[at(0x1b)], spAttack: blocks[at(0x1c)], spDefense: blocks[at(0x1d)],
     },
-    nature: u32(raw, offset) % 25,
+    nature: gen5 ? blocks[at(0x41)] : u32(raw, offset) % 25,
+  }
+  if (gen5) {
+    if (mon.nature > 24) return null
+    mon.hiddenAbility = !!(blocks[at(0x42)] & 1)
   }
 
   if (withPartyStats) {
-    if (offset + PARTY_MON_SIZE > raw.length) return null
-    const stats = raw.slice(offset + BOX_SIZE, offset + PARTY_MON_SIZE)
+    const size = format.partyMonSize
+    if (offset + size > raw.length) return null
+    const stats = raw.slice(offset + BOX_SIZE, offset + size)
     const flags = u16(raw, offset + 4)
-    if (!(flags & 0x1)) cryptWords(stats, 0, 100, mon.pid)
+    if (!(flags & 0x1)) cryptWords(stats, 0, size - BOX_SIZE, mon.pid)
     mon.status = u32(stats, 0)
     mon.level = stats[4]
     mon.hp = u16(stats, 6)
@@ -181,7 +208,7 @@ export function decodeMon(raw: Uint8Array, offset: number, withPartyStats: boole
 }
 
 /** Encrypts a canonical Pokémon in place — the inverse of decodeMon (used by tests). */
-export function encryptMon(buf: Uint8Array, offset: number, withPartyStats: boolean): void {
+export function encryptMon(buf: Uint8Array, offset: number, withPartyStats: boolean, format: PkmFormat = GEN4): void {
   const pid = u32(buf, offset)
   const canonical = buf.slice(offset + 8, offset + BOX_SIZE)
   let sum = 0
@@ -196,7 +223,7 @@ export function encryptMon(buf: Uint8Array, offset: number, withPartyStats: bool
   }
   cryptWords(shuffled, 0, 128, sum)
   buf.set(shuffled, offset + 8)
-  if (withPartyStats) cryptWords(buf, offset + BOX_SIZE, 100, pid)
+  if (withPartyStats) cryptWords(buf, offset + BOX_SIZE, format.partyMonSize - BOX_SIZE, pid)
 }
 
 // ── Text ──────────────────────────────────────────────────────────────────────
@@ -228,6 +255,17 @@ function decodeGen4String(b: Uint8Array, o: number, maxChars: number): string {
     const c = u16(b, o + i * 2)
     if (c === 0xffff) break
     s += gen4Char(c)
+  }
+  return s
+}
+
+/** Gen 5 text is UTF-16, with the gender signs at private code points */
+function decodeGen5String(b: Uint8Array, o: number, maxChars: number): string {
+  let s = ''
+  for (let i = 0; i < maxChars; i++) {
+    const c = u16(b, o + i * 2)
+    if (c === 0xffff || c === 0) break
+    s += c === 0x246d ? '♂' : c === 0x246e ? '♀' : c < 0x20 ? '?' : String.fromCharCode(c)
   }
   return s
 }

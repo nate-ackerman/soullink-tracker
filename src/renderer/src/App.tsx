@@ -46,6 +46,8 @@ const PERSIST_ROOTS = new Set(['move', 'machine', 'pokemon-search-list', 'pokemo
         if (Date.now() - ts > CACHE_TTL) { toRemove.push(lsKey); continue }
         // Pokémon saved before past abilities were kept: fetch again once
         if (queryKey[0] === 'pokemon' && data?.__slim && data.id && !('past_abilities' in data)) { toRemove.push(lsKey); continue }
+        // Moves saved before their per-generation history was kept: fetch again
+        if (queryKey[0] === 'move' && data?.__slim && data.id && !('past_values' in data)) { toRemove.push(lsKey); continue }
         // Entries saved by older versions hold the full PokéAPI payload — slim
         // them once and write them back so they stop eating the storage quota.
         const slim = data && !data.__slim ? slimCachedQueryData(queryKey[0], data) : data

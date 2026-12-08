@@ -9,7 +9,7 @@ import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById } from '../data/games'
+import { getGameById, battlesForRun, routeUnlocks } from '../data/games'
 import { useCatchEvolution } from '../hooks/useCatchEvolution'
 import { TrainerTeamPreview } from '../components/pokemon/TrainerTeamPreview'
 import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
@@ -256,7 +256,7 @@ export function RunDashboard() {
     if (!activeRun) return
     const gameInfo = getGameById(activeRun.game)
     const modifier = activeRun.ruleset.trainerLevelModifier ?? 100
-    const leaders = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
+    const leaders = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
     if (leaders.length === 0) return
     const adj = (base: number) => Math.round(base * modifier / 100)
 
@@ -278,7 +278,7 @@ export function RunDashboard() {
       // All fights done — hold at the champion's cap
       setLevelCap(adj(leaders[leaders.length - 1].levelCap))
     }
-  }, [activeRunId, battleRecords, freeProgressionTarget, activeRun?.ruleset.skipNonImportantLevelCaps, activeRun?.ruleset.allowFreeProgressionBattle])
+  }, [activeRunId, battleRecords, freeProgressionTarget, activeRun?.ruleset.skipNonImportantLevelCaps, activeRun?.ruleset.allowFreeProgressionBattle, activeRun?.ruleset.difficulty])
 
   if (!activeRun) {
     return (
@@ -295,7 +295,7 @@ export function RunDashboard() {
 
   const gameInfo = getGameById(activeRun.game)
   const modifier = activeRun.ruleset.trainerLevelModifier ?? 100
-  const gymLeaders = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
+  const gymLeaders = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
   const adjustedCap = (base: number) => Math.round(base * modifier / 100)
 
   const visibleLeaders = activeRun.ruleset.hideNonImportantBattles
@@ -327,19 +327,12 @@ export function RunDashboard() {
     ...(gameInfo?.routes ?? []).filter((r) => !EXCLUDED_ENCOUNTER_IDS.has(r.id) && !(activeRun.ruleset.hiddenEncounters ?? []).includes(r.id)),
     ...(activeRun.ruleset.addedEncounters ?? []),
   ]
-  const sortedLeadersForBar = [...gymLeaders] // already sorted above
-  const hasGatingForBar = sortedLeadersForBar.some((g) => (g.locations?.length ?? 0) > 0)
+  const routeUnlocksForBar = routeUnlocks(gameInfo, gymLeaders)
 
-  function getAccessForBar(routeId: string): 'accessible' | 'completed' | 'inaccessible' | 'ungated' {
-    if (!hasGatingForBar) return 'ungated'
-    for (let i = 0; i < sortedLeadersForBar.length; i++) {
-      if ((sortedLeadersForBar[i].locations ?? []).some((l) => l.id === routeId)) {
-        if (i < completedCount) return 'completed'
-        if (i === completedCount) return 'accessible'
-        return 'inaccessible'
-      }
-    }
-    return 'ungated'
+  function getAccessForBar(routeId: string): 'accessible' | 'inaccessible' | 'ungated' {
+    const unlock = routeUnlocksForBar.get(routeId)
+    if (unlock === undefined) return 'ungated'
+    return unlock < completedCount ? 'accessible' : 'inaccessible'
   }
 
   function getStatusForBar(routeId: string): 'empty' | 'failed' | 'logged' {
@@ -349,10 +342,10 @@ export function RunDashboard() {
     return 'logged'
   }
 
-  const barSucceeded = allRoutes.filter((r) => getAccessForBar(r.id) !== 'inaccessible' && getStatusForBar(r.id) === 'logged').length
-  const barFailed = allRoutes.filter((r) => getAccessForBar(r.id) !== 'inaccessible' && getStatusForBar(r.id) === 'failed').length
+  const barSucceeded = allRoutes.filter((r) => getStatusForBar(r.id) === 'logged').length
+  const barFailed = allRoutes.filter((r) => getStatusForBar(r.id) === 'failed').length
   const barAccessible = allRoutes.filter((r) => getAccessForBar(r.id) !== 'inaccessible' && getStatusForBar(r.id) === 'empty').length
-  const barUpcoming = allRoutes.filter((r) => getAccessForBar(r.id) === 'inaccessible').length
+  const barUpcoming = allRoutes.filter((r) => getAccessForBar(r.id) === 'inaccessible' && getStatusForBar(r.id) === 'empty').length
 
   // Stats
   const activeLinks = soulLinks.filter((sl) => sl.status === 'active')

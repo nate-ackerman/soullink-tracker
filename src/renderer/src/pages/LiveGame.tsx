@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveState, useLiveSuggestions, useLiveCollapsed } from '../hooks/useLive'
 import { CollapseToggle } from '../components/live/CollapseToggle'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
-import { gen4LocationName } from '../data/gen4Locations'
+import { locationName } from '../data/gen4Locations'
+import { getGameById } from '../data/games'
 import { MoveLink } from '../components/pokemon/MoveDetailModal'
 import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg, Link2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -16,24 +17,22 @@ import { Badge } from '../components/ui/Badge'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
-import { usePokemonById, useMoveDetailsBatch, getVersionGroups } from '../api/pokeapi'
-import { LiveBattlePanel, statusLabel, hpColor, useBattleMatchup, MatchupBadges, ThreatLine, type BattleMatchup } from '../components/live/LiveBattlePanel'
+import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
+import { LiveBattlePanel, statusLabel, hpColor, useBattleMatchup, useLiveGen, MatchupBadges, ThreatLine, type BattleMatchup } from '../components/live/LiveBattlePanel'
 import { getPokemonTypes } from '../api/pokeapi'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 import { NATURE_NAMES } from '../data/natures'
 import { StatBars, NatureLine } from '../components/pokemon/StatBars'
 import { AbilityLink, abilityLabel, useAbility } from '../components/pokemon/AbilityDetailModal'
 
-// The live reader supports Platinum only
-const VERSION_GROUPS = getVersionGroups('platinum', 4)
-
 function LiveAbility({ id }: { id: number }) {
   const { data } = useAbility(id || null)
+  const { gen, versionGroups } = useLiveGen()
   if (!id) return null
   return (
     <p className="text-[11px] text-text-secondary flex items-center gap-1">
       Ability
-      <AbilityLink data={data} versionGroups={VERSION_GROUPS} generation={4} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
+      <AbilityLink data={data} versionGroups={versionGroups} generation={gen} className="px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2">
         {data ? abilityLabel(data.name) : <span className="inline-block w-14 h-3 rounded bg-elevated animate-pulse align-middle" />}
       </AbilityLink>
     </p>
@@ -41,6 +40,13 @@ function LiveAbility({ id }: { id: number }) {
 }
 
 const formatName = (n: string) => n.replace(/-/g, ' ')
+
+/** Games that share their location numbers and data layout */
+const GAME_FAMILY: Record<string, string> = {
+  diamond: 'dppt', pearl: 'dppt', platinum: 'dppt', heartgold: 'hgss', soulsilver: 'hgss',
+  black: 'bw', white: 'bw', black2: 'b2w2', white2: 'b2w2',
+}
+const sameGame = (a: string, b: string) => a === b || (!!GAME_FAMILY[a] && GAME_FAMILY[a] === GAME_FAMILY[b])
 
 /** Highest stat across the party: every card's bars use the same scale */
 const topStat = (party: LiveMon[]) => Math.max(1, ...party.flatMap((m) => (m.stats && m.maxHp !== undefined ? [m.maxHp, ...Object.values(m.stats)] : [])))
@@ -68,6 +74,7 @@ function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
   link: SoulLink | null
   onOpenLink: (link: SoulLink) => void
 }) {
+  const { gen } = useLiveGen()
   const { data } = usePokemonById(mon.species)
   const moveDetails = useMoveDetailsBatch(mon.moves.map(String))
   const speciesName = data?.name ?? `#${mon.species}`
@@ -111,7 +118,7 @@ function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
         {mon.moves.map((id, i) => {
           const m = moveDetails.get(String(id))
           return (
-            <MoveLink key={i} data={m} generation={4} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0 px-0.5 -mx-0.5">
+            <MoveLink key={i} data={m} generation={gen} className="flex items-center gap-1 text-[11px] capitalize text-text-primary min-w-0 px-0.5 -mx-0.5">
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="truncate">{m ? formatName(m.name) : `move ${id}`}</span>
               {m && showMatchup && <MatchupBadges move={m} targets={matchup.targets} />}
@@ -119,9 +126,9 @@ function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
           )
         })}
       </div>
-      {showMatchup && data && matchup.threatsLoaded && <ThreatLine types={getPokemonTypes(data, 4)} threats={matchup.threats} />}
+      {showMatchup && data && matchup.threatsLoaded && <ThreatLine types={getPokemonTypes(data, gen)} threats={matchup.threats} />}
       <p className="text-[10px] text-text-muted">
-        Met at Lv. {mon.metLevel || '?'} · {gen4LocationName(mon.metLocation) ?? `location #${mon.metLocation}`}
+        Met at Lv. {mon.metLevel || '?'} · {locationName(mon.metLocation, gen) ?? `location #${mon.metLocation}`}
       </p>
     </div>
   )
@@ -202,7 +209,7 @@ export function LiveGame() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-accent-teal" /> Live Game <span className="text-[10px] font-normal uppercase tracking-wide text-amber-400">beta · Platinum</span>
+            <Radio className="w-4 h-4 text-accent-teal" /> Live Game <span className="text-[10px] font-normal uppercase tracking-wide text-amber-400">beta</span>
             {collapsed && (
               <span className="flex items-center gap-2 text-xs font-normal">
                 <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -236,15 +243,21 @@ export function LiveGame() {
           <div className="flex items-center gap-2 text-xs">
             <Badge variant={badge.variant}>{badge.label}</Badge>
             {state.version && <span className="text-text-muted">RetroArch {state.version}</span>}
+            {state.game && <span className="text-text-secondary">{state.game.name}</span>}
             {state.partyAddress !== null && <span className="text-text-muted font-mono">party @ 0x{state.partyAddress.toString(16)}</span>}
             {ago !== null && state.status === 'tracking' && <span className="text-text-muted">updated {ago}s ago</span>}
           </div>
           {state.message && <p className="text-xs text-amber-400">{state.message}</p>}
+          {state.game && activeRun && !sameGame(state.game.id, activeRun.game) && (
+            <p className="text-xs text-amber-400">
+              The game running is {state.game.name}, but this run is for {getGameById(activeRun.game)?.name ?? activeRun.game}. Locations and routes are matched using the run's game.
+            </p>
+          )}
           {!on && (
             <ol className="text-xs text-text-secondary list-decimal pl-5 space-y-0.5">
               <li>In RetroArch, install the core <b>Nintendo - DS (melonDS DS)</b> (Online Updater → Core Downloader).</li>
               <li>Turn on <b>Settings → Network → Network Commands</b> (port 55355).</li>
-              <li>Load Pokémon Platinum and continue your save, then press Connect.</li>
+              <li>Load your game (Diamond, Pearl, Platinum, Black, White, Black 2 or White 2) and continue your save, then press Connect.</li>
             </ol>
           )}
         </CardContent>}

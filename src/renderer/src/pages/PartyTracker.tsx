@@ -20,6 +20,8 @@ import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
 import { getGameById } from '../data/games'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
 import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
+import { TypeComboReportView } from '../components/pokemon/TypeComboReport'
+import { typeComboReport, type TypeComboReport, type PartyMemberTypes } from '../utils/typeCombos'
 import type { GymLeader } from '../data/games'
 import type { Catch, Player, SoulLink, PartySlot, BattleRecord, SavedParty, PartySnapshot } from '../types'
 
@@ -408,7 +410,19 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
   partySlots: PartySlot[]
   onRemove: (catchId: string) => void
 }) {
-  const { catchById, strength, players } = usePartyData()
+  const { catchById, strength, players, resolved, generation, strengthLoaded } = usePartyData()
+
+  // Type combinations to watch for, per player, from the party as it is
+  const typeReports = useMemo(() => {
+    const out = new Map<string, TypeComboReport>()
+    if (!strengthLoaded) return out
+    const ids = partySlots.map((ps) => ps.catch_id)
+    for (const p of players) {
+      const mons = partyMemberTypes(ids, p.id, catchById, resolved, strength)
+      if (mons.length) out.set(p.id, typeComboReport(mons, generation))
+    }
+    return out
+  }, [partySlots, players, catchById, resolved, strength, generation, strengthLoaded])
 
   // Order links by the earliest slot number across all players
   const orderedLinks = useMemo(() => {
@@ -451,6 +465,7 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
           onRemove={onRemove}
           removeTitle={players.length === 1 ? 'Remove from party' : 'Remove soul link from party'}
         />
+        <TypeReports players={players} reports={typeReports} />
       </CardContent>
     </Card>
   )
@@ -549,6 +564,8 @@ interface RatedCombo extends Combo {
   playerNets: Map<string, number>
   /** Per player: how many types their party hits super-effectively, and which it doesn't */
   playerCover: Map<string, { count: number; missing: string[] }>
+  /** Per player: type combinations their party can't hit super-effectively, that hit it all super-effectively, and both */
+  playerTypeReports: Map<string, TypeComboReport>
 }
 
 // Upper bound on how many combinations we evaluate. Above this the candidate
@@ -768,6 +785,29 @@ const SORTS: [SortKey, string, string][] = [
   ['coverage', 'Type coverage', 'The most types hit super-effectively by the player with the fewest, then by weighted score.'],
 ]
 
+/** One player's party Pokémon (from these catches) as types and move types, for the type combination report */
+function partyMemberTypes(
+  catchIds: string[], playerId: string, catchById: Map<string, Catch>,
+  resolved: Map<string, ResolvedPokemon>, strength: Map<string, CatchStrength>,
+): PartyMemberTypes[] {
+  return catchIds.flatMap((cid) => {
+    const c = catchById.get(cid)
+    const r = c?.player_id === playerId && c.pokemon_id && c.status === 'alive' ? resolved.get(cid) : undefined
+    return r ? [{ types: r.displayTypes, moveTypes: strength.get(cid)?.moveTypes ?? [] }] : []
+  })
+}
+
+/** The type combination report for each player's half of a party */
+function TypeReports({ players, reports }: { players: Player[]; reports: Map<string, TypeComboReport> }) {
+  const shown = players.filter((p) => reports.has(p.id))
+  if (!shown.length) return null
+  return (
+    <div className="mt-3 pt-3 border-t border-border space-y-3">
+      {shown.map((p) => <TypeComboReportView key={p.id} report={reports.get(p.id)!} player={players.length > 1 ? p.name : undefined} />)}
+    </div>
+  )
+}
+
 function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxSharedTypeCount, maxSameTeamTypeCount }: {
   activeLinks: SoulLink[]
   inPartyLinks: SoulLink[]
@@ -856,7 +896,12 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
       }
       playerCover.set(player.id, { count: coverageCount(mask), missing: coverTypes.filter((_, i) => !(mask & (1 << i))) })
     }
-    return { ...combo, worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets, playerCover }
+    const playerTypeReports = new Map<string, TypeComboReport>()
+    for (const player of players) {
+      const mons = partyMemberTypes(combo.combined.flatMap((l) => l.catch_ids), player.id, catchById, resolved, strength)
+      if (mons.length) playerTypeReports.set(player.id, typeComboReport(mons, generation))
+    }
+    return { ...combo, worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets, playerCover, playerTypeReports }
   }, [players, catchById, resolved, generation, attackTypeList, strength, coverTypes])
 
   const [sortPref, setSort] = useSessionState<SortKey>('party_suggest_sort', 'total')
@@ -943,6 +988,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
             projectedView
           />
         </div>
+        <TypeReports players={players} reports={combo.playerTypeReports} />
       </div>
     )
   }

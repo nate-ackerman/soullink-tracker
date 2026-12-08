@@ -12,7 +12,7 @@ import { StatusBadge } from '../components/pokemon/StatusBadge'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById } from '../data/games'
+import { getGameById, battlesForRun, routeUnlocks } from '../data/games'
 import type { RouteInfo } from '../data/games'
 import { usePokemonByName } from '../api/pokeapi'
 import { PokemonAutocomplete } from '../components/pokemon/PokemonAutocomplete'
@@ -484,27 +484,23 @@ export function RouteTracker() {
   })
 
   // Checkpoint-gated accessibility (only for games with locations data on gymLeaders)
-  const sortedLeaders = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
-  const hasGating = sortedLeaders.some((g) => (g.locations?.length ?? 0) > 0)
+  const unlocks = routeUnlocks(gameInfo, battlesForRun(gameInfo, activeRun.ruleset.difficulty))
+  const hasGating = unlocks.size > 0
   const completedCount = battleRecords.filter((b) => b.outcome === 'victory').length
 
-  function getAccess(routeId: string): 'accessible' | 'completed' | 'inaccessible' | 'ungated' {
-    if (!hasGating) return 'ungated'
-    for (let i = 0; i < sortedLeaders.length; i++) {
-      if ((sortedLeaders[i].locations ?? []).some((l) => l.id === routeId)) {
-        if (i < completedCount) return 'completed'
-        if (i === completedCount) return 'accessible'
-        return 'inaccessible'
-      }
-    }
-    return 'ungated' // custom encounter or not in any checkpoint
+  // A route is reachable once the fight that opens it is won (battles are won in list order)
+  function getAccess(routeId: string): 'accessible' | 'inaccessible' | 'ungated' {
+    const unlock = unlocks.get(routeId)
+    if (unlock === undefined) return 'ungated' // no gating, a custom encounter, or not in any checkpoint
+    return unlock < completedCount ? 'accessible' : 'inaccessible'
   }
 
   // Accessible = not upcoming AND no catch logged yet
-  // Complete = not upcoming AND a catch (or fail) has been logged
+  // Complete = a catch (or fail) has been logged
   const accessibleRoutes = filteredRoutes.filter((r) => getAccess(r.id) !== 'inaccessible' && getRouteStatus(r.id) === 'empty')
-  const completedRoutes = filteredRoutes.filter((r) => getAccess(r.id) !== 'inaccessible' && getRouteStatus(r.id) !== 'empty')
-  const inaccessibleRoutes = filteredRoutes.filter((r) => getAccess(r.id) === 'inaccessible')
+  // A route with a catch or fail logged was reached, whatever the battle log says
+  const completedRoutes = filteredRoutes.filter((r) => getRouteStatus(r.id) !== 'empty')
+  const inaccessibleRoutes = filteredRoutes.filter((r) => getAccess(r.id) === 'inaccessible' && getRouteStatus(r.id) === 'empty')
   const ungatedRoutes: RouteInfo[] = [] // absorbed into accessible/completed above
 
   function renderRouteBtn(route: RouteInfo, muted = false) {

@@ -84,6 +84,12 @@ export interface LiveSuggestions {
   deaths: DeathSuggestion[]
   /** This player's alive catches that aren't linked to a game Pokémon */
   unlinked: Catch[]
+  /**
+   * This player's alive catches linked to a Pokémon that isn't in the party (or
+   * just caught into the PC): after a crash and a recatch, the catch can be
+   * linked to the new Pokémon instead
+   */
+  relinkable: Catch[]
   /** Linked Pokémon whose in-game nickname isn't their soul link's nickname */
   nicknames: NicknameSuggestion[]
   dismiss: (k: string) => void
@@ -98,7 +104,7 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
   const catchMeta = activeRun?.ruleset.catchMeta
 
   return useMemo(() => {
-    const empty = { player, setPlayer, newMons: [], inPc: new Set<number>(), failed: [], deaths: [], unlinked: [], nicknames: [], dismiss, count: 0 }
+    const empty = { player, setPlayer, newMons: [], inPc: new Set<number>(), failed: [], deaths: [], unlinked: [], relinkable: [], nicknames: [], dismiss, count: 0 }
     if (!state || state.status !== 'tracking' || !activeRun || !player) return empty
 
     const byPid = new Map<number, Catch>()
@@ -118,7 +124,7 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
     const failed: FailedSuggestion[] = []
     for (const end of state.wildEnds) {
       if (end.outcome !== 'not-caught' || end.location === null || dismissed.has(wildKey(end))) continue
-      const route = routesForLocation(end.location, routes)[0]
+      const route = routesForLocation(end.location, routes, activeRun.generation)[0]
       if (!route || logged.has(route.id) || failed.some((f) => f.route.id === route.id)) continue
       failed.push({ end, route })
     }
@@ -151,7 +157,12 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
 
     const linkedIds = new Set([...byPid.values()].map((c) => c.id))
     const unlinked = catches.filter((c) => c.player_id === player.id && c.status === 'alive' && !linkedIds.has(c.id) && !c.id.startsWith('optimistic-'))
-    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, nicknames, dismiss, count: newMons.length + deaths.length + failed.length + nicknames.length }
+    const seen = new Set([...state.party.map((m) => m.pid), ...inPc])
+    const relinkable = catches.filter((c) => {
+      const pid = catchMeta?.[c.id]?.pid
+      return c.player_id === player.id && c.status === 'alive' && pid !== undefined && !seen.has(pid)
+    })
+    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, relinkable, nicknames, dismiss, count: newMons.length + deaths.length + failed.length + nicknames.length }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, activeRun, player, catches, catchMeta, dismissed, soulLinks])
 }

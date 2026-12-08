@@ -8,7 +8,7 @@ import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
-import { getGameById } from '../data/games'
+import { getGameById, battlesForRun } from '../data/games'
 import { usePokemonById, getPokemonTypes } from '../api/pokeapi'
 import type { Catch } from '../types'
 import type { GymLeader as GymLeaderType } from '../data/games'
@@ -49,7 +49,7 @@ export function BattlePrep() {
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
 
   const gameInfo = getGameById(activeRun.game)
-  const gyms = [...(gameInfo?.gymLeaders ?? [])].sort((a, b) => a.levelCap - b.levelCap)
+  const gyms = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
   const modifier = activeRun.ruleset.trainerLevelModifier ?? 100
   const adjustedCap = (levelCap: number) => Math.round(levelCap * modifier / 100)
 
