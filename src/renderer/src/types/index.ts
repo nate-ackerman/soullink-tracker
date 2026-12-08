@@ -38,6 +38,10 @@ export interface Ruleset {
   // and players record the moves each Pokémon actually has (CatchMeta.moves).
   randomized?: boolean
 
+  // Which generation's move behaviour (type, power, accuracy, PP, effect) to
+  // use, for games or randomizers that update moves; unset = the game's own.
+  moveGeneration?: number | null
+
   // Per-catch extras, keyed by catch ID. Kept in the ruleset (rather than new
   // catches columns) so they sync for collaborative runs without a schema change.
   // Write through useAppStore.updateCatchMeta, never by spreading a stale ruleset.

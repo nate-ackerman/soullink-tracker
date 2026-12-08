@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery, useQueries, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { getTypeMatchups } from '../data/typeColors'
 import { resolveCatchEvolution, evolutionHeldBack } from '../utils/evolutionUtils'
+import { useMoveGeneration, LATEST_MOVE_GENERATION } from '../hooks/useMoveGeneration'
 
 const BASE_URL = 'https://pokeapi.co/api/v2'
 
@@ -103,6 +104,11 @@ function slimMove(raw: any): MoveData {
     effect_chance: raw.effect_chance,
     effect_entries: enOnly(raw.effect_entries),
     effect_changes: (raw.effect_changes ?? []).map((c: any) => ({ version_group: c.version_group, effect_entries: enOnly(c.effect_entries) })),
+    past_values: (raw.past_values ?? []).map((p: any) => ({
+      version_group: { name: p.version_group.name },
+      type: p.type ? { name: p.type.name } : null,
+      power: p.power, accuracy: p.accuracy, pp: p.pp, effect_chance: p.effect_chance,
+    })),
     machines: (raw.machines ?? []).filter((m: any) => SUPPORTED_VERSION_GROUPS.has(m.version_group.name)),
   } as MoveData
 }
@@ -288,6 +294,71 @@ export interface MoveData {
     effect_entries: { effect: string; language: { name: string } }[]
   }[]
   machines: { machine: { url: string }; version_group: { name: string } }[]
+  /**
+   * What the move was before each version group changed it (PokéAPI's
+   * past_values: each entry holds the values in effect until that version
+   * group, null where it didn't change). Missing on data cached before it was kept.
+   */
+  past_values?: {
+    version_group: { name: string }
+    type: { name: string } | null
+    power: number | null
+    accuracy: number | null
+    pp: number | null
+    effect_chance: number | null
+  }[]
+  /** Set by moveAsOf: the generation whose behaviour this data shows (for its effect text) */
+  generation?: number
+}
+
+// Before Gen 4 a damaging move's category came from its type
+const SPECIAL_TYPES_GEN3 = new Set(['fire', 'water', 'grass', 'electric', 'psychic', 'ice', 'dragon', 'dark'])
+
+/**
+ * A move as it behaved in generation `moveGen` (type, power, accuracy, PP,
+ * effect chance), in a game of generation `gameGen`: the game decides what it
+ * can do with it, so before Gen 4 the category comes from the type, and before
+ * Gen 6 there is no Fairy type (randomizers that update moves make those
+ * moves Normal).
+ */
+export function moveAsOf(move: MoveData, moveGen: number, gameGen: number): MoveData {
+  const out: MoveData = { ...move, generation: moveGen }
+  // Newest change first, so the oldest change after moveGen has the last word
+  const changes = (move.past_values ?? [])
+    // (a version group we don't know is taken to be from the newest generation)
+    .map((p) => ({ gen: VERSION_GROUP_TO_GEN[p.version_group.name] ?? LATEST_MOVE_GENERATION, p }))
+    .filter(({ gen }) => gen > moveGen)
+    .sort((a, b) => b.gen - a.gen)
+  for (const { p } of changes) {
+    if (p.type) out.type = p.type
+    if (p.power !== null) out.power = p.power
+    if (p.accuracy !== null) out.accuracy = p.accuracy
+    if (p.pp !== null) out.pp = p.pp
+    if (p.effect_chance !== null) out.effect_chance = p.effect_chance
+  }
+  if (gameGen < 6 && out.type.name === 'fairy') out.type = { name: 'normal' }
+  if (gameGen <= 3 && out.damage_class.name !== 'status') {
+    out.damage_class = { name: SPECIAL_TYPES_GEN3.has(out.type.name) ? 'special' : 'physical' }
+  }
+  return out
+}
+
+// One converted copy per cached move and generation pair, so the objects stay
+// the same from render to render
+const asOfCache = new WeakMap<MoveData, Map<string, MoveData>>()
+function moveAsOfCached(move: MoveData, moveGen: number, gameGen: number): MoveData {
+  let byGen = asOfCache.get(move)
+  if (!byGen) asOfCache.set(move, (byGen = new Map()))
+  const key = `${moveGen}:${gameGen}`
+  let out = byGen.get(key)
+  if (!out) byGen.set(key, (out = moveAsOf(move, moveGen, gameGen)))
+  return out
+}
+
+/** Converts moves to the active run's move generation (see useMoveGeneration) */
+export function useMoveAsOf(): (move: MoveData) => MoveData {
+  const { moveGen, gameGen } = useMoveGeneration()
+  return useMemo(() => (move: MoveData) => moveAsOfCached(move, moveGen, gameGen), [moveGen, gameGen])
 }
 
 export interface MachineData {
@@ -488,11 +559,13 @@ export const VERSION_GROUP_TO_GEN: Record<string, number> = (() => {
     6: ['x-y', 'omega-ruby-alpha-sapphire'],
     7: ['sun-moon', 'ultra-sun-ultra-moon', 'lets-go-pikachu-lets-go-eevee'],
     8: ['sword-shield', 'brilliant-diamond-and-shining-pearl', 'legends-arceus'],
-    9: ['scarlet-violet'],
+    9: ['scarlet-violet', 'the-teal-mask', 'the-indigo-disk'],
   }
   for (const [gen, groups] of Object.entries(all)) {
     for (const vg of groups) map[vg] = Number(gen)
   }
+  map.colosseum = 3
+  map.xd = 3
   return map
 })()
 
@@ -527,11 +600,13 @@ export function extractMovesForGeneration(data: PokemonData, gameId: string, gen
 }
 
 export function useMoveDetails(moveName: string) {
+  const asOf = useMoveAsOf()
   return useQuery({
     queryKey: ['move', moveName],
     queryFn: () => fetchMove(moveName),
     enabled: !!moveName,
-    staleTime: Infinity
+    staleTime: Infinity,
+    select: asOf,
   })
 }
 
@@ -556,6 +631,7 @@ export function useMachineBatch(machineUrls: string[]): Map<string, MachineData>
 
 // Fetches details for a list of moves in parallel. Returns a map of name → MoveData.
 export function useMoveDetailsBatch(moveNames: string[]): Map<string, MoveData> {
+  const asOf = useMoveAsOf()
   const results = useQueries({
     queries: moveNames.map((name) => ({
       queryKey: ['move', name],
@@ -567,7 +643,7 @@ export function useMoveDetailsBatch(moveNames: string[]): Map<string, MoveData> 
   const map = new Map<string, MoveData>()
   moveNames.forEach((name, i) => {
     const data = results[i]?.data
-    if (data) map.set(name, data)
+    if (data) map.set(name, asOf(data))
   })
   return map
 }

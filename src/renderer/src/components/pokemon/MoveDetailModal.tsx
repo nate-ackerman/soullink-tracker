@@ -5,8 +5,12 @@ import { TypeBadge } from './TypeBadge'
 import { VERSION_GROUP_TO_GEN, type MoveData } from '../../api/pokeapi'
 import { cn } from '../../utils/cn'
 
-/** Move details (type, category, power, accuracy, PP, effect) as of `generation`. */
-export function MoveDetailModal({ moveName, moveData, open, onClose, generation }: { moveName: string; moveData: MoveData | undefined; open: boolean; onClose: () => void; generation: number }) {
+/**
+ * Move details (type, category, power, accuracy, PP, effect) as of
+ * `generation`, or the generation the data was converted to (moveAsOf).
+ */
+export function MoveDetailModal({ moveName, moveData, open, onClose, generation: gameGeneration }: { moveName: string; moveData: MoveData | undefined; open: boolean; onClose: () => void; generation: number }) {
+  const generation = moveData?.generation ?? gameGeneration
   const effectText = useMemo(() => {
     if (!moveData) return null
     const applicableChange = moveData.effect_changes

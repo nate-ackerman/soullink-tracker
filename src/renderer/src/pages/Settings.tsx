@@ -7,6 +7,7 @@ import { Switch } from '../components/ui/Switch'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
+import { LATEST_MOVE_GENERATION } from '../hooks/useMoveGeneration'
 
 function SliderRow({
   label,
@@ -81,6 +82,7 @@ export function Settings() {
     activeRun?.ruleset.allowFreeProgressionBattle ?? false
   )
   const [randomized, setRandomized] = useState(activeRun?.ruleset.randomized ?? false)
+  const [moveGeneration, setMoveGeneration] = useState<number | null>(activeRun?.ruleset.moveGeneration ?? null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -98,7 +100,8 @@ export function Settings() {
     hideNonImportantBattles !== (activeRun.ruleset.hideNonImportantBattles ?? false) ||
     skipNonImportantLevelCaps !== (activeRun.ruleset.skipNonImportantLevelCaps ?? false) ||
     allowFreeProgressionBattle !== (activeRun.ruleset.allowFreeProgressionBattle ?? false) ||
-    randomized !== (activeRun.ruleset.randomized ?? false)
+    randomized !== (activeRun.ruleset.randomized ?? false) ||
+    moveGeneration !== (activeRun.ruleset.moveGeneration ?? null)
 
   // When cross-team limit decreases, clamp per-team limit so it never exceeds it
   function handleMaxSharedChange(v: number) {
@@ -118,7 +121,7 @@ export function Settings() {
       // per-Pokémon data (catchMeta) and other players' edits are kept.
       await updateRuleset((r) => ({
         ...r, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed,
-        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized,
+        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration,
       }))
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
@@ -273,6 +276,25 @@ export function Settings() {
             label="Randomized run"
             description="TM/HM and tutor compatibility is randomized, so those tabs are hidden on Pokémon Data. Instead, add the moves each Pokémon actually has from its edit button on the Soul Links page."
           />
+          <div className="mt-4 space-y-1">
+            <label htmlFor="move-generation" className="text-sm font-medium text-text-primary">Moves behave as in</label>
+            <select
+              id="move-generation"
+              value={moveGeneration ?? ''}
+              onChange={(e) => setMoveGeneration(e.target.value ? Number(e.target.value) : null)}
+              className="block h-8 rounded-md border border-border bg-elevated px-2 text-sm text-text-primary"
+            >
+              <option value="">Generation {activeRun.generation} (this game)</option>
+              {Array.from({ length: Math.max(0, LATEST_MOVE_GENERATION - activeRun.generation) }, (_, i) => activeRun.generation + 1 + i).map((g) => (
+                <option key={g} value={g}>Generation {g}</option>
+              ))}
+            </select>
+            <p className="text-xs text-text-muted">
+              For randomizers or ROM hacks that update moves: each move's type, power, accuracy, PP and effect are shown as of this
+              generation, everywhere in the run (move details, battle matchups, party coverage). The game still decides the rest: before
+              Gen 6 Fairy moves count as Normal, and before Gen 4 a move is physical or special by its type.
+            </p>
+          </div>
         </CardContent>
       </Card>
 

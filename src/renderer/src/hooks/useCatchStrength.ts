@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { fetchMove, type MoveData, type ResolvedPokemon } from '../api/pokeapi'
+import { fetchMove, useMoveAsOf, type MoveData, type ResolvedPokemon } from '../api/pokeapi'
 import { getTypesForGeneration } from '../data/typeColors'
 import { recentLevelUpMovesFor, moveMultiplier, givesTypeCoverage } from '../utils/moveUtils'
 import { catchStats, statScore } from '../utils/stats'
@@ -53,6 +53,7 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
   }, [catches, resolved, catchMeta, gameId, generation, levelCap])
 
   const names = useMemo(() => [...new Set([...movesByCatch.values()].flat())], [movesByCatch])
+  const asOf = useMoveAsOf()
   const queries = useQueries({
     queries: names.map((name) => ({ queryKey: ['move', name], queryFn: () => fetchMove(name), staleTime: Infinity })),
   })
@@ -62,7 +63,7 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
 
   const strength = useMemo(() => {
     const moveData = new Map<string, MoveData>()
-    queries.forEach((q, i) => { if (q.data) moveData.set(names[i], q.data as MoveData) })
+    queries.forEach((q, i) => { if (q.data) moveData.set(names[i], asOf(q.data as MoveData)) })
     const out = new Map<string, CatchStrength>()
     for (const c of catches) {
       const r = resolved.get(c.id)
