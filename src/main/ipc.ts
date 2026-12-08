@@ -10,10 +10,11 @@
  * supabaseApi directly (see src/renderer/src/lib/useApi.ts).
  */
 
-import { ipcMain, BrowserWindow, app, net } from 'electron'
+import { ipcMain, BrowserWindow, app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { LiveGameService } from './live/liveGame'
+import { createPokePaste, type PokePaste } from './pokepaste'
 import {
   dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
   dbGetPlayersByRun, dbCreatePlayer, dbUpdatePlayer, dbDeletePlayer,
@@ -122,23 +123,6 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('live:debugDump', () => live.debugDump())
 
   // ── Pokémon Showdown ──────────────────────────────────────────────────────
-  ipcMain.handle('showdown:pokepaste', (_e, paste: { title: string; paste: string; notes: string }) => createPokePaste(paste))
+  ipcMain.handle('showdown:pokepaste', (_e, paste: PokePaste) => createPokePaste(paste))
 }
 
-/**
- * Uploads a team to PokéPaste and returns its link (https://pokepast.es/<id>),
- * which Showdown's teambuilder imports. PokéPaste answers a new paste with a
- * redirect to its page, followed here, so the link is the final URL.
- */
-async function createPokePaste({ title, paste, notes }: { title: string; paste: string; notes: string }): Promise<string> {
-  const body = new URLSearchParams({ title, paste, author: '', notes })
-  const res = await net.fetch('https://pokepast.es/create', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  })
-  if (!res.ok) throw new Error(`PokéPaste answered ${res.status}: ${(await res.text()).trim().slice(0, 200)}`)
-  const id = /^https:\/\/pokepast\.es\/([0-9a-f]{16})\/?$/.exec(res.url)?.[1]
-  if (!id) throw new Error(`PokéPaste didn't give a link (ended at ${res.url})`)
-  return `https://pokepast.es/${id}`
-}
