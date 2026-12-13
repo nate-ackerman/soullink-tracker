@@ -11,16 +11,16 @@ import type { BattleMon } from './battle'
  *   - a 580-byte record per Pokémon in the battle, yours (in the order of
  *     your battle party) then the opponent's, with its live HP, level,
  *     ability, types, stat stages and PP. Its fields are found from the
- *     first move's PP (P below): max HP at P−266, HP at P−264, ability at
- *     P−258, level at P−256, types at P−24, stat stages (Atk, Def, SpA, SpD,
- *     Spe, Acc, Eva; 6 = unchanged) at P−20…P−14, and each move's PP at
- *     P+14×i, its max PP right after;
+ *     first move's PP (P below): species at P−268, max HP at P−266, HP at
+ *     P−264, ability at P−258, level at P−256, types at P−24, stat stages
+ *     (Atk, Def, SpA, SpD, Spe, Acc, Eva; 6 = unchanged) at P−20…P−14, and
+ *     each move in 14 bytes from P−2: move, PP, max PP;
  *   - the species of the opponent's Pokémon that's out.
  *
- * Wild and trainer battles use different places. Which of your Pokémon is out
- * isn't known from these: it's the one that last acted or took a hit (its PP,
- * HP or stat stages changed), else the only one with changed stat stages,
- * else the first that can fight.
+ * Wild and trainer battles use different places. Your battle party is
+ * reordered as you switch, so the Pokémon in its first slot is the one out
+ * (seen in Alpha Sapphire 1.0: Lugia led the party, Aerodactyl came in and
+ * took the first slot, and the records followed).
  *
  * Only singles are read: in a double battle one opponent shows.
  */
@@ -95,6 +95,7 @@ export async function readPartyEcs(read: Read, address: number): Promise<number[
 }
 
 export interface BattleRecord {
+  species: number
   maxHp: number
   hp: number
   ability: number
@@ -109,12 +110,13 @@ export interface BattleRecord {
 /** The k-th battle record (0-based), or null if it doesn't look like one */
 export async function readRecord(read: Read, spot: BattleSpot, k: number): Promise<BattleRecord | null> {
   const p = spot.pp + RECORD_STRIDE * k
-  const [head, mid, pps] = await readAll(read, [[p - 266, 11], [p - 24, 11], [p, 44]])
+  const [head, mid, pps] = await readAll(read, [[p - 268, 13], [p - 24, 11], [p, 44]])
   const record: BattleRecord = {
-    maxHp: u16(head, 0),
-    hp: u16(head, 2),
-    ability: head[8],
-    level: head[10],
+    species: u16(head, 0),
+    maxHp: u16(head, 2),
+    hp: u16(head, 4),
+    ability: head[10],
+    level: head[12],
     types: [mid[0], mid[1]],
     // Stored Atk, Def, SpA, SpD, Spe, Acc, Eva
     statStages: Array.from(mid.subarray(4, 11)).every((s) => s <= 12)
@@ -123,7 +125,7 @@ export async function readRecord(read: Read, spot: BattleSpot, k: number): Promi
     pp: [0, 1, 2, 3].map((i) => pps[i * 14]),
     maxPp: [0, 1, 2, 3].map((i) => pps[i * 14 + 1]),
   }
-  if (!record.level || record.level > 100 || !record.maxHp || record.maxHp > 999 || record.hp > record.maxHp) return null
+  if (!record.species || record.species > 721 || !record.level || record.level > 100 || !record.maxHp || record.maxHp > 999 || record.hp > record.maxHp) return null
   return record
 }
 
@@ -170,12 +172,9 @@ export interface BattleView {
   opponentParty: DecodedMon[]
   /** Your Pokémon in the battle with live HP (to notice faints) */
   yours: { mon: DecodedMon; hp: number }[]
-  /** Battle-record signatures of your Pokémon, by encryption constant, to tell which acted next poll */
-  signatures: Map<number, string>
-  /** Your Pokémon that's out (encryption constant) and why it was picked */
-  active: number | null
-  activeWhy: string
   records: (BattleRecord | null)[]
+  /** Records whose species isn't the Pokémon they were paired with (should be none) */
+  mismatched: number[]
   curOppSpecies: number
 }
 
@@ -191,57 +190,34 @@ const toBattleMon = (battler: number, side: 'player' | 'opponent', mon: DecodedM
   statStages: r?.statStages ?? null,
 })
 
-/**
- * Reads the battle as it stands: the records of everyone in it, who's out on
- * each side. `previous` is the last poll's signatures and pick.
- */
-export async function readBattle(read: Read, b: Gen6Battle, previous: { signatures: Map<number, string>; active: number | null }): Promise<BattleView> {
-  // Your battle party in its current order (the records follow it)
+/** Reads the battle as it stands: the records of everyone in it, and who's out on each side */
+export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView> {
+  // Your battle party in its current order: the one out first, and the records follow it
   const ecs = await readPartyEcs(read, b.spot.party)
   const byEc = new Map(b.mine.filter((m): m is DecodedMon => !!m).map((m) => [m.ec!, m]))
-  const mine = ecs.map((ec) => byEc.get(ec) ?? null)
-  const nMine = mine.filter(Boolean).length
+  const mine = ecs.map((ec) => byEc.get(ec) ?? null).filter((m): m is DecodedMon => !!m)
   const theirs = b.theirs.filter((m): m is DecodedMon => !!m)
+  const all = [...mine, ...theirs]
   const records: (BattleRecord | null)[] = []
-  for (let k = 0; k < nMine + theirs.length; k++) records.push(await readRecord(read, b.spot, k))
+  for (let k = 0; k < all.length; k++) records.push(await readRecord(read, b.spot, k))
+  const mismatched = records.flatMap((r, k) => (r && r.species !== all[k].species ? [k] : []))
+  // A record that isn't its Pokémon's is left out rather than shown wrong
+  for (const k of mismatched) records[k] = null
   const [cur] = await readAll(read, [[b.spot.curOpp, 2]])
   const curOppSpecies = u16(cur, 0)
 
-  // Yours, in battle-party order (empty slots skipped, as the records are)
-  const yours: { mon: DecodedMon; record: BattleRecord | null }[] = mine.filter((m): m is DecodedMon => !!m).map((mon, k) => ({ mon, record: records[k] }))
-  const signatures = new Map<number, string>()
-  for (const { mon, record } of yours) {
-    if (record) signatures.set(mon.ec!, `${record.hp}|${record.pp.join(',')}|${record.statStages?.join(',') ?? ''}`)
-  }
-  const fit = (y: (typeof yours)[number]) => (y.record?.hp ?? y.mon.hp ?? 0) > 0 && !y.mon.isEgg
-  const changed = yours.filter((y) => previous.signatures.has(y.mon.ec!) && previous.signatures.get(y.mon.ec!) !== signatures.get(y.mon.ec!))
-  const boosted = yours.filter((y) => y.record?.statStages?.some((s) => s !== 0))
-  let active: number | null = null
-  let activeWhy = ''
-  if (changed.length) {
-    const pick = changed.find((y) => y.mon.ec === previous.active) ?? changed[0]
-    active = pick.mon.ec!; activeWhy = 'its PP, HP or stat stages changed'
-  } else if (boosted.length === 1) {
-    active = boosted[0].mon.ec!; activeWhy = 'the only one with changed stat stages'
-  } else if (previous.active !== null && yours.some((y) => y.mon.ec === previous.active)) {
-    active = previous.active; activeWhy = 'unchanged since last time'
-  } else {
-    const first = yours.find(fit) ?? yours[0]
-    if (first) { active = first.mon.ec!; activeWhy = 'the first that can fight' }
-  }
-
+  const yours = mine.map((mon, k) => ({ mon, record: records[k] }))
   // The opponent's: the one whose species is out (one that can still fight, if several)
-  const theirsLive = theirs.map((mon, i) => ({ mon, record: records[nMine + i] }))
+  const theirsLive = theirs.map((mon, i) => ({ mon, record: records[mine.length + i] }))
   const matching = theirsLive.filter((t) => t.mon.species === curOppSpecies)
   const out = matching.find((t) => (t.record?.hp ?? 1) > 0) ?? matching[0] ?? theirsLive.find((t) => (t.record?.hp ?? 1) > 0) ?? theirsLive[0]
 
-  const me = yours.find((y) => y.mon.ec === active)
   return {
-    player: me ? toBattleMon(0, 'player', me.mon, me.record) : null,
+    player: yours[0] ? toBattleMon(0, 'player', yours[0].mon, yours[0].record) : null,
     opponent: out ? toBattleMon(1, 'opponent', out.mon, out.record) : null,
     opponentParty: theirsLive.map(({ mon, record }) => (record ? { ...mon, hp: record.hp, maxHp: record.maxHp, level: record.level } : mon)),
     yours: yours.map(({ mon, record }) => ({ mon, hp: record?.hp ?? mon.hp ?? 0 })),
-    signatures, active, activeWhy, records, curOppSpecies,
+    records, mismatched, curOppSpecies,
   }
 }
 

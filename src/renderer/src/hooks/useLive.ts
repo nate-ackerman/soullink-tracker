@@ -11,14 +11,39 @@ import type { RouteInfo } from '../data/games'
 import { runRoutes, routesForLocation } from '../data/gen4Locations'
 import HELD_ITEMS from '../data/heldItems.json'
 
+// ── Opponents seen this battle ────────────────────────────────────────────────
+
+/**
+ * The opponent's Pokémon that have been out in the current battle (the rest
+ * are hidden, as in the game). Noted from every state that arrives (the
+ * sidebar keeps listening on every page), so switches aren't missed while
+ * the Live Game page isn't open.
+ */
+const seen = { key: '', pids: new Set<number>() }
+
+function noteSeen(state: LiveState | null): void {
+  const battle = state?.battle
+  if (!battle) return
+  const key = `${battle.kind}:${battle.opponentParty?.map((m) => m.pid).join(',') ?? battle.arrayAddress}`
+  if (key !== seen.key) { seen.key = key; seen.pids = new Set() }
+  for (const b of battle.battlers) if (b.side === 'opponent') seen.pids.add(b.pid)
+  // One that has fainted was out at some point
+  for (const m of battle.opponentParty ?? []) if (m.hp === 0) seen.pids.add(m.pid)
+}
+
+/** Whether this opponent Pokémon has been out in the current battle */
+export function opponentSeen(pid: number): boolean {
+  return seen.pids.has(pid)
+}
+
 /** The live game state pushed from the main process. */
 export function useLiveState(): LiveState | null {
   const [state, setState] = useState<LiveState | null>(null)
   useEffect(() => {
     if (!window.api?.live) return  // never break the app over the optional live reader
     let alive = true
-    window.api.live.getState().then((s) => { if (alive) setState(s) })
-    const off = window.api.live.onState(setState)
+    window.api.live.getState().then((s) => { if (alive) { noteSeen(s); setState(s) } })
+    const off = window.api.live.onState((s) => { noteSeen(s); setState(s) })
     return () => { alive = false; off() }
   }, [])
   return state
