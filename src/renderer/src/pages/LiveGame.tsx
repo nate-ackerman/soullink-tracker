@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLiveState, useLiveSuggestions, useLiveCollapsed } from '../hooks/useLive'
+import { useLiveState, useLiveSuggestions, useLiveCollapsed, useLiveStatView } from '../hooks/useLive'
 import { CollapseToggle } from '../components/live/CollapseToggle'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { locationName } from '../data/gen4Locations'
@@ -17,8 +17,8 @@ import { Badge } from '../components/ui/Badge'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { TypeBadge } from '../components/pokemon/TypeBadge'
-import { usePokemonById, useMoveDetailsBatch } from '../api/pokeapi'
-import { LiveBattlePanel, statusLabel, hpColor, useBattleMatchup, useLiveGen, MatchupBadges, ThreatLine, type BattleMatchup } from '../components/live/LiveBattlePanel'
+import { usePokemonById, useMoveDetailsBatch, type PokemonData } from '../api/pokeapi'
+import { LiveBattlePanel, BaseStats, statusLabel, hpColor, useBattleMatchup, useLiveGen, MatchupBadges, ThreatLine, type BattleMatchup } from '../components/live/LiveBattlePanel'
 import { getPokemonTypes } from '../api/pokeapi'
 import type { LiveMon, LiveState, LivePartyCandidate } from '../types/live'
 import { NATURE_NAMES } from '../data/natures'
@@ -51,21 +51,45 @@ const sameGame = (a: string, b: string) => a === b || (!!GAME_FAMILY[a] && GAME_
 /** Highest stat across the party: every card's bars use the same scale */
 const topStat = (party: LiveMon[]) => Math.max(1, ...party.flatMap((m) => (m.stats && m.maxHp !== undefined ? [m.maxHp, ...Object.values(m.stats)] : [])))
 
-/** The Pokémon's actual stats as the game computed them, with its nature and ability */
-function LiveStats({ mon, top }: { mon: LiveMon; top: number }) {
-  if (!mon.stats || mon.maxHp === undefined) return null
+/** The Pokémon's actual stats as the game computed them (or its species' base stats), with its nature and ability */
+function LiveStats({ mon, top, view, data }: { mon: LiveMon; top: number; view: 'actual' | 'base'; data: PokemonData | undefined }) {
+  const hasActual = !!mon.stats && mon.maxHp !== undefined
+  if (view === 'actual' && !hasActual) return null
   const nature = (NATURE_NAMES[mon.nature] ?? '').toLowerCase()
   return (
     <div className="space-y-1.5">
       <LiveAbility id={mon.ability} />
       <NatureLine nature={nature} />
-      <StatBars stats={{ hp: mon.maxHp, ...mon.stats }} nature={nature} ivs={mon.ivs} evs={mon.evs} top={top} />
+      {view === 'base'
+        ? data && <BaseStats data={data} />
+        : <StatBars stats={{ hp: mon.maxHp!, ...mon.stats! }} nature={nature} ivs={mon.ivs} evs={mon.evs} top={top} />}
     </div>
   )
 }
 
-function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
+/** Switches every party card between actual and base stats */
+function StatViewToggle({ view, onChange }: { view: 'actual' | 'base'; onChange: (view: 'actual' | 'base') => void }) {
+  return (
+    <div className="inline-flex rounded-md border border-border p-0.5 text-[11px]" role="group" aria-label="Stats shown">
+      {(['actual', 'base'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onChange(v)}
+          aria-pressed={view === v}
+          title={v === 'actual' ? 'Its stats in the game, from its level, nature, IVs and EVs' : "The species' base stats"}
+          className={`px-2 py-0.5 rounded transition-colors ${view === v ? 'bg-elevated text-text-primary font-medium' : 'text-text-muted hover:text-text-primary'}`}
+        >
+          {v === 'actual' ? 'Actual stats' : 'Base stats'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function LiveMonCard({ mon, inBattle, matchup, statScale, statView, link, onOpenLink }: {
   mon: LiveMon
+  statView: 'actual' | 'base'
   inBattle: boolean
   /** In a battle: the opponent's active Pokémon, to mark how its moves and theirs would hit */
   matchup: BattleMatchup | null
@@ -113,7 +137,7 @@ function LiveMonCard({ mon, inBattle, matchup, statScale, link, onOpenLink }: {
           <p className="text-[10px] text-text-muted text-right mt-0.5">{mon.hp} / {mon.maxHp} HP</p>
         </div>
       )}
-      {!mon.isEgg && <LiveStats mon={mon} top={statScale} />}
+      {!mon.isEgg && <LiveStats mon={mon} top={statScale} view={statView} data={data} />}
       <div className="grid grid-cols-2 gap-1">
         {mon.moves.map((id, i) => {
           const m = moveDetails.get(String(id))
@@ -158,6 +182,7 @@ export function LiveGame() {
   const state = useLiveState()
   const suggestions = useLiveSuggestions(state)
   const [connectionMin, setConnectionMin] = useLiveCollapsed('connection')
+  const [statView, setStatView] = useLiveStatView()
   const matchup = useBattleMatchup(state?.status === 'tracking' ? state.battle : null)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
   const { activeRun, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks })))
@@ -295,8 +320,14 @@ export function LiveGame() {
       {state.status === 'tracking' && <LiveBattlePanel battle={state.battle} party={state.party} learning={state.locationLearning} />}
 
       {state.party.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] uppercase tracking-wide text-text-muted">Your party</p>
+          <StatViewToggle view={statView} onChange={setStatView} />
+        </div>
+      )}
+      {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} matchup={matchup} statScale={topStat(state.party)} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} matchup={matchup} statScale={topStat(state.party)} statView={statView} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
       <SoulLinkModal link={shownLink} onClose={() => setOpenLink(null)} />
