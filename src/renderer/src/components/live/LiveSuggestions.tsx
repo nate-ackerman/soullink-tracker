@@ -19,6 +19,7 @@ const formatName = (n: string) => n.replace(/-/g, ' ')
 const STARTER_LOCATION: Record<string, string> = {
   diamond: 'Route 201', pearl: 'Route 201', platinum: 'Route 201',
   black: 'Nuvema Town', white: 'Nuvema Town', black2: 'Aspertia City', white2: 'Aspertia City',
+  x: 'Aquacorde Town', y: 'Aquacorde Town', 'omega-ruby': 'Route 101', 'alpha-sapphire': 'Route 101',
 }
 const selectCls = 'h-8 rounded-md border border-border bg-elevated px-2 text-xs text-text-primary min-w-0 flex-1'
 

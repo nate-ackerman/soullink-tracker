@@ -23,8 +23,12 @@ export interface LiveMon {
   evs: LiveStatSpread
   /** 0–24, Hardy … Quirky */
   nature: number
-  /** Gen 5: has its hidden ability */
+  /** Gen 5 and 6: has its hidden ability */
   hiddenAbility?: boolean
+  /** Gen 6: shiny, as the reader worked it out */
+  shiny?: boolean
+  /** Gen 6: the game it was caught in (24 X, 25 Y, 26 Alpha Sapphire, 27 Omega Ruby) */
+  version?: number
   level?: number
   hp?: number
   maxHp?: number
@@ -74,7 +78,7 @@ export interface LiveGameInfo {
   /** The tracker's game id, e.g. black2 */
   id: string
   name: string
-  generation: 4 | 5
+  generation: 4 | 5 | 6
 }
 
 export interface LiveFaint {

@@ -65,7 +65,7 @@ const api = {
   },
   live: {
     getState: () => ipcRenderer.invoke('live:getState'),
-    start: (host?: string, port?: number) => ipcRenderer.invoke('live:start', host, port),
+    start: (host?: string, port?: number, system?: 'ds' | '3ds') => ipcRenderer.invoke('live:start', host, port, system),
     stop: () => ipcRenderer.invoke('live:stop'),
     rescan: () => ipcRenderer.invoke('live:rescan'),
     select: (address: number) => ipcRenderer.invoke('live:select', address),

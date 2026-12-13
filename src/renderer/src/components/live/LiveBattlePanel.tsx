@@ -24,12 +24,12 @@ import { AbilityLink, abilityLabel, useAbility } from '../pokemon/AbilityDetailM
 const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
 const formatName = (n: string) => n.replace(/-/g, ' ')
 
-/** The run's generation and version groups, for move, type and ability data (Platinum when unsure) */
+/** The run's generation and version groups, for move, type and ability data (Gen 4 when unsure) */
 export function useLiveGen(): { gen: number; versionGroups: string[] } {
   const game = useAppStore((s) => s.activeRun?.game)
   const generation = useAppStore((s) => s.activeRun?.generation)
   return useMemo(() => {
-    const gen = generation === 5 ? 5 : 4
+    const gen = generation === 5 || generation === 6 ? generation : 4
     return { gen, versionGroups: getVersionGroups(game ?? 'platinum', gen) }
   }, [game, generation])
 }

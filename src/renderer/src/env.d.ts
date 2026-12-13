@@ -66,7 +66,8 @@ interface API {
   }
   live: {
     getState(): Promise<LiveState>
-    start(host?: string, port?: number): Promise<void>
+    /** system: 'ds' reads RetroArch (default), '3ds' reads Citra / Azahar */
+    start(host?: string, port?: number, system?: 'ds' | '3ds'): Promise<void>
     stop(): Promise<void>
     rescan(): Promise<void>
     select(address: number): Promise<void>
