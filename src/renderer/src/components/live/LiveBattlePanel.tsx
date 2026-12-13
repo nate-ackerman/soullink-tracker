@@ -12,7 +12,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
-import { useLivePlayer } from '../../hooks/useLive'
+import { opponentSeen, useLivePlayer } from '../../hooks/useLive'
 import { useLineCaught } from '../../hooks/useLineCaught'
 import { runRoutes, routesForLocation, locationName } from '../../data/gen4Locations'
 import { MapPin, Target } from 'lucide-react'
@@ -204,7 +204,20 @@ function OpponentParty({ party, activePids, species }: { party: LiveMon[]; activ
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className="text-[11px] text-text-muted mr-1">{party.length === 1 ? 'Opponent has 1 Pokémon' : `Opponent's team (${party.filter((m) => m.hp !== 0).length}/${party.length} left)`}</span>
-      {party.map((m) => {
+      {party.map((m, i) => {
+        // Not out yet this battle: hidden, as in the game
+        if (!activePids.has(m.pid) && !opponentSeen(m.pid)) {
+          return (
+            <div
+              key={m.pid}
+              title="Not seen yet: shows once it's been sent out"
+              className="rounded-md border border-dashed border-border p-0.5 w-[38px] h-[38px] flex items-center justify-center bg-gray-700/30"
+              aria-label={`Opponent's Pokémon ${i + 1}, not seen yet`}
+            >
+              <span className="text-sm font-semibold text-text-muted">?</span>
+            </div>
+          )
+        }
         const name = species.get(m.species)?.name ?? `#${m.species}`
         return (
           <div
