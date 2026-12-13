@@ -166,8 +166,8 @@ export class CitraClient {
     return protocol
   }
 
-  /** Reads `length` bytes at `address`, in pieces the server takes, a few in flight */
-  async readMemory(address: number, length: number): Promise<Uint8Array> {
+  /** Reads `length` bytes at `address`, in pieces the server takes, a few in flight (more for a long read) */
+  async readMemory(address: number, length: number, inFlight = IN_FLIGHT): Promise<Uint8Array> {
     const protocol = this.protocol
     if (!protocol) throw new CitraError('Not connected')
     const out = new Uint8Array(length)
@@ -180,7 +180,7 @@ export class CitraClient {
         out.set(await this.readPiece(protocol.version, address + start, n), start)
       }
     }
-    await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, Math.ceil(length / protocol.chunk)) }, worker))
+    await Promise.all(Array.from({ length: Math.min(inFlight, Math.ceil(length / protocol.chunk)) }, worker))
     return out
   }
 

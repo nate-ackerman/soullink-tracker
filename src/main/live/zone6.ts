@@ -3,9 +3,13 @@
  *
  * A wild Pokémon's met location isn't set until it's caught, so the route of
  * a wild battle comes from the current map instead: the player's map (zone)
- * ID is at a fixed address (Gen6CTRPFrameworkOverhauled's teleporter reads
- * it: confirmed in ORAS as Mauville City = 278, Slateport = 265,
- * Petalburg = 259, Granite Cave = 78; the X/Y address is its X/Y twin).
+ * ID. Two places are known to hold it: where Gen6CTRPFrameworkOverhauled's
+ * teleporter reads it (confirmed in ORAS as Mauville City = 278, Slateport =
+ * 265, Petalburg = 259, Granite Cave = 78; the X/Y address is its X/Y twin)
+ * and where PKMN-NTR's breeding bot does. They're read while the player
+ * walks around: in a battle the overworld's memory may be reused (Alpha
+ * Sapphire 1.0 read 7260 at the first place during one), so a battle takes
+ * the map last read outside it. A value that can't be a map is ignored.
  *
  * A zone's location (the met-location ID shown as the place name) is in the
  * game's zone data: 56 bytes per zone, the location in the low 9 bits of the
@@ -16,7 +20,9 @@
 
 export type Series = 'xy' | 'oras'
 
-export const MAP_ID_ADDRESS: Record<Series, number> = { oras: 0x8c6e884, xy: 0x8c67190 }
+export const MAP_ID_ADDRESSES: Record<Series, number[]> = { oras: [0x8c6e884, 0x8187bd4], xy: [0x8c67190, 0x81828ec] }
+/** Maps go up to about 0x220 in ORAS (0x170 in X/Y) */
+export const isMapId = (v: number) => v > 0 && v < 0x300
 
 export const ZONE_SIZE = 56
 const LOCATION_AT = 0x1c
@@ -95,6 +101,8 @@ export const ZONE_SEARCH_END = 0x9000000
 export interface Gen6Learned {
   /** Where each game's zone data was found */
   zoneTables?: Partial<Record<Series, number>>
+  /** How far the search for the zone data got, to carry on from after a restart */
+  zoneSearchedTo?: Partial<Record<Series, number>>
   /** Map ID → location, learned from catches, for each game */
   mapLocations?: Partial<Record<Series, Record<string, number>>>
 }
