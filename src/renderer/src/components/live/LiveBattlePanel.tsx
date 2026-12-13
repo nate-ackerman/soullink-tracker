@@ -336,7 +336,18 @@ function useWildRoute(location: number | null) {
 function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
   const { players, catches, me, route, here, mine, generation } = useWildRoute(location)
 
-  // Gen 5 and 6 read the route from the battle itself: nothing to learn
+  // Gen 6 reads it from the map: from the game's map list once found, else from catches on that map
+  if (location === null && generation === 6) {
+    return (
+      <p className="text-[11px] text-text-muted flex items-center gap-1.5">
+        <MapPin className="w-3.5 h-3.5 shrink-0" />
+        {learning.mapTable === null
+          ? 'Still looking for the game\'s map list (only needed once, and it can take a few minutes): the route will show here once it\'s found.'
+          : 'Couldn\'t read the route for this battle. If you catch something here, battles on this map will show the route from then on.'}
+      </p>
+    )
+  }
+  // Gen 5 reads the route from the battle itself: nothing to learn
   if (location === null && (generation ?? 4) >= 5) {
     return (
       <p className="text-[11px] text-text-muted flex items-center gap-1.5">

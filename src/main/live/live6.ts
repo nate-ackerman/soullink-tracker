@@ -4,6 +4,7 @@ import { gen6Game, GEN6_GAMES, type GameInfo } from './games'
 import type { DecodedMon } from './pk4'
 import type { FaintEvent, LiveBattle, LiveState, PartyCandidate, WildBattleEnd } from './liveGame'
 import { battleSpots, findBattle, findByEc, PUBLISHED_PARTY, readBattle, readRecordRaw, stillThere, type BattleSpot, type BattleView, type Gen6Battle } from './battle6'
+import { findZoneTable, isZoneTable, MAP_ID_ADDRESS, tableSpan, zoneLocations, ZONE_SEARCH_END, ZONE_SEARCH_START, type Gen6Learned, type Gen6LearnedStore, type Series } from './zone6'
 
 /**
  * Live game reader for Gen 6 — X / Y / Omega Ruby / Alpha Sapphire — in
@@ -21,6 +22,10 @@ import { battleSpots, findBattle, findByEc, PUBLISHED_PARTY, readBattle, readRec
  * opponent's party, who's out on each side with live HP, PP and stat stages,
  * faints as they happen, and how wild battles end (caught into the party or
  * the PC, or not).
+ *
+ * A wild battle's route is the map the player is on (zone6.ts): its location
+ * from the game's zone data, found in memory once and remembered, or else
+ * from what was caught on that map before.
  */
 
 const POLL_MS = 1000
@@ -86,9 +91,19 @@ export class Gen6LiveService {
   private lastView: BattleView | null = null
   /** Polls in a row the battle wasn't there (it ends after two) */
   private battleMisses = 0
-  private pendingWildEnd: { battle: LiveBattle; ec: number; polls: number } | null = null
+  private pendingWildEnd: { battle: LiveBattle; ec: number; polls: number; mapId: number | null } | null = null
   /** What the last look for a battle saw at each place, for the debug dump */
   private battleProbe: string[] = []
+  private learned: Gen6Learned = {}
+  /** The zone data's address and each zone's location, once found */
+  private zoneTable: { series: Series; address: number; locations: number[] } | null = null
+  /** The search for the zone data: where it's up to, and the end of the last piece read (the table may straddle two) */
+  private zoneSearch: { series: Series; next: number; tail: Uint8Array; tailAt: number; skipped: number; started: number } | null = null
+  /** How the zone data was found or why it wasn't, for the debug dump */
+  private zoneNote = 'not looked for yet'
+  /** Where the wild battle is: the map ID read at its start */
+  private battleMapId: number | null = null
+  private lastLearnNote = ''
   private state: LiveState = {
     status: 'off', message: null, host: '127.0.0.1', port: CITRA_PORT, version: null,
     partyAddress: null, candidates: [], party: [], updatedAt: null, battle: null, faints: [], wildEnds: [],
@@ -96,7 +111,9 @@ export class Gen6LiveService {
     game: null,
   }
 
-  constructor(private readonly emit: (state: LiveState) => void) {}
+  constructor(private readonly emit: (state: LiveState) => void, private readonly store?: Gen6LearnedStore) {
+    try { this.learned = store?.load() ?? {} } catch { this.learned = {} }
+  }
 
   getState(): LiveState { return this.state }
 
@@ -125,6 +142,9 @@ export class Gen6LiveService {
     this.found = []
     this.titleGame = null
     this.processList = null
+    this.zoneTable = null
+    this.zoneSearch = null
+    this.zoneNote = 'not looked for yet'
     this.endBattle(false)
     this.update({ status: 'off', message: null, version: null, partyAddress: null, candidates: [], party: [], updatedAt: null })
   }
@@ -162,11 +182,23 @@ export class Gen6LiveService {
     lines.push(
       `battle: ${this.battle ? `${this.battle.spot.kind} pp@0x${this.battle.spot.pp.toString(16)} party@0x${this.battle.spot.party.toString(16)} opp@0x${this.battle.spot.opp.toString(16)} misses ${this.battleMisses}` : '-'}`,
       `battle look: ${this.battleProbe.join('  ') || '-'}`,
-      `battle out: you ${v?.player ? `${v.player.species} lv${v.player.level} hp${v.player.hp}/${v.player.maxHp} pp[${v.player.pp.join(',')}] stages[${v.player.statStages?.join(',') ?? '?'}]` : '-'} (${v?.activeWhy || '-'})  them ${v?.opponent ? `${v.opponent.species} lv${v.opponent.level} hp${v.opponent.hp}/${v.opponent.maxHp}` : '-'} (species out ${v?.curOppSpecies ?? '-'})`,
-      `battle records: ${v?.records.map((r, k) => r ? `#${k} lv${r.level} hp${r.hp}/${r.maxHp} ab${r.ability} types${r.types.join('/')} pp[${r.pp.join(',')}/${r.maxPp.join(',')}]` : `#${k} ?`).join(' | ') ?? '-'}`,
+      `battle out: you ${v?.player ? `${v.player.species} lv${v.player.level} hp${v.player.hp}/${v.player.maxHp} pp[${v.player.pp.join(',')}] stages[${v.player.statStages?.join(',') ?? '?'}]` : '-'} (first in the battle party)  them ${v?.opponent ? `${v.opponent.species} lv${v.opponent.level} hp${v.opponent.hp}/${v.opponent.maxHp}` : '-'} (species out ${v?.curOppSpecies ?? '-'})`,
+      `battle records: ${v?.mismatched.length ? `(species didn't match: #${v.mismatched.join(', #')}) ` : ''}${v?.records.map((r, k) => r ? `#${k} ${r.species} lv${r.level} hp${r.hp}/${r.maxHp} ab${r.ability} types${r.types.join('/')} pp[${r.pp.join(',')}/${r.maxPp.join(',')}]` : `#${k} ?`).join(' | ') ?? '-'}`,
       `battle parties: yours [${this.battle?.mine.map((m) => m ? `${m.species}` : '-').join(',') ?? '-'}] theirs [${this.battle?.theirs.map((m) => m ? `${m.species} lv${m.level} met${m.metLocation} st${m.status}` : '-').join(',') ?? '-'}]`,
       `wild ends: ${s.wildEnds.slice(-5).map((e) => `${e.species} ${e.outcome} @${e.location ?? '-'}`).join('  ') || '-'}`,
+      `zone data: ${this.zoneTable ? `0x${this.zoneTable.address.toString(16)}` : '-'}  ${this.zoneNote}${this.zoneSearch ? ` (searching, at 0x${this.zoneSearch.next.toString(16)}, ${Math.round((Date.now() - this.zoneSearch.started) / 1000)}s)` : ''}`,
+      `learned maps: ${Object.entries(this.learned.mapLocations?.[this.layout?.series ?? 'oras'] ?? {}).map(([m, l]) => `${m}→${l}`).join('  ') || '-'}  ${this.lastLearnNote}`,
     )
+    if (this.client?.protocol && this.layout) {
+      try {
+        const series = this.layout.series
+        const mapId = await this.readMapId(this.client)
+        const other = await this.client.readMemory(MAP_ID_ADDRESS[series === 'oras' ? 'xy' : 'oras'], 2)
+        lines.push(`map: ${mapId} (0x${mapId.toString(16)}) at 0x${MAP_ID_ADDRESS[series].toString(16)} → location ${this.locationOf(mapId) ?? '-'}  (the other game's place holds ${other[0] | (other[1] << 8)})  battle map ${this.battleMapId ?? '-'}`)
+      } catch (err) {
+        lines.push(`map: (read failed: ${describeError(err)})`)
+      }
+    }
     if (this.client?.protocol && this.battle && v) {
       const read = (a: number, n: number) => this.client!.readMemory(a, n)
       for (let k = 0; k < v.records.length; k++) {
@@ -328,6 +360,100 @@ export class Gen6LiveService {
     this.show(party)
     await this.checkBattle(client, token)
     if (token === this.runToken && this.pendingWildEnd) await this.resolveWildEnd(client, token)
+    if (token === this.runToken && !this.battle && !this.pendingWildEnd) await this.findZones(client, token)
+  }
+
+  private readMapId(client: CitraClient): Promise<number> {
+    return client.readMemory(MAP_ID_ADDRESS[this.layout!.series], 2).then((b) => b[0] | (b[1] << 8))
+  }
+
+  /** The location of a map: from the zone data, else from what was caught there */
+  private locationOf(mapId: number | null): number | null {
+    if (mapId === null || !this.layout) return null
+    const series = this.layout.series
+    if (this.zoneTable?.series === series) {
+      const loc = this.zoneTable.locations[mapId]
+      if (loc) return loc
+    }
+    return this.learned.mapLocations?.[series]?.[mapId] ?? null
+  }
+
+  private saveLearned(): void {
+    try { this.store?.save(this.learned) } catch { /* not worth failing over */ }
+  }
+
+  private noteZones(): void {
+    const series = this.layout?.series
+    const learned = Object.keys(series ? this.learned.mapLocations?.[series] ?? {} : {}).length
+    const mapTable = this.zoneTable ? true : this.zoneSearch || !series || this.zoneNote === 'not looked for yet' ? null : false
+    this.update({ locationLearning: { catches: learned, fields: 0, mapTable } })
+  }
+
+  /**
+   * Finds the game's zone data, a piece of memory per poll between battles:
+   * first where it was last time, then by searching the heap. Done once.
+   */
+  private async findZones(client: CitraClient, token: number): Promise<void> {
+    const series = this.layout!.series
+    if (this.zoneTable?.series === series) return
+    if (this.zoneTable) this.zoneTable = null
+    const span = tableSpan(series)
+    if (!this.zoneSearch) {
+      if (this.zoneNote !== 'not looked for yet' && this.zoneNote !== `kept place moved`) return
+      const kept = this.learned.zoneTables?.[series]
+      if (kept !== undefined && this.zoneNote === 'not looked for yet') {
+        try {
+          const table = await client.readMemory(kept, span)
+          if (token !== this.runToken) return
+          if (isZoneTable(table, 0, series)) {
+            this.zoneTable = { series, address: kept, locations: zoneLocations(table, series) }
+            this.zoneNote = 'where it was last time'
+            return this.noteZones()
+          }
+        } catch { /* looked for below */ }
+        this.zoneNote = 'kept place moved'
+      }
+      this.zoneSearch = { series, next: ZONE_SEARCH_START, tail: new Uint8Array(0), tailAt: ZONE_SEARCH_START, skipped: 0, started: Date.now() }
+      this.noteZones()
+    }
+    const search = this.zoneSearch!
+    const chunk = client.protocol?.chunk ?? 32
+    const piece = Math.min(Math.max(chunk * 4096, 0x20000), 0x400000)
+    const at = search.next
+    const n = Math.min(piece, ZONE_SEARCH_END - at)
+    let data: Uint8Array | null = null
+    try {
+      // A quick read first: memory that isn't there would take a while to give up on
+      await client.readMemory(at, 4)
+      data = await client.readMemory(at, n)
+    } catch { search.skipped++ }
+    if (token !== this.runToken || this.zoneSearch !== search) return
+    search.next = at + n
+    if (data) {
+      const joined = new Uint8Array(search.tail.length + data.length)
+      joined.set(search.tail)
+      joined.set(data, search.tail.length)
+      const base = at - search.tail.length
+      const found = findZoneTable(joined, base, series)
+      if (found !== null) {
+        const off = found - base
+        this.zoneTable = { series, address: found, locations: zoneLocations(joined.subarray(off, off + span), series) }
+        this.zoneSearch = null
+        this.zoneNote = `found by searching (${Math.round((Date.now() - search.started) / 1000)}s)`
+        this.learned = { ...this.learned, zoneTables: { ...this.learned.zoneTables, [series]: found } }
+        this.saveLearned()
+        return this.noteZones()
+      }
+      // The next piece is joined to this one's end, so a table across the two is found
+      search.tail = joined.slice(Math.max(0, joined.length - span))
+    } else {
+      search.tail = new Uint8Array(0)
+    }
+    if (search.next >= ZONE_SEARCH_END) {
+      this.zoneSearch = null
+      this.zoneNote = `not found (searched 0x${ZONE_SEARCH_START.toString(16)}–0x${ZONE_SEARCH_END.toString(16)} in ${Math.round((Date.now() - search.started) / 1000)}s${search.skipped ? `, ${search.skipped} pieces unreadable` : ''}); learning maps from catches instead`
+      this.noteZones()
+    }
   }
 
   /** Where battles may be: the published places, and those moved as far as the party is from its published place */
@@ -361,13 +487,18 @@ export class Gen6LiveService {
     }
     if (this.battleMisses > 0) return
     const b = this.battle
-    const view = await readBattle(read, b, { signatures: this.lastView?.signatures ?? new Map(), active: this.lastView?.active ?? null })
+    const view = await readBattle(read, b)
     if (token !== this.runToken || this.battle !== b) return
     this.lastView = view
     const kind = b.spot.kind
     const lead = b.theirs.find(Boolean)
-    // A wild Pokémon is made when it's met, met location and all: where the battle is
-    const location = kind === 'wild' && lead && lead.metLocation > 0 && lead.metLocation < 30000 ? lead.metLocation : null
+    // Where a wild battle is: the map the player is on (read at its start; it can't change mid-battle)
+    if (kind === 'wild' && this.battleMapId === null) {
+      try { this.battleMapId = await this.readMapId(client) } catch { /* tried again next poll */ }
+      if (token !== this.runToken || this.battle !== b) return
+    }
+    const fromMap = kind === 'wild' ? this.locationOf(this.battleMapId) : null
+    const location = fromMap ?? (kind === 'wild' && lead && lead.metLocation > 0 && lead.metLocation < 30000 ? lead.metLocation : null)
     const battle: LiveBattle = {
       arrayAddress: b.spot.pp,
       battlers: [view.player, view.opponent].filter((x): x is NonNullable<typeof x> => !!x),
@@ -383,13 +514,15 @@ export class Gen6LiveService {
   private endBattle(resolve: boolean): void {
     const b = this.battle
     const shown = this.state.battle
+    const mapId = this.battleMapId
     this.battle = null
     this.lastView = null
     this.battleMisses = 0
+    this.battleMapId = null
     if (!resolve) this.pendingWildEnd = null
     if (resolve && b?.spot.kind === 'wild' && shown) {
       const foe = b.theirs.find(Boolean)
-      if (foe?.ec !== undefined) this.pendingWildEnd = { battle: shown, ec: foe.ec, polls: 0 }
+      if (foe?.ec !== undefined) this.pendingWildEnd = { battle: shown, ec: foe.ec, polls: 0, mapId }
     }
     if (shown) this.update({ battle: null })
   }
@@ -404,7 +537,8 @@ export class Gen6LiveService {
     if (pid === undefined) return
     let outcome: WildBattleEnd['outcome'] = 'not-caught'
     let mon: DecodedMon | null = null
-    if (this.state.party.some((m) => m.pid === pid)) {
+    const inParty = this.state.party.find((m) => m.pid === pid)
+    if (inParty) {
       outcome = 'caught'
     } else if (this.state.party.length >= 6) {
       const ram = await client.readMemory(SEARCH_START, SEARCH_END - SEARCH_START)
@@ -413,12 +547,26 @@ export class Gen6LiveService {
       mon = findByEc(ram, SEARCH_START, pending.ec, pid, [[partyAt, partyAt + SLOT_STRIDE * SLOTS]])
       if (mon) outcome = 'caught-pc'
     }
+    const caught = inParty ?? mon
+    const met = caught && caught.metLocation > 0 && caught.metLocation < 30000 ? caught.metLocation : null
+    if (met !== null && pending.mapId !== null && this.layout) this.learnMap(this.layout.series, pending.mapId, met)
     const species = foe?.species ?? pending.battle.opponentParty?.[0]?.species ?? 0
     const end: WildBattleEnd = {
       key: `${pid.toString(16)}-${Date.now()}`, at: Date.now(), species, level: foe?.level ?? 0,
-      location: pending.battle.location, outcome, mon,
+      location: pending.battle.location ?? met, outcome, mon,
     }
     this.update({ wildEnds: [...this.state.wildEnds, end].slice(-20) })
+  }
+
+  /** A Pokémon caught on this map was met at this location: battles on the map are there from now on */
+  private learnMap(series: Series, mapId: number, location: number): void {
+    const fromTable = this.zoneTable?.series === series ? this.zoneTable.locations[mapId] : undefined
+    this.lastLearnNote = `last catch: map ${mapId} → ${location}${fromTable !== undefined ? ` (zone data says ${fromTable})` : ''}`
+    const maps = this.learned.mapLocations?.[series] ?? {}
+    if (maps[mapId] === location) return
+    this.learned = { ...this.learned, mapLocations: { ...this.learned.mapLocations, [series]: { ...maps, [mapId]: location } } }
+    this.saveLearned()
+    this.noteZones()
   }
 
   private show(party: DecodedMon[]): void {

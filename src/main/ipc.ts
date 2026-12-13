@@ -117,7 +117,11 @@ export function registerIpcHandlers(): void {
     load: () => { try { return JSON.parse(fs.readFileSync(learnedFile, 'utf8')) } catch { return null } },
     save: (value) => { try { fs.writeFileSync(learnedFile, JSON.stringify(value)) } catch { /* not worth failing over */ } },
   })
-  const live3ds = new Gen6LiveService((state) => { if (live === live3ds) sendState(state) })
+  const learned3dsFile = path.join(app.getPath('userData'), 'live-location-3ds.json')
+  const live3ds = new Gen6LiveService((state) => { if (live === live3ds) sendState(state) }, {
+    load: () => { try { return JSON.parse(fs.readFileSync(learned3dsFile, 'utf8')) } catch { return null } },
+    save: (value) => { try { fs.writeFileSync(learned3dsFile, JSON.stringify(value)) } catch { /* not worth failing over */ } },
+  })
   let live: LiveGameService | Gen6LiveService = liveDs
   ipcMain.handle('live:getState', () => live.getState())
   ipcMain.handle('live:start', (_e, host?: string, port?: number, system?: 'ds' | '3ds') => {
