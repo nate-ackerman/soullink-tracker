@@ -64,6 +64,12 @@ function setStored(key: string, value: string | null) {
   emit()
 }
 
+/** Whether the party cards show actual stats or the species' base stats (remembered on this computer) */
+export function useLiveStatView(): ['actual' | 'base', (view: 'actual' | 'base') => void] {
+  const view = useStored('live_stat_view') === 'base' ? 'base' : 'actual'
+  return [view, (v) => setStored('live_stat_view', v === 'base' ? 'base' : null)]
+}
+
 /** Whether a Live Game page card is minimized (remembered on this computer) */
 export function useLiveCollapsed(name: string): [boolean, (collapsed: boolean) => void] {
   const key = `live_collapsed_${name}`

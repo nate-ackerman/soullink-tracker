@@ -40,7 +40,7 @@ const BASE_STAT_ROWS: [string, string][] = [
 const baseStatColor = (v: number) => v < 50 ? 'bg-red-400/80' : v < 80 ? 'bg-orange-400/80' : v < 100 ? 'bg-yellow-400/80' : v < 120 ? 'bg-green-400/80' : 'bg-teal-400/80'
 
 /** The species' base stats: what anyone can look up, unlike the opponent's actual stats */
-function BaseStats({ data }: { data: PokemonData }) {
+export function BaseStats({ data }: { data: PokemonData }) {
   const value = (k: string) => data.stats.find((s) => s.stat.name === k)?.base_stat ?? 0
   const total = BASE_STAT_ROWS.reduce((sum, [k]) => sum + value(k), 0)
   return (
