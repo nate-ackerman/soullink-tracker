@@ -196,8 +196,8 @@ export class Gen6LiveService {
     lines.push(
       `battle: ${this.battle ? `${this.battle.spot.kind} pp@0x${this.battle.spot.pp.toString(16)} party@0x${this.battle.spot.party.toString(16)} opp@0x${this.battle.spot.opp.toString(16)} misses ${this.battleMisses}` : '-'}`,
       `battle look: ${this.battleProbe.join('  ') || '-'}`,
-      `battle out: you ${v?.player ? `${v.player.species} lv${v.player.level} hp${v.player.hp}/${v.player.maxHp} pp[${v.player.pp.join(',')}] stages[${v.player.statStages?.join(',') ?? '?'}]` : '-'} (first in the battle party)  them ${v?.opponent ? `${v.opponent.species} lv${v.opponent.level} hp${v.opponent.hp}/${v.opponent.maxHp}` : '-'} (species out ${v?.curOppSpecies ?? '-'})`,
-      `battle records: ${v?.mismatched.length ? `(species didn't match: #${v.mismatched.join(', #')}) ` : ''}${v?.records.map((r, k) => r ? `#${k} ${r.species} lv${r.level} hp${r.hp}/${r.maxHp} ab${r.ability} types${r.types.join('/')} pp[${r.pp.join(',')}/${r.maxPp.join(',')}]` : `#${k} ?`).join(' | ') ?? '-'}`,
+      `battle out: you ${v?.players.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} pp[${m.pp.join(',')}] stages[${m.statStages?.join(',') ?? '?'}]`).join(' + ') || '-'}  them ${v?.opponents.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp}`).join(' + ') || '-'}  (marked out: ${v?.records.flatMap((r, k) => (r?.out ? [`#${k}`] : [])).join(' ') || 'none'}; species out ${v?.curOppSpecies ?? '-'})`,
+      `battle records: ${v?.mismatched.length ? `(species didn't match: #${v.mismatched.join(', #')}) ` : ''}${v?.records.map((r, k) => r ? `#${k} ${r.species} lv${r.level} hp${r.hp}/${r.maxHp} ab${r.ability}${r.out ? ' OUT' : ''} types${r.types.join('/')} pp[${r.pp.join(',')}/${r.maxPp.join(',')}]` : `#${k} ?`).join(' | ') ?? '-'}`,
       `battle parties: yours [${this.battle?.mine.map((m) => m ? `${m.species}` : '-').join(',') ?? '-'}] theirs [${this.battle?.theirs.map((m) => m ? `${m.species} lv${m.level} met${m.metLocation} st${m.status}` : '-').join(',') ?? '-'}]`,
       `wild ends: ${s.wildEnds.slice(-5).map((e) => `${e.species} ${e.outcome} @${e.location ?? '-'}`).join('  ') || '-'}`,
       `zone data: ${this.zoneTable ? `0x${this.zoneTable.address.toString(16)}` : '-'}  ${this.zoneNote}${this.zoneSearch ? ` (searching, at 0x${this.zoneSearch.next.toString(16)}, ${Math.round((Date.now() - this.zoneSearch.started) / 1000)}s)` : ''}`,
@@ -542,7 +542,7 @@ export class Gen6LiveService {
     const location = fromMap ?? (kind === 'wild' && lead && lead.metLocation > 0 && lead.metLocation < 30000 ? lead.metLocation : null)
     const battle: LiveBattle = {
       arrayAddress: b.spot.pp,
-      battlers: [view.player, view.opponent].filter((x): x is NonNullable<typeof x> => !!x),
+      battlers: [...view.players, ...view.opponents],
       opponentParty: view.opponentParty,
       kind,
       location,

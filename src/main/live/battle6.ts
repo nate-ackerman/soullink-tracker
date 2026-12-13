@@ -17,10 +17,14 @@ import type { BattleMon } from './battle'
  *     each move in 14 bytes from P−2: move, PP, max PP;
  *   - the species of the opponent's Pokémon that's out.
  *
- * Wild and trainer battles use different places. Your battle party is
- * reordered as you switch, so the Pokémon in its first slot is the one out
- * (seen in Alpha Sapphire 1.0: Lugia led the party, Aerodactyl came in and
- * took the first slot, and the records followed).
+ * Wild and trainer battles use different places. Who's out on each side is
+ * marked in the records: the top bit of the byte at P−253 is set for each
+ * Pokémon out right now (seen in Alpha Sapphire 1.0 dumps: set for the one
+ * out on each side, and cleared when it was switched out), so double
+ * battles and hordes show everyone out. Where no record is marked, your
+ * battle party's first slot is the one out (it's reordered as you switch:
+ * Lugia led the party, Aerodactyl came in and took the first slot) and the
+ * opponent's is the species in the current-opponent field.
  *
  * Only singles are read: in a double battle one opponent shows.
  */
@@ -105,12 +109,14 @@ export interface BattleRecord {
   statStages: number[] | null
   pp: number[]
   maxPp: number[]
+  /** It's out right now */
+  out: boolean
 }
 
 /** The k-th battle record (0-based), or null if it doesn't look like one */
 export async function readRecord(read: Read, spot: BattleSpot, k: number): Promise<BattleRecord | null> {
   const p = spot.pp + RECORD_STRIDE * k
-  const [head, mid, pps] = await readAll(read, [[p - 268, 13], [p - 24, 11], [p, 44]])
+  const [head, mid, pps] = await readAll(read, [[p - 268, 16], [p - 24, 11], [p, 44]])
   const record: BattleRecord = {
     species: u16(head, 0),
     maxHp: u16(head, 2),
@@ -124,6 +130,7 @@ export async function readRecord(read: Read, spot: BattleSpot, k: number): Promi
       : null,
     pp: [0, 1, 2, 3].map((i) => pps[i * 14]),
     maxPp: [0, 1, 2, 3].map((i) => pps[i * 14 + 1]),
+    out: (head[15] & 0x80) !== 0,
   }
   if (!record.species || record.species > 721 || !record.level || record.level > 100 || !record.maxHp || record.maxHp > 999 || record.hp > record.maxHp) return null
   return record
@@ -166,8 +173,12 @@ export async function stillThere(read: Read, b: Gen6Battle): Promise<boolean> {
 }
 
 export interface BattleView {
+  /** The first out on each side */
   player: BattleMon | null
   opponent: BattleMon | null
+  /** Everyone out on each side (more than one in double battles and hordes) */
+  players: BattleMon[]
+  opponents: BattleMon[]
   /** The opponent's party with live HP and level */
   opponentParty: DecodedMon[]
   /** Your Pokémon in the battle with live HP (to notice faints) */
@@ -207,14 +218,23 @@ export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView>
   const curOppSpecies = u16(cur, 0)
 
   const yours = mine.map((mon, k) => ({ mon, record: records[k] }))
-  // The opponent's: the one whose species is out (one that can still fight, if several)
   const theirsLive = theirs.map((mon, i) => ({ mon, record: records[mine.length + i] }))
-  const matching = theirsLive.filter((t) => t.mon.species === curOppSpecies)
-  const out = matching.find((t) => (t.record?.hp ?? 1) > 0) ?? matching[0] ?? theirsLive.find((t) => (t.record?.hp ?? 1) > 0) ?? theirsLive[0]
+  // Who's out: those marked so (two each in a double battle, five wild ones in a horde)
+  let playersOut = yours.filter((y) => y.record?.out)
+  let opponentsOut = theirsLive.filter((t) => t.record?.out)
+  // Unmarked: your battle party's first, and the opponent whose species is out (one that can still fight, if several)
+  if (!playersOut.length && yours[0]) playersOut = [yours[0]]
+  if (!opponentsOut.length && theirsLive.length) {
+    const matching = theirsLive.filter((t) => t.mon.species === curOppSpecies)
+    opponentsOut = [matching.find((t) => (t.record?.hp ?? 1) > 0) ?? matching[0] ?? theirsLive.find((t) => (t.record?.hp ?? 1) > 0) ?? theirsLive[0]]
+  }
+  const players = playersOut.map((y, i) => toBattleMon(i * 2, 'player', y.mon, y.record))
+  const opponents = opponentsOut.map((t, i) => toBattleMon(i * 2 + 1, 'opponent', t.mon, t.record))
 
   return {
-    player: yours[0] ? toBattleMon(0, 'player', yours[0].mon, yours[0].record) : null,
-    opponent: out ? toBattleMon(1, 'opponent', out.mon, out.record) : null,
+    player: players[0] ?? null,
+    opponent: opponents[0] ?? null,
+    players, opponents,
     opponentParty: theirsLive.map(({ mon, record }) => (record ? { ...mon, hp: record.hp, maxHp: record.maxHp, level: record.level } : mon)),
     yours: yours.map(({ mon, record }) => ({ mon, hp: record?.hp ?? mon.hp ?? 0 })),
     records, mismatched, curOppSpecies,
