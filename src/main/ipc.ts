@@ -14,6 +14,7 @@ import { ipcMain, BrowserWindow, app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { LiveGameService } from './live/liveGame'
+import { Gen6LiveService } from './live/live6'
 import { createPokePaste, type PokePaste } from './pokepaste'
 import {
   dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
@@ -105,18 +106,25 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('savedParties:create', (_e, data) => dbCreateSavedParty(data))
   ipcMain.handle('savedParties:delete', (_e, id: string) => dbDeleteSavedParty(id))
 
-  // ── Live game (RetroArch memory reader) ─────────────────────────────────────
-  // State changes are pushed to every window on 'live:state'.
+  // ── Live game (RetroArch for DS games, Citra for 3DS games) ─────────────────
+  // State changes are pushed to every window on 'live:state'. One reader runs at a time.
   // What the live reader learned about where the game keeps a battle's location
   const learnedFile = path.join(app.getPath('userData'), 'live-location.json')
-  const live = new LiveGameService((state) => {
+  const sendState = (state: unknown) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('live:state', state)
-  }, {
+  }
+  const liveDs = new LiveGameService((state) => { if (live === liveDs) sendState(state) }, {
     load: () => { try { return JSON.parse(fs.readFileSync(learnedFile, 'utf8')) } catch { return null } },
     save: (value) => { try { fs.writeFileSync(learnedFile, JSON.stringify(value)) } catch { /* not worth failing over */ } },
   })
+  const live3ds = new Gen6LiveService((state) => { if (live === live3ds) sendState(state) })
+  let live: LiveGameService | Gen6LiveService = liveDs
   ipcMain.handle('live:getState', () => live.getState())
-  ipcMain.handle('live:start', (_e, host?: string, port?: number) => live.start(host, port))
+  ipcMain.handle('live:start', (_e, host?: string, port?: number, system?: 'ds' | '3ds') => {
+    const next = system === '3ds' ? live3ds : liveDs
+    if (next !== live) { live.stop(); live = next }
+    live.start(host, port)
+  })
   ipcMain.handle('live:stop', () => live.stop())
   ipcMain.handle('live:rescan', () => live.rescan())
   ipcMain.handle('live:select', (_e, address: number) => live.select(address))

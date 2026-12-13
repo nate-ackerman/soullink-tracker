@@ -160,11 +160,17 @@ export function LiveGame() {
   const [connectionMin, setConnectionMin] = useLiveCollapsed('connection')
   const matchup = useBattleMatchup(state?.status === 'tracking' ? state.battle : null)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
-  const [port, setPort] = useState(() => localStorage.getItem('live_port') ?? '55355')
+  const { activeRun, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks })))
+  // Gen 6 games run in a 3DS emulator (Citra / Azahar), the rest in RetroArch
+  const is3ds = activeRun?.generation === 6
+  const portKey = is3ds ? 'live_port_3ds' : 'live_port'
+  const defaultPort = is3ds ? '45987' : '55355'
+  const [ports, setPorts] = useState<Record<string, string>>({})
+  const port = ports[portKey] ?? localStorage.getItem(portKey) ?? defaultPort
+  const setPort = (value: string) => setPorts((p) => ({ ...p, [portKey]: value }))
   const [copied, setCopied] = useState(false)
   const [, setTick] = useState(0)
   const [openLink, setOpenLink] = useState<SoulLink | null>(null)
-  const { activeRun, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks })))
   // Game Pokémon → the soul link of the catch it's linked to (by PID, this computer's player)
   const linkByPid = useMemo(() => {
     const out = new Map<number, SoulLink>()
@@ -190,8 +196,8 @@ export function LiveGame() {
 
   function connect() {
     localStorage.setItem('live_host', host)
-    localStorage.setItem('live_port', port)
-    window.api.live.start(host.trim() || '127.0.0.1', Number(port) || 55355)
+    localStorage.setItem(portKey, port)
+    window.api.live.start(host.trim() || '127.0.0.1', Number(port) || Number(defaultPort), is3ds ? '3ds' : 'ds')
   }
 
   async function copyDebug() {
@@ -222,13 +228,17 @@ export function LiveGame() {
         </CardHeader>
         {!collapsed && <CardContent className="space-y-3">
           <p className="text-xs text-text-muted">
-            Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
-            faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
-            catch, its moves, ability, nature and stats are kept up to date in the run. This is a beta, so compare it with your game
-            screen and use “Copy debug info” to report anything that looks wrong.
+            {is3ds
+              ? <>Reads your party straight from the game while you play, through Citra's (or Azahar's) RPC server. New catches,
+                faints and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a catch, its moves,
+                ability, nature and stats are kept up to date in the run. Battles aren't read yet for 3DS games.</>
+              : <>Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
+                faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
+                catch, its moves, ability, nature and stats are kept up to date in the run.</>}
+            {' '}This is a beta, so compare it with your game screen and use “Copy debug info” to report anything that looks wrong.
           </p>
           <div className="flex items-end gap-2 flex-wrap">
-            <div className="w-40"><Input label="RetroArch address" value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>
+            <div className="w-40"><Input label={is3ds ? 'Citra address' : 'RetroArch address'} value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>
             <div className="w-24"><Input label="Port" value={port} onChange={(e) => setPort(e.target.value)} disabled={on} /></div>
             {on
               ? <Button variant="secondary" onClick={() => window.api.live.stop()}><Unplug className="w-4 h-4" /> Disconnect</Button>
@@ -242,7 +252,7 @@ export function LiveGame() {
           </div>
           <div className="flex items-center gap-2 text-xs">
             <Badge variant={badge.variant}>{badge.label}</Badge>
-            {state.version && <span className="text-text-muted">RetroArch {state.version}</span>}
+            {state.version && <span className="text-text-muted">{/^\d/.test(state.version) ? `RetroArch ${state.version}` : state.version}</span>}
             {state.game && <span className="text-text-secondary">{state.game.name}</span>}
             {state.partyAddress !== null && <span className="text-text-muted font-mono">party @ 0x{state.partyAddress.toString(16)}</span>}
             {ago !== null && state.status === 'tracking' && <span className="text-text-muted">updated {ago}s ago</span>}
@@ -253,7 +263,14 @@ export function LiveGame() {
               The game running is {state.game.name}, but this run is for {getGameById(activeRun.game)?.name ?? activeRun.game}. Locations and routes are matched using the run's game.
             </p>
           )}
-          {!on && (
+          {!on && is3ds && (
+            <ol className="text-xs text-text-secondary list-decimal pl-5 space-y-0.5">
+              <li>Open your game (Omega Ruby, Alpha Sapphire, X or Y) in Citra and continue your save.</li>
+              <li>Citra's RPC server is always on, so there's nothing to set up. In Azahar, first turn on <b>Emulation → Configure → Debug → Enable RPC server</b> (port 45987).</li>
+              <li>Press Connect. If the emulator runs on another computer, put that computer's address in “Citra address”.</li>
+            </ol>
+          )}
+          {!on && !is3ds && (
             <ol className="text-xs text-text-secondary list-decimal pl-5 space-y-0.5">
               <li>In RetroArch, install the core <b>Nintendo - DS (melonDS DS)</b> (Online Updater → Core Downloader).</li>
               <li>Turn on <b>Settings → Network → Network Commands</b> (port 55355).</li>

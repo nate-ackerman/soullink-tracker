@@ -8,12 +8,12 @@ import { GEN4, GEN5, type PkmFormat } from './pk4'
 export const HEADER_GAME_CODE = 0x023ffe0c
 
 export interface GameInfo {
-  /** The 4-letter game code, e.g. IREO */
+  /** The 4-letter game code, e.g. IREO (3DS: the title ID in hex) */
   code: string
   /** The tracker's id for the game (games.ts), e.g. black2 */
   id: string
   name: string
-  generation: 4 | 5
+  generation: 4 | 5 | 6
 }
 
 const GAMES: Record<string, { id: string; name: string; generation: 4 | 5 }> = {
@@ -35,6 +35,21 @@ export function detectGame(ram: Uint8Array, base: number): GameInfo | null {
   const code = String.fromCharCode(...ram.subarray(o, o + 4))
   const game = GAMES[code.slice(0, 3)]
   return game ? { code, ...game } : null
+}
+
+/** The 3DS games, by the low part of their title ID (0004000000xxxxxx) */
+export const GEN6_GAMES: Record<number, { id: string; name: string; series: 'xy' | 'oras' }> = {
+  0x055d00: { id: 'x', name: 'Pokémon X', series: 'xy' },
+  0x055e00: { id: 'y', name: 'Pokémon Y', series: 'xy' },
+  0x11c400: { id: 'omega-ruby', name: 'Pokémon Omega Ruby', series: 'oras' },
+  0x11c500: { id: 'alpha-sapphire', name: 'Pokémon Alpha Sapphire', series: 'oras' },
+}
+
+/** The game a Gen 6 title ID belongs to, or null */
+export function gen6Game(titleId: bigint): GameInfo | null {
+  if (titleId >> 32n !== 0x00040000n) return null
+  const game = GEN6_GAMES[Number(titleId & 0xffffffffn)]
+  return game ? { code: titleId.toString(16).toUpperCase().padStart(16, '0'), id: game.id, name: game.name, generation: 6 } : null
 }
 
 export function formatFor(game: GameInfo | null): PkmFormat {

@@ -176,9 +176,9 @@ type GameFields = Required<Pick<CatchMeta,
 /** A held item's English name from its number in a Gen 4 or Gen 5 game (null: none, or one not known) */
 export const heldItemName = (id: number): string | null => (id ? (HELD_ITEMS as Record<string, string>)[id] ?? null : null)
 
-/** Shiny, from its personality value and its original trainer's IDs (Gen 3–5) */
-export const isShiny = (m: Pick<LiveMon, 'pid' | 'otId' | 'otSecretId'>): boolean =>
-  ((m.otId ^ m.otSecretId ^ (m.pid >>> 16) ^ (m.pid & 0xffff)) & 0xffff) < 8
+/** Shiny: as the reader says (Gen 6), else from its personality value and its original trainer's IDs (Gen 3–5) */
+export const isShiny = (m: Pick<LiveMon, 'pid' | 'otId' | 'otSecretId' | 'shiny'>): boolean =>
+  m.shiny ?? ((m.otId ^ m.otSecretId ^ (m.pid >>> 16) ^ (m.pid & 0xffff)) & 0xffff) < 8
 
 const spread = (s: { [K in keyof StatSpread]: number }): StatSpread =>
   Object.fromEntries(STAT_KEYS.map((k) => [k, s[k]])) as unknown as StatSpread

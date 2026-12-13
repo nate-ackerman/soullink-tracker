@@ -78,13 +78,59 @@ export function gen5LocationName(id: number): string | null {
   return GEN5_LOCATIONS[id] ?? GEN5_SPECIAL[id] ?? null
 }
 
-/** A met-location ID's name in the given generation's list (4 or 5) */
+/**
+ * Gen 6 location IDs (X / Y, and Omega Ruby / Alpha Sapphire from 170 on;
+ * both use the one list). Places have even IDs; an odd ID is the place
+ * before it under its other name (Route 1's "Vaniville Pathway"), so the
+ * table holds every other ID: the name of ID n is at n >> 1. From the games'
+ * location-name table, as PKHeX has it.
+ */
+const GEN6_LOCATIONS: (string | null)[] = [
+  null, 'Mystery Zone', 'Faraway Place', 'Vaniville Town', 'Route 1', 'Aquacorde Town', 'Route 2', 'Santalune Forest',
+  'Route 3', 'Santalune City', 'Route 4', 'Lumiose City', 'Prism Tower', 'Lysandre Labs', 'Route 5', 'Camphrier Town',
+  'Shabboneau Castle', 'Route 6', 'Parfum Palace', 'Route 7', 'Cyllage City', 'Route 8', 'Ambrette Town', 'Route 9',
+  'Battle Chateau', 'Route 10', 'Geosenge Town', 'Route 11', 'Reflection Cave', 'Shalour City', 'Tower of Mastery', 'Route 12',
+  'Coumarine City', 'Route 13', 'Route 14', 'Laverre City', 'Poké Ball Factory', 'Route 15', 'Dendemille Town', 'Route 16',
+  null, 'Frost Cavern', 'Route 17', 'Anistar City', 'Route 18', 'Couriway Town', 'Route 19', 'Snowbelle City',
+  'Route 20', 'Pokémon Village', 'Route 21', 'Route 22', 'Victory Road', 'Pokémon League', 'Kiloude City', 'Battle Maison',
+  'Azure Bay', 'Dendemille Gate', 'Couriway Gate', 'Ambrette Gate', 'Lumiose Gate', 'Shalour Gate', 'Coumarine Gate', 'Laverre Gate',
+  'Anistar Gate', 'Snowbelle Gate', 'Glittering Cave', 'Connecting Cave', 'Kalos Power Plant', 'Team Flare Secret HQ', 'Terminus Cave', 'Lost Hotel',
+  'Chamber of Emptiness', "Sea Spirit's Den", 'Friend Safari', 'Blazing Chamber', 'Flood Chamber', 'Ironworks Chamber', 'Dragonmark Chamber', 'Radiant Chamber',
+  'Pokémon League Gate', 'Lumiose Station', 'Kiloude Station', 'Ambrette Aquarium', 'Unknown Dungeon', 'Littleroot Town', 'Oldale Town', 'Dewford Town',
+  'Lavaridge Town', 'Fallarbor Town', 'Verdanturf Town', 'Pacifidlog Town', 'Petalburg City', 'Slateport City', 'Mauville City', 'Rustboro City',
+  'Fortree City', 'Lilycove City', 'Mossdeep City', 'Sootopolis City', 'Ever Grande City', 'Pokémon League', 'Route 101', 'Route 102',
+  'Route 103', 'Route 104', 'Route 105', 'Route 106', 'Route 107', 'Route 108', 'Route 109', 'Route 110',
+  'Route 111', 'Route 112', 'Route 113', 'Route 114', 'Route 115', 'Route 116', 'Route 117', 'Route 118',
+  'Route 119', 'Route 120', 'Route 121', 'Route 122', 'Route 123', 'Route 124', 'Route 125', 'Route 126',
+  'Route 127', 'Route 128', 'Route 129', 'Route 130', 'Route 131', 'Route 132', 'Route 133', 'Route 134',
+  'Meteor Falls', 'Rusturf Tunnel', null, 'Desert Ruins', 'Granite Cave', 'Petalburg Woods', 'Mt. Chimney', 'Jagged Pass',
+  'Fiery Path', 'Mt. Pyre', 'Team Aqua Hideout', 'Seafloor Cavern', 'Cave of Origin', 'Victory Road', 'Shoal Cave', 'New Mauville',
+  'Sea Mauville', 'Island Cave', 'Ancient Tomb', 'Sealed Chamber', 'Scorched Slab', 'Team Magma Hideout', 'Sky Pillar', 'Battle Resort',
+  'Southern Island', 'S.S. Tidal', 'Safari Zone', 'Mirage Forest', 'Mirage Cave', 'Mirage Island', 'Mirage Mountain', 'Trackless Forest',
+  'Pathless Plain', 'Nameless Cavern', 'Fabled Cave', 'Gnarled Den', 'Crescent Isle', 'Secret Islet', 'Soaring in the sky', 'Secret Shore',
+  'Secret Meadow', 'Secret Base',
+]
+
+const GEN6_SPECIAL: Record<number, string> = {
+  30001: 'Link Trade', 30002: 'Link Trade', 30003: 'Kanto', 30004: 'Johto', 30005: 'Hoenn', 30006: 'Sinnoh',
+  30007: 'Distant Land', 30009: 'Unova', 30010: 'Kalos', 30011: 'Pokémon Link',
+  40001: 'Lovely place', 40002: 'Faraway place',
+  60001: 'Stranger', 60002: 'Day Care helpers', 60003: 'Treasure hunter', 60004: 'Old hot-springs visitor',
+}
+
+export function gen6LocationName(id: number): string | null {
+  if (id >= 30000) return GEN6_SPECIAL[id] ?? null
+  return GEN6_LOCATIONS[id >> 1] ?? null
+}
+
+/** A met-location ID's name in the given generation's list (4, 5 or 6) */
 export function locationName(id: number, generation: number | undefined): string | null {
+  if (generation === 6) return gen6LocationName(id)
   return generation === 5 ? gen5LocationName(id) : gen4LocationName(id)
 }
 
 /** Games whose met locations can be matched to the run's routes */
-const ROUTE_MATCH_GAMES = new Set(['diamond', 'pearl', 'platinum', 'black', 'white', 'black2', 'white2'])
+const ROUTE_MATCH_GAMES = new Set(['diamond', 'pearl', 'platinum', 'black', 'white', 'black2', 'white2', 'x', 'y', 'omega-ruby', 'alpha-sapphire'])
 
 export function routeMatchingSupported(gameId: string): boolean {
   return ROUTE_MATCH_GAMES.has(gameId)

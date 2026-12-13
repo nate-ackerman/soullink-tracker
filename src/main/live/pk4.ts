@@ -84,8 +84,12 @@ export interface DecodedMon {
   evs: StatSpread
   /** Nature index 0–24 (Hardy … Quirky): the PID mod 25 in Gen 4, its own byte in Gen 5 */
   nature: number
-  /** Gen 5: has its hidden ability */
+  /** Gen 5 and 6: has its hidden ability */
   hiddenAbility?: boolean
+  /** Gen 6: shiny, worked out by the decoder (the odds' window differs by generation) */
+  shiny?: boolean
+  /** Gen 6: the game it was caught in (24 X, 25 Y, 26 Alpha Sapphire, 27 Omega Ruby) */
+  version?: number
   /** Party-only fields (undefined for box Pokémon) */
   level?: number
   hp?: number
