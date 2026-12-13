@@ -49,6 +49,16 @@ function cryptWords(buf: Uint8Array, start: number, length: number, seed: number
   }
 }
 
+/**
+ * Gen 6 keeps a Pokémon's status as a number in RAM (1 paralyzed, 2 asleep,
+ * 3 frozen, 4 burned, 5 poisoned, 6 badly poisoned; as Citra trackers read
+ * it); this turns it into the Gen 4/5 flags the rest of the tracker uses.
+ * Larger values are taken to be flags already.
+ */
+export function gen6Status(value: number): number {
+  return [0, 0x40, 0x01, 0x20, 0x10, 0x08, 0x80][value] ?? (value >= 8 ? value : 0)
+}
+
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8)
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
 
@@ -119,6 +129,7 @@ export function decodePk6(raw: Uint8Array, offset = 0, stats?: Uint8Array): Deco
   const friendship = d[0x93] === 0 ? d[0xca] : d[0xa2]
 
   const mon: DecodedMon = {
+    ec: u32(d, 0),
     pid,
     species,
     heldItem: u16(d, 0x0a),
@@ -156,7 +167,7 @@ export function decodePk6(raw: Uint8Array, offset = 0, stats?: Uint8Array): Deco
     if (stats.length < PK6_STATS_SIZE) return null
     const s = stats.slice(0, PK6_STATS_SIZE)
     cryptWords(s, 0, PK6_STATS_SIZE, u32(d, 0))
-    mon.status = u32(s, 0)
+    mon.status = gen6Status(u32(s, 0))
     mon.level = s[4]
     mon.hp = u16(s, 8)
     mon.maxHp = u16(s, 10)

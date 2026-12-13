@@ -336,7 +336,8 @@ function useWildRoute(location: number | null) {
 function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
   const { players, catches, me, route, here, mine, generation } = useWildRoute(location)
 
-  if (location === null && generation === 5) {
+  // Gen 5 and 6 read the route from the battle itself: nothing to learn
+  if (location === null && (generation ?? 4) >= 5) {
     return (
       <p className="text-[11px] text-text-muted flex items-center gap-1.5">
         <MapPin className="w-3.5 h-3.5 shrink-0" /> Couldn't read the route for this battle.

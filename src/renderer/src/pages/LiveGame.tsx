@@ -229,9 +229,10 @@ export function LiveGame() {
         {!collapsed && <CardContent className="space-y-3">
           <p className="text-xs text-text-muted">
             {is3ds
-              ? <>Reads your party straight from the game while you play, through Citra's (or Azahar's) RPC server. New catches,
-                faints and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a catch, its moves,
-                ability, nature and stats are kept up to date in the run. Battles aren't read yet for 3DS games.</>
+              ? <>Reads your party and battles straight from the game while you play, through Citra's (or Azahar's) RPC server. New
+                catches, faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is
+                linked to a catch, its moves, ability, nature and stats are kept up to date in the run. In double battles only one
+                opponent shows.</>
               : <>Reads your party and battles straight from the game while you play, through RetroArch's network commands. New catches,
                 faints, failed encounters and nicknames are suggested under Run updates for you to confirm; once a Pokémon is linked to a
                 catch, its moves, ability, nature and stats are kept up to date in the run.</>}

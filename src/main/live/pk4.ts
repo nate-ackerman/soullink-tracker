@@ -86,6 +86,8 @@ export interface DecodedMon {
   nature: number
   /** Gen 5 and 6: has its hidden ability */
   hiddenAbility?: boolean
+  /** Gen 6: the encryption constant (the Pokémon's first four bytes, unencrypted) */
+  ec?: number
   /** Gen 6: shiny, worked out by the decoder (the odds' window differs by generation) */
   shiny?: boolean
   /** Gen 6: the game it was caught in (24 X, 25 Y, 26 Alpha Sapphire, 27 Omega Ruby) */
