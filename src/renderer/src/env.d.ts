@@ -78,6 +78,14 @@ interface API {
     /** Uploads a team to PokéPaste; resolves to its link */
     pokepaste(paste: { title: string; paste: string; notes: string }): Promise<string>
   }
+  game: {
+    /** Starts the emulator with the game (RetroArch: with the core, and network commands on); rejects with a message to show */
+    launch(config: { emulator: string; core?: string; game: string }): Promise<void>
+    /** Usual install places that exist on this computer */
+    defaults(system: 'ds' | '3ds'): Promise<{ emulator?: string; core?: string }>
+    /** A file picker; null if cancelled */
+    pick(kind: 'emulator' | 'core' | 'game', current?: string): Promise<string | null>
+  }
 }
 
 declare global {

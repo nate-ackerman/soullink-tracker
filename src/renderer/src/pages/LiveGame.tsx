@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveState, useLiveSuggestions, useLiveCollapsed, useLiveStatView } from '../hooks/useLive'
 import { CollapseToggle } from '../components/live/CollapseToggle'
+import { LaunchGame } from '../components/live/LaunchGame'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { locationName } from '../data/gen4Locations'
 import { getGameById } from '../data/games'
@@ -262,6 +263,7 @@ export function LiveGame() {
                 catch, its moves, ability, nature and stats are kept up to date in the run.</>}
             {' '}This is a beta, so compare it with your game screen and use “Copy debug info” to report anything that looks wrong.
           </p>
+          {activeRun && <LaunchGame runId={activeRun.id} system={is3ds ? '3ds' : 'ds'} onLaunched={() => { if (!on) connect() }} />}
           <div className="flex items-end gap-2 flex-wrap">
             <div className="w-40"><Input label={is3ds ? 'Citra address' : 'RetroArch address'} value={host} onChange={(e) => setHost(e.target.value)} disabled={on} /></div>
             <div className="w-24"><Input label="Port" value={port} onChange={(e) => setPort(e.target.value)} disabled={on} /></div>

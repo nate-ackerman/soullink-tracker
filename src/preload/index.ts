@@ -79,6 +79,11 @@ const api = {
   },
   showdown: {
     pokepaste: (paste: { title: string; paste: string; notes: string }) => ipcRenderer.invoke('showdown:pokepaste', paste)
+  },
+  game: {
+    launch: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:launch', config),
+    defaults: (system: 'ds' | '3ds') => ipcRenderer.invoke('game:defaults', system),
+    pick: (kind: 'emulator' | 'core' | 'game', current?: string) => ipcRenderer.invoke('game:pick', kind, current)
   }
 }
 
