@@ -15,6 +15,11 @@ interface API {
     createStub(data: { id: string; name: string; game: string; generation: number; ruleset: any }): Promise<Run>
     update(id: string, data: Partial<Run>): Promise<Run>
     delete(id: string): Promise<void>
+    /** Empties a run: its players and settings stay */
+    reset(id: string): Promise<void>
+    /** Keeps a run's exported data in a file on this computer; resolves to its path */
+    saveBackup(data: any): Promise<string>
+    showBackup(file: string): Promise<void>
     exportRun(id: string): Promise<{ success: boolean; data?: any; error?: string }>
     importRun(data: any): Promise<{ success: boolean; run?: Run; error?: string }>
   }
@@ -70,6 +75,8 @@ interface API {
     /** system: 'ds' reads RetroArch (default), '3ds' reads Citra / Azahar */
     start(host?: string, port?: number, system?: 'ds' | '3ds'): Promise<void>
     stop(): Promise<void>
+    /** Drops the faints and wild battles seen so far */
+    forget(): Promise<void>
     rescan(): Promise<void>
     select(address: number): Promise<void>
     debugDump(): Promise<string>

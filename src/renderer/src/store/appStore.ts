@@ -55,6 +55,9 @@ interface PendingPatch { runId: string; patch: (r: Ruleset) => Ruleset }
 const _pendingRulesetPatches: PendingPatch[] = []
 let _rulesetQueue: Promise<void> = Promise.resolve()
 
+// Shared runs whose reset stopped partway → the backup made before it
+const _partlyReset = new Map<string, string>()
+
 function _withPendingPatches(run: Run | null): Run | null {
   const mine = run ? _pendingRulesetPatches.filter((p) => p.runId === run.id) : []
   if (!run || mine.length === 0) return run
@@ -147,6 +150,12 @@ interface AppState {
   updateRuleset(patch: (r: Ruleset) => Ruleset): Promise<void>
   /** Merges `patch` into one catch's CatchMeta (null/empty values are removed). */
   updateCatchMeta(catchId: string, patch: Partial<CatchMeta>): Promise<void>
+
+  /**
+   * Empties a run, for everyone in it; its players and settings stay. Its data is
+   * kept in a file on this computer first; resolves to that file's path.
+   */
+  resetRun(runId: string): Promise<string>
 
   // Optimistic mutations — update store state immediately without a network call.
   // The caller is responsible for firing the actual API mutation and reconciling via
@@ -298,6 +307,41 @@ export const useAppStore = create<AppState>((set, get) => ({
     else delete all[catchId]
     return { ...r, catchMeta: all }
   }),
+
+  resetRun: (runId) => {
+    // After any settings still being written, so neither undoes the other
+    const job = _rulesetQueue.then(async () => {
+      const collaborative = !!(await window.api.runs.get(runId))?.collaborative
+      const api = (collaborative ? supabaseApi : window.api) as typeof window.api
+      let saved: string
+      try {
+        const exported = await api.runs.exportRun(runId)
+        if (!exported.success || !exported.data) throw new Error(exported.error ?? 'It couldn\'t be read.')
+        saved = await window.api.runs.saveBackup(exported.data)
+      } catch (err) {
+        throw new Error(`The run couldn't be backed up, so it wasn't reset. (${(err as Error).message})`)
+      }
+      // After a try that stopped partway, the first backup is the one with everything
+      const backup = _partlyReset.get(runId) ?? saved
+      try {
+        await api.runs.reset(runId)
+      } catch (err) {
+        // On this computer it's all or nothing; on the server it's one table after another
+        if (collaborative) _partlyReset.set(runId, backup)
+        throw new Error(collaborative
+          ? `The run may be only partly reset, so try again. (${(err as Error).message}) Everything that was in it is saved at ${backup}`
+          : `Nothing was removed. (${(err as Error).message})`)
+      }
+      _partlyReset.delete(runId)
+      // The Home screen shows this computer's copy of the status
+      if (collaborative) await window.api.runs.update(runId, { status: 'active' })
+      return backup
+    })
+    _rulesetQueue = job.then(() => {}, () => {})
+    return job.finally(async () => {
+      if (get().activeRunId === runId) await get().loadRunData(runId)
+    })
+  },
 
   // Mirrors dbAddSoulLinkToParty: assigns each alive catch in the link to the
   // next available slot (0–5) for their player, without touching the backend.
@@ -545,3 +589,9 @@ function _subscribeRealtime(runId: string, get: StoreGet) {
   window.addEventListener('focus', onFocus)
   _removeFocusListener = () => window.removeEventListener('focus', onFocus)
 }
+
+// Someone reset the run: load everything again. Deletions on the server may not
+// reach us as events of their own, but the change to the run does.
+useAppStore.subscribe((s, before) => {
+  if (s.activeRun && s.activeRun.id === before.activeRun?.id && s.activeRun.ruleset?.resetAt !== before.activeRun.ruleset?.resetAt) void s.refreshAll()
+})

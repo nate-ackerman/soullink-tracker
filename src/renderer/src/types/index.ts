@@ -50,6 +50,10 @@ export interface Ruleset {
   // catches columns) so they sync for collaborative runs without a schema change.
   // Write through useAppStore.updateCatchMeta, never by spreading a stale ruleset.
   catchMeta?: Record<string, CatchMeta>
+
+  // When the run was last reset. A change tells the other players' trackers
+  // to load everything again.
+  resetAt?: string
 }
 
 /** Extra per-catch data stored in Ruleset.catchMeta. */

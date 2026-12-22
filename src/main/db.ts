@@ -660,6 +660,20 @@ export function dbRemoveSoulLinkFromParty(runId: string, catchId: string): void 
   }
 }
 
+/** Empties a run: only the run itself, its players and its settings stay */
+export function dbResetRun(runId: string) {
+  const database = getDb()
+  database.transaction(() => {
+    const run = dbGetRun(runId)
+    if (!run) throw new Error('Run not found')
+    for (const table of ['party_slots', 'soul_links', 'saved_parties', 'battle_records', 'notes', 'catches']) {
+      database.prepare(`DELETE FROM ${table} WHERE run_id = ?`).run(runId)
+    }
+    const { catchMeta: _, ...ruleset } = run.ruleset
+    dbUpdateRun(runId, { status: 'active', ruleset: { ...ruleset, resetAt: new Date().toISOString() } })
+  })()
+}
+
 // ── Export / Import ───────────────────────────────────────────────────────────
 
 export function dbExportRun(runId: string) {
@@ -721,8 +735,8 @@ export function dbImportRun(data: any) {
     for (const sl of (data.soul_links as any[])) {
       const catchIds = (Array.isArray(sl.catch_ids) ? sl.catch_ids : JSON.parse(sl.catch_ids))
         .map((cid: string) => remap(cid))
-      database.prepare("INSERT INTO soul_links (id, run_id, route_id, catch_ids, status) VALUES (?, ?, ?, ?, ?)")
-        .run(remap(sl.id), newRunId, sl.route_id, JSON.stringify(catchIds), sl.status ?? 'active')
+      database.prepare("INSERT INTO soul_links (id, run_id, route_id, catch_ids, status, nickname) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(remap(sl.id), newRunId, sl.route_id, JSON.stringify(catchIds), sl.status ?? 'active', sl.nickname ?? null)
     }
 
     for (const ps of (data.party_slots as any[])) {

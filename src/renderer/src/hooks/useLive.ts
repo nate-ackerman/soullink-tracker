@@ -93,6 +93,16 @@ export function useLiveDismissed(runId: string | null): [Set<string>, (k: string
   return [set, (k) => { if (key) setStored(key, JSON.stringify([...set, k].slice(-500))) }]
 }
 
+// The run was reset, here or by another player: what was seen and turned down in
+// it no longer counts
+useAppStore.subscribe((s, before) => {
+  const run = s.activeRun
+  if (!run || run.id !== before.activeRun?.id || run.ruleset?.resetAt === before.activeRun.ruleset?.resetAt) return
+  setStored(`live_dismissed_${run.id}`, null)
+  localStorage.removeItem(`rare_candies_${run.id}`)
+  void window.api?.live?.forget()
+})
+
 export const faintKey = (f: LiveFaint) => `faint:${f.pid}:${f.at}`
 
 // ── Suggestions ────────────────────────────────────────────────────────────────

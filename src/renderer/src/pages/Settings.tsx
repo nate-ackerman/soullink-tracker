@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Save, Check, Download, AlertCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { UpdateSettingsCard } from '../components/layout/UpdateBanner'
+import { ResetRun } from '../components/ResetRun'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Switch } from '../components/ui/Switch'
@@ -140,7 +141,7 @@ export function Settings() {
     setExporting(true)
     setExportError(null)
     try {
-      const result = await window.api.runs.exportRun(activeRun!.id)
+      const result = await api.runs.exportRun(activeRun!.id)
       if (!result.success || !result.data) {
         setExportError(result.error ?? 'Export failed')
         return
@@ -396,6 +397,7 @@ export function Settings() {
         )}
       </div>
       <UpdateSettingsCard />
+      <ResetRun />
     </div>
   )
 }

@@ -194,7 +194,7 @@ function runJar(java: Java, jar: string, args: string[]): Promise<void> {
 }
 
 /** Text as a file name that works on any computer; empty if nothing is left of it */
-function asFileName(text: string): string {
+export function asFileName(text: string): string {
   const name = text.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').slice(0, 100).replace(/[. ]+$/, '')
   // Names Windows keeps for itself
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? `${name} game` : name

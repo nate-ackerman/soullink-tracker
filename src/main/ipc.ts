@@ -10,7 +10,7 @@
  * supabaseApi directly (see src/renderer/src/lib/useApi.ts).
  */
 
-import { ipcMain, BrowserWindow, app } from 'electron'
+import { ipcMain, BrowserWindow, app, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { LiveGameService } from './live/liveGame'
@@ -18,10 +18,11 @@ import { Gen6LiveService } from './live/live6'
 import { createPokePaste, type PokePaste } from './pokepaste'
 import { addCandiesToSave, saveStatus } from './candies'
 import { replaceMoves, scanMoves } from './romEdit'
+import { saveRunBackup } from './runBackup'
 import { randomize, randomizerDownload, randomizerKind, type RandomizeOptions } from './randomize'
 import { launchGame, launchDefaults, pickLaunchFile, type LaunchConfig, type PickKind } from './launch'
 import {
-  dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
+  dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbResetRun, dbDeleteRun, dbCreateCollaborativeStub,
   dbGetPlayersByRun, dbCreatePlayer, dbUpdatePlayer, dbDeletePlayer,
   dbGetCatchesByRun, dbCreateCatch, dbUpdateCatch, dbDeleteCatch, dbKillCatch, dbFailEncounter,
   dbGetSoulLinksByRun, dbCreateSoulLink, dbUpdateSoulLink, dbDeleteSoulLink,
@@ -41,6 +42,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('runs:createStub', (_e, data) => dbCreateCollaborativeStub(data))
   ipcMain.handle('runs:update', (_e, id: string, data) => dbUpdateRun(id, data))
   ipcMain.handle('runs:delete', (_e, id: string) => dbDeleteRun(id))
+
+  ipcMain.handle('runs:reset', (_e, id: string) => dbResetRun(id))
+  ipcMain.handle('runs:saveBackup', (_e, data: any) => saveRunBackup(data))
+  ipcMain.handle('runs:showBackup', (_e, file: string) => shell.showItemInFolder(file))
 
   // Export: returns the serialized run data to the renderer (renderer triggers the download)
   ipcMain.handle('runs:export', (_e, runId: string) => {
@@ -134,6 +139,7 @@ export function registerIpcHandlers(): void {
     live.start(host, port)
   })
   ipcMain.handle('live:stop', () => live.stop())
+  ipcMain.handle('live:forget', () => { liveDs.forget(); live3ds.forget() })
   ipcMain.handle('live:rescan', () => live.rescan())
   ipcMain.handle('live:select', (_e, address: number) => live.select(address))
   ipcMain.handle('live:debugDump', () => live.debugDump())
