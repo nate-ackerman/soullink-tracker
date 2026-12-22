@@ -105,6 +105,8 @@ export interface Gen6Learned {
   zoneSearchedTo?: Partial<Record<Series, number>>
   /** Map ID → location, learned from catches, for each game */
   mapLocations?: Partial<Record<Series, Record<string, number>>>
+  /** Places battles were found by searching, newest first (battle6.ts) */
+  battleSpots?: Partial<Record<Series, { party: number; opp: number; pp: number }[]>>
 }
 
 export interface Gen6LearnedStore {

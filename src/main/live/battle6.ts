@@ -26,7 +26,11 @@ import type { BattleMon } from './battle'
  * Lugia led the party, Aerodactyl came in and took the first slot) and the
  * opponent's is the species in the current-opponent field.
  *
- * Only singles are read: in a double battle one opponent shows.
+ * Those places are where the game happens to put an ordinary wild or trainer
+ * battle. One it starts another way (a Pokémon under a smashed rock, say) may
+ * be kept elsewhere nearby, or where the other kind usually is. So the memory
+ * around them is searched when neither place has a battle (searchBattle), and
+ * the kind comes from the Pokémon: a wild one carries your trainer ID.
  */
 
 export const SLOT_STRIDE = 0x1e4
@@ -45,6 +49,8 @@ export interface BattleSpot {
   curOpp: number
   /** How far these were moved from the published addresses (0, or the party's own shift) */
   shift: number
+  /** Found by searching (searchBattle), not published */
+  searched?: boolean
 }
 
 /** The places Citra-Tracker reads, per game; with `shift` also moved by that much (another game version) */
@@ -161,6 +167,8 @@ export async function readRecordRaw(read: Read, spot: BattleSpot, k: number): Pr
 
 export interface Gen6Battle {
   spot: BattleSpot
+  /** From whose trainer ID the opponent's Pokémon carry, else from the place */
+  kind: 'wild' | 'trainer'
   /** Your battle party and the opponent's, as read when the battle was found */
   mine: (DecodedMon | null)[]
   theirs: (DecodedMon | null)[]
@@ -191,9 +199,11 @@ export const SIZES_SETTLE_MS = 10000
 /**
  * Is there a battle at `spot`? The first record's PP must be a PP value, the
  * opponent's first slot a Pokémon, and your battle party's first Pokémon one
- * of yours (by encryption constant).
+ * of yours (by encryption constant). At a place found by searching, the
+ * battle records must also be those Pokémon's. `yourOt` is your trainer ID
+ * (trainerId), for telling a wild battle from a trainer's.
  */
-export async function findBattle(read: Read, spot: BattleSpot, yourEcs: Set<number>): Promise<Gen6Battle | null> {
+export async function findBattle(read: Read, spot: BattleSpot, yourEcs: Set<number>, yourOt: string | null = null): Promise<Gen6Battle | null> {
   const [pp] = await readAll(read, [[spot.pp, 1]])
   if (pp[0] >= 65) return null
   const [lead, leadStats] = await readAll(read, [[spot.opp, PK6_SIZE], [spot.opp + BATTLE_STATS_OFFSET, PK6_STATS_SIZE]])
@@ -202,7 +212,90 @@ export async function findBattle(read: Read, spot: BattleSpot, yourEcs: Set<numb
   if (!yourEcs.has(u32(mineHead, 0))) return null
   const [mine, theirs] = await Promise.all([readBattleParty(read, spot.party), readBattleParty(read, spot.opp)])
   if (!mine[0] || !theirs[0]) return null
-  return { spot, mine, theirs, theirEcs: theirs.map((m) => m?.ec ?? 0), foundAt: Date.now() }
+  if (spot.searched) {
+    const [first, opp] = [await readRecord(read, spot, 0), await readRecord(read, spot, mine.filter(Boolean).length)]
+    if (first?.species !== mine[0].species || opp?.species !== theirs[0].species) return null
+  }
+  // A place an ordinary wild battle uses is taken at its word
+  const wild = (spot.kind === 'wild' && !spot.searched) || theirs.every((m) => !m || trainerId(m) === yourOt)
+  return { spot, kind: wild ? 'wild' : 'trainer', mine, theirs, theirEcs: theirs.map((m) => m?.ec ?? 0), foundAt: Date.now() }
+}
+
+/** A Pokémon's original trainer, ID and secret ID */
+export const trainerId = (m: DecodedMon) => `${m.otId}:${m.otSecretId}`
+
+/** Pokémon with battle stats in a dump, where a battle party's first slot could be */
+function partyStarts(ram: Uint8Array, base: number, yourEcs: Set<number>, notEcs: Set<number>): { mine: { at: number; mons: DecodedMon[] }[]; theirs: { at: number; mons: DecodedMon[] }[] } {
+  const slot = (o: number) => (o < 0 || o + BATTLE_STATS_OFFSET + PK6_STATS_SIZE > ram.length || (ram[o + 4] | ram[o + 5]) || !u32(ram, o)
+    ? null : decodePk6(ram, o, ram.subarray(o + BATTLE_STATS_OFFSET, o + BATTLE_STATS_OFFSET + PK6_STATS_SIZE)))
+  const mine: { at: number; mons: DecodedMon[] }[] = []
+  const theirs: { at: number; mons: DecodedMon[] }[] = []
+  for (let o = 0; o + SLOT_STRIDE <= ram.length; o += 4) {
+    const first = slot(o)
+    if (!first || slot(o - SLOT_STRIDE)) continue
+    const mons = [first]
+    for (let i = 1; i < 6; i++) {
+      const next = slot(o + i * SLOT_STRIDE)
+      if (!next) break
+      mons.push(next)
+    }
+    if (yourEcs.has(first.ec!)) mine.push({ at: base + o, mons })
+    else if (!mons.some((m) => yourEcs.has(m.ec!) || notEcs.has(m.ec!))) theirs.push({ at: base + o, mons })
+  }
+  return { mine, theirs }
+}
+
+/** Whether a battle record at `o` (its first move's PP) is this Pokémon's */
+function recordIs(ram: Uint8Array, o: number, m: DecodedMon): boolean {
+  return o >= 268 && o + 4 <= ram.length
+    && u16(ram, o - 268) === m.species && u16(ram, o - 266) === m.maxHp && u16(ram, o - 264) <= m.maxHp && ram[o - 256] === m.level && ram[o] < 65
+}
+
+export interface BattleSearch {
+  spot: BattleSpot | null
+  /** What was found, for the debug dump */
+  note: string
+}
+
+/** The memory around the published places: where the battle parties are, and where the records are */
+export function battleAreas(series: 'xy' | 'oras'): { parties: [number, number]; records: [number, number] } {
+  const spots = battleSpots(series)
+  const around = (at: number[], before: number, after: number): [number, number] => [Math.min(...at) - before, Math.max(...at) + after]
+  return {
+    parties: around(spots.flatMap((s) => [s.party, s.opp]), 0x8000, 0x8000),
+    records: around(spots.map((s) => s.pp), 0x4000, 0x6000),
+  }
+}
+
+/**
+ * Looks for a battle in the given memory: a party that starts with one of
+ * your Pokémon, one that starts with someone else's, and battle records for
+ * exactly those two in the right order. Pokémon in `notEcs` (from battles
+ * that are over) don't count: freed memory can keep them.
+ */
+export async function searchBattle(
+  read: Read, series: 'xy' | 'oras', yourEcs: Set<number>, notEcs: Set<number>, areas = battleAreas(series),
+): Promise<BattleSearch> {
+  const hex = (list: { at: number; mons: DecodedMon[] }[]) => list.slice(0, 12).map((p) => `0x${p.at.toString(16)}[${p.mons.map((m) => `${m.species} lv${m.level}`).join(',')}]`).join(' ') || 'none'
+  const { mine, theirs } = partyStarts(await read(areas.parties[0], areas.parties[1] - areas.parties[0]), areas.parties[0], yourEcs, notEcs)
+  const note = `yours at ${hex(mine)}  others at ${hex(theirs)}`
+  if (!mine.length || !theirs.length) return { spot: null, note }
+  const ram = await read(areas.records[0], areas.records[1] - areas.records[0])
+  const yourRecords: number[] = []
+  for (let o = 268; o + 4 <= ram.length; o += 4) {
+    for (const m of mine) {
+      if (!recordIs(ram, o, m.mons[0])) continue
+      yourRecords.push(areas.records[0] + o)
+      const t = theirs.find((x) => recordIs(ram, o + RECORD_STRIDE * m.mons.length, x.mons[0]))
+      if (!t) continue
+      const pp = areas.records[0] + o
+      return {
+        spot: { kind: 'wild', party: m.at, opp: t.at, pp, curOpp: battleSpots(series)[0].curOpp, shift: 0, searched: true },
+        note: `${note}  records at 0x${pp.toString(16)}`,
+      }
+    }
+  }
+  return { spot: null, note: `${note}  your records at ${yourRecords.slice(0, 12).map((a) => `0x${a.toString(16)}`).join(' ') || 'none'}` }
 }
 
 /** Is the battle still going? (The opponent's party is unchanged and the PP still a PP value.) */

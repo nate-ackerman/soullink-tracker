@@ -394,6 +394,13 @@ export function dbKillCatch(catchId: string, diedRoute: string): { killed: any[]
 
 // ── Soul Link auto-management ─────────────────────────────────────────────────
 
+/** The nickname of the earliest catch that has one */
+function firstNickname(catches: { nickname: string | null; caught_at: string | null }[]): string | null {
+  return catches
+    .filter((c) => c.nickname)
+    .sort((a, b) => (a.caught_at ?? '').localeCompare(b.caught_at ?? ''))[0]?.nickname ?? null
+}
+
 // Called after every new catch. Creates a soul link automatically when all players
 // have successfully caught on the same route.
 export function dbCheckAndAutoLink(runId: string, routeId: string): any | null {
@@ -429,17 +436,25 @@ export function dbCheckAndAutoLink(runId: string, routeId: string): any | null {
     .prepare('SELECT * FROM soul_links WHERE run_id = ? AND route_id = ?')
     .get(runId, routeId) as any
 
+  // The link takes the first nickname given to one of its catches (unless it has
+  // one), and catches without a nickname take the link's
+  const members = players.map((p) => byPlayer.get(p.id)!)
+  const nickname: string | null = existing?.nickname || firstNickname(members)
+  if (nickname) {
+    for (const c of members) if (!c.nickname) database.prepare('UPDATE catches SET nickname = ? WHERE id = ?').run(nickname, c.id)
+  }
+
   if (existing) {
-    database.prepare("UPDATE soul_links SET catch_ids = ?, status = 'active' WHERE id = ?")
-      .run(JSON.stringify(catchIds), existing.id)
+    database.prepare("UPDATE soul_links SET catch_ids = ?, status = 'active', nickname = ? WHERE id = ?")
+      .run(JSON.stringify(catchIds), nickname, existing.id)
     const updated = database.prepare('SELECT * FROM soul_links WHERE id = ?').get(existing.id) as any
     return { ...updated, catch_ids: JSON.parse(updated.catch_ids) }
   }
 
   const id = uuidv4()
   database
-    .prepare("INSERT INTO soul_links (id, run_id, route_id, catch_ids, status) VALUES (?, ?, ?, ?, 'active')")
-    .run(id, runId, routeId, JSON.stringify(catchIds))
+    .prepare("INSERT INTO soul_links (id, run_id, route_id, catch_ids, status, nickname) VALUES (?, ?, ?, ?, 'active', ?)")
+    .run(id, runId, routeId, JSON.stringify(catchIds), nickname)
   const link = database.prepare('SELECT * FROM soul_links WHERE id = ?').get(id) as any
   return { ...link, catch_ids: JSON.parse(link.catch_ids) }
 }

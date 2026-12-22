@@ -9,6 +9,7 @@ import { STAT_KEYS, baseStats, calcStats } from '../utils/stats'
 import type { LiveFaint, LiveMon, LiveState, LiveWildEnd } from '../types/live'
 import type { RouteInfo } from '../data/games'
 import { runRoutes, routesForLocation } from '../data/gen4Locations'
+import { sameNickname } from '../utils/nicknames'
 import HELD_ITEMS from '../data/heldItems.json'
 
 // ── Opponents seen this battle ────────────────────────────────────────────────
@@ -97,7 +98,8 @@ export const faintKey = (f: LiveFaint) => `faint:${f.pid}:${f.at}`
 // ── Suggestions ────────────────────────────────────────────────────────────────
 
 export interface DeathSuggestion { mon: LiveMon | null; catch_: Catch; faint: LiveFaint }
-export interface FailedSuggestion { end: LiveWildEnd; route: RouteInfo }
+/** `pending`: not known yet, as it may have been caught (shown, but not counted as something to review) */
+export interface FailedSuggestion { end: LiveWildEnd; route: RouteInfo; pending: boolean }
 export const wildKey = (e: LiveWildEnd) => `wild:${e.key}`
 /** The in-game nickname of a linked Pokémon, offered as its soul link's nickname */
 export interface NicknameSuggestion { mon: LiveMon; link: SoulLink; nickname: string; catchId: string }
@@ -110,7 +112,7 @@ export interface LiveSuggestions {
   newMons: LiveMon[]
   /** PIDs of newMons that are in the PC rather than the party */
   inPc: Set<number>
-  /** Wild Pokémon that got away on a route where this player has no encounter yet */
+  /** Wild Pokémon that got away (or may have) on a route where this player has no encounter yet */
   failed: FailedSuggestion[]
   /** Linked Pokémon that fainted and are still alive in the run */
   deaths: DeathSuggestion[]
@@ -155,10 +157,10 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
     const logged = new Set(catches.filter((c) => c.player_id === player.id).map((c) => c.route_id))
     const failed: FailedSuggestion[] = []
     for (const end of state.wildEnds) {
-      if (end.outcome !== 'not-caught' || end.location === null || dismissed.has(wildKey(end))) continue
+      if ((end.outcome !== 'not-caught' && end.outcome !== 'pending') || end.location === null || dismissed.has(wildKey(end))) continue
       const route = routesForLocation(end.location, routes, activeRun.generation)[0]
       if (!route || logged.has(route.id) || failed.some((f) => f.route.id === route.id)) continue
-      failed.push({ end, route })
+      failed.push({ end, route, pending: end.outcome === 'pending' })
     }
 
     // Newest faint per Pokémon, if its catch is still alive
@@ -172,7 +174,9 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
     }
 
     // A nickname given in the game, offered for the soul link of a Pokémon new
-    // to the run (not one that was already in a soul link when it was linked), once.
+    // to the run (not one that was already in a soul link when it was linked), once,
+    // and only if the link doesn't have that name already: once anyone has named the
+    // link, only a player whose own nickname is different is asked.
     // Skipped when a character couldn't be read: the text table only covers Latin
     // letters and digits
     const nicknames: NicknameSuggestion[] = []
@@ -182,7 +186,7 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
       if (!mon.isNicknamed || mon.isEgg || !nickname || nickname.includes('?') || !c || c.player_id !== player.id || c.status !== 'alive') continue
       if (!catchMeta?.[c.id]?.offerNickname) continue
       const link = soulLinks.find((l) => l.catch_ids.includes(c.id))
-      if (!link || link.nickname === nickname) continue
+      if (!link || sameNickname(link.nickname, nickname)) continue
       const n = { mon, link, nickname, catchId: c.id }
       if (!dismissed.has(nickKey(n))) nicknames.push(n)
     }
@@ -194,7 +198,7 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
       const pid = catchMeta?.[c.id]?.pid
       return c.player_id === player.id && c.status === 'alive' && pid !== undefined && !seen.has(pid)
     })
-    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, relinkable, nicknames, dismiss, count: newMons.length + deaths.length + failed.length + nicknames.length }
+    return { player, setPlayer, newMons, inPc, failed, deaths, unlinked, relinkable, nicknames, dismiss, count: newMons.length + deaths.length + failed.filter((f) => !f.pending).length + nicknames.length }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, activeRun, player, catches, catchMeta, dismissed, soulLinks])
 }

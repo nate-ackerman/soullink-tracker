@@ -119,7 +119,8 @@ export interface LiveWildEnd {
   species: number
   level: number
   location: number | null
-  outcome: 'caught' | 'caught-pc' | 'not-caught'
+  /** 'pending': it ended, and its Pokémon could still turn up (the player may be on the nickname screen) */
+  outcome: 'caught' | 'caught-pc' | 'not-caught' | 'pending'
   /** The Pokémon as stored in the PC (no level or HP), for 'caught-pc' */
   mon: LiveMon | null
 }
