@@ -16,6 +16,7 @@ import path from 'node:path'
 import { LiveGameService } from './live/liveGame'
 import { Gen6LiveService } from './live/live6'
 import { createPokePaste, type PokePaste } from './pokepaste'
+import { launchGame, launchDefaults, pickLaunchFile, type LaunchConfig, type PickKind } from './launch'
 import {
   dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
   dbGetPlayersByRun, dbCreatePlayer, dbUpdatePlayer, dbDeletePlayer,
@@ -133,8 +134,13 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('live:rescan', () => live.rescan())
   ipcMain.handle('live:select', (_e, address: number) => live.select(address))
   ipcMain.handle('live:debugDump', () => live.debugDump())
+  ipcMain.handle('live:teachLocation', (_e, location: number) => (live instanceof Gen6LiveService ? live.teachLocation(location) : false))
 
   // ── Pokémon Showdown ──────────────────────────────────────────────────────
   ipcMain.handle('showdown:pokepaste', (_e, paste: PokePaste) => createPokePaste(paste))
+
+  ipcMain.handle('game:launch', (_e, config: LaunchConfig) => launchGame(config))
+  ipcMain.handle('game:defaults', (_e, system: 'ds' | '3ds') => launchDefaults(system))
+  ipcMain.handle('game:pick', (e, kind: PickKind, current?: string) => pickLaunchFile(BrowserWindow.fromWebContents(e.sender), kind, current))
 }
 

@@ -70,6 +70,7 @@ const api = {
     rescan: () => ipcRenderer.invoke('live:rescan'),
     select: (address: number) => ipcRenderer.invoke('live:select', address),
     debugDump: () => ipcRenderer.invoke('live:debugDump'),
+    teachLocation: (location: number) => ipcRenderer.invoke('live:teachLocation', location),
     /** Subscribes to state pushes; returns an unsubscribe function */
     onState: (fn: (state: unknown) => void) => {
       const listener = (_e: unknown, state: unknown) => fn(state)
@@ -79,6 +80,11 @@ const api = {
   },
   showdown: {
     pokepaste: (paste: { title: string; paste: string; notes: string }) => ipcRenderer.invoke('showdown:pokepaste', paste)
+  },
+  game: {
+    launch: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:launch', config),
+    defaults: (system: 'ds' | '3ds') => ipcRenderer.invoke('game:defaults', system),
+    pick: (kind: 'emulator' | 'core' | 'game', current?: string) => ipcRenderer.invoke('game:pick', kind, current)
   }
 }
 

@@ -72,11 +72,21 @@ interface API {
     rescan(): Promise<void>
     select(address: number): Promise<void>
     debugDump(): Promise<string>
+    /** Gen 6: the wild battle going on is at this location (its route couldn't be read); remembered for its map */
+    teachLocation(location: number): Promise<boolean>
     onState(fn: (state: LiveState) => void): () => void
   }
   showdown: {
     /** Uploads a team to PokéPaste; resolves to its link */
     pokepaste(paste: { title: string; paste: string; notes: string }): Promise<string>
+  }
+  game: {
+    /** Starts the emulator with the game (RetroArch: with the core, and network commands on); rejects with a message to show */
+    launch(config: { emulator: string; core?: string; game: string }): Promise<void>
+    /** Usual install places that exist on this computer */
+    defaults(system: 'ds' | '3ds'): Promise<{ emulator?: string; core?: string }>
+    /** A file picker; null if cancelled */
+    pick(kind: 'emulator' | 'core' | 'game', current?: string): Promise<string | null>
   }
 }
 

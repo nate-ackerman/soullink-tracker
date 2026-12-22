@@ -623,9 +623,21 @@ export class Gen6LiveService {
   }
 
   /** A Pokémon caught on this map was met at this location: battles on the map are there from now on */
-  private learnMap(series: Series, mapId: number, location: number): void {
+  /**
+   * The player says where the wild battle going on is (its route couldn't be
+   * read): battles on this map are there from now on. False when there's no
+   * wild battle with a known map to learn from.
+   */
+  teachLocation(location: number): boolean {
+    if (this.battle?.spot.kind !== 'wild' || this.battleMapId === null || !this.layout) return false
+    if (!Number.isInteger(location) || location <= 0 || location >= 30000) return false
+    this.learnMap(this.layout.series, this.battleMapId, location, 'you said')
+    return true
+  }
+
+  private learnMap(series: Series, mapId: number, location: number, source = 'last catch'): void {
     const fromTable = this.zoneTable?.series === series ? this.zoneTable.locations[mapId] : undefined
-    this.lastLearnNote = `last catch: map ${mapId} → ${location}${fromTable !== undefined ? ` (zone data says ${fromTable})` : ''}`
+    this.lastLearnNote = `${source}: map ${mapId} → ${location}${fromTable !== undefined ? ` (zone data says ${fromTable})` : ''}`
     const maps = this.learned.mapLocations?.[series] ?? {}
     if (maps[mapId] === location) return
     this.learned = { ...this.learned, mapLocations: { ...this.learned.mapLocations, [series]: { ...maps, [mapId]: location } } }
