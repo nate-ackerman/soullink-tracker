@@ -120,7 +120,7 @@ export async function pickLaunchFile(win: BrowserWindow | null, kind: PickKind, 
     settings: [{ name: 'Randomizer settings', extensions: ['rnqs'] }],
     clean: [{ name: 'DS games', extensions: ['nds'] }],
   }[kind]
-  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file', randomizer: 'Choose the randomizer (PokeRandoZX.jar)', settings: 'Choose your randomizer settings', clean: 'Choose a clean game file' }
+  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file', randomizer: 'Choose the randomizer (UPR-FVX.jar or PokeRandoZX.jar)', settings: 'Choose your randomizer settings', clean: 'Choose a clean game file' }
   const options: Electron.OpenDialogOptions = {
     title: titles[kind],
     defaultPath: current || undefined,

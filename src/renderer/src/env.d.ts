@@ -106,8 +106,12 @@ interface API {
     scanMoves(config: { emulator: string; core?: string; game: string }): Promise<MoveScan>
     /** Replaces them in the game file, keeping the original beside it; rejects with a message to show */
     replaceMoves(config: { emulator: string; core?: string; game: string }): Promise<{ backup: string; count: number }>
+    /** Where to get the randomizer, for this computer */
+    randomizerDownload(): Promise<{ version: string; url: string }>
+    /** Which randomizer a .jar is; null if it can't be run from here */
+    randomizerKind(jar: string): Promise<'fvx' | 'zx' | null>
     /** Makes a new randomized DS game beside the clean one, with the player's own randomizer; rejects with a message to show */
-    randomize(options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
+    randomize(options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
   }
 }
 
@@ -125,6 +129,8 @@ export interface MoveScan { changes: MoveChange[]; notes: string[] }
 export interface Randomized {
   game: string
   log: string | null
+  /** For others to make the same game; null if the randomizer can't be given one */
+  seed: string | null
   /** Places Dragon Rage and Sonic Boom were replaced in; null if not asked for */
   replaced: number | null
   notes: string[]

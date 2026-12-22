@@ -2,18 +2,23 @@
  * randomize.ts — makes a new randomized game for a run, by running the
  * player's own copy of the Universal Pokémon Randomizer (a Java program) on a
  * clean DS game file with their settings file. The clean file is only read.
+ *
+ * Works with FVX, which brings its own Java and can be given a seed, and with
+ * ZX (4.2 and newer), which FVX continues.
  */
+import { randomBytes } from 'crypto'
 import { spawn, execFile } from 'child_process'
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'fs'
 import { homedir } from 'os'
 import { basename, dirname, extname, join } from 'path'
 import { promisify } from 'util'
+import { app } from 'electron'
 import type { LaunchConfig } from './launch'
 import { replaceMovesIn } from './romEdit'
 import { findSave } from './saveFile'
 
 export interface RandomizeOptions {
-  /** PokeRandoZX.jar */
+  /** UPR-FVX.jar or PokeRandoZX.jar */
   jar: string
   /** The .rnqs settings file */
   settings: string
@@ -24,6 +29,8 @@ export interface RandomizeOptions {
   gameId: string
   /** Also take Dragon Rage and Sonic Boom out */
   replaceMoves: boolean
+  /** FVX only: the same seed, settings and clean game make the same game. Left out, a new one is picked */
+  seed?: string
   /** Keep the randomizer's log, which says where everything is */
   log: boolean
   /** How the run's game is launched, if that's set up: a name whose save already exists isn't used */
@@ -33,6 +40,8 @@ export interface RandomizeOptions {
 export interface Randomized {
   game: string
   log: string | null
+  /** What was used, for others to make the same game; null if the randomizer can't be given one */
+  seed: string | null
   /** Places Dragon Rage and Sonic Boom were replaced in; null if not asked for, or it couldn't be done */
   replaced: number | null
   notes: string[]
@@ -41,6 +50,24 @@ export interface Randomized {
 const run = promisify(execFile)
 /** Far longer than a DS game takes: something is stuck */
 const TIMEOUT_MS = 10 * 60_000
+
+export type RandomizerKind = 'fvx' | 'zx'
+
+/** Where to get the randomizer this was tested with, for this computer (FVX comes with Java, so it differs) */
+export function randomizerDownload(): { version: string; url: string } {
+  const arm = process.arch === 'arm64' || app.runningUnderARM64Translation
+  const system = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? (arm ? 'Mac_ARM' : 'Mac_x86') : arm ? 'Linux_ARM' : 'Linux_x86'
+  return { version: '1.6.3', url: `https://github.com/upr-fvx/universal-pokemon-randomizer-fvx/releases/download/vFVX1.6.3/UPR_FVX-v1_6_3-${system}.zip` }
+}
+
+/** Which randomizer a .jar is; null if it isn't one that can be run from here */
+export function randomizerKind(jar: string): RandomizerKind | null {
+  try {
+    // File names inside a jar are plain text: this one is what understands the arguments (a launcher .jar, or 1.7.2, doesn't have it)
+    const b = readFileSync(jar.trim())
+    return !b.includes('CliRandomizer') ? null : b.includes('com/uprfvx/') ? 'fvx' : 'zx'
+  } catch { return null }
+}
 
 const isFile = (p: string) => { try { return statSync(p).isFile() } catch { return false } }
 const inEach = (folder: string, ...rest: string[]) => { try { return readdirSync(folder).sort().reverse().map((d) => join(folder, d, ...rest)) } catch { return [] } }
@@ -63,19 +90,47 @@ async function javaPlaces(): Promise<string[]> {
   return [exe, ...places.filter(isFile)]
 }
 
-/** A Java that runs, a 64-bit one if there is one (it can use more memory) */
-async function findJava(): Promise<{ path: string; wide: boolean }> {
-  let narrow: string | null = null
-  for (const path of await javaPlaces()) {
+interface Java { path: string; wide: boolean }
+
+/** The Java that comes in FVX's folder, if it can be used */
+async function ownJava(jar: string): Promise<string | null> {
+  const path = join(dirname(jar), 'java', 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
+  if (!isFile(path)) return null
+  if (process.platform === 'darwin') {
+    // Just downloaded: the Mac would block it, with a warning, until FVX's own launcher has been opened once
+    const blocked = await run('/usr/bin/xattr', ['-p', 'com.apple.quarantine', path]).then(() => true, () => false)
+    if (blocked) return null
+  }
+  // Unzipping doesn't always leave it runnable
+  if (process.platform !== 'win32') try { chmodSync(path, statSync(path).mode | 0o111) } catch { /* it may be already */ }
+  return path
+}
+
+/** The Javas that run, best first: the randomizer's own, then 64-bit ones (they can use more memory) */
+async function findJavas(jar: string): Promise<Java[]> {
+  const own = await ownJava(jar)
+  const found: Java[] = []
+  for (const path of [...(own ? [own] : []), ...await javaPlaces()]) {
     try {
       const { stdout, stderr } = await run(path, ['-version'], { windowsHide: true, timeout: 20_000 })
-      if (/64-Bit/i.test(stdout + stderr)) return { path, wide: true }
-      narrow ??= path
+      found.push({ path, wide: /64-Bit/i.test(stdout + stderr) })
+      if (path === own) break
     } catch { /* not there, or not a working one */ }
   }
-  if (narrow) return { path: narrow, wide: false }
-  throw new Error('The randomizer needs Java, which wasn\'t found on this computer. Install it from adoptium.net, then try again.')
+  return found.sort((a, b) => Number(b.wide) - Number(a.wide))
 }
+
+function noJava(kind: RandomizerKind, jar: string): string {
+  if (kind === 'zx') return 'The randomizer needs Java, which wasn\'t found on this computer. Install it from adoptium.net, then try again.'
+  if (process.platform === 'darwin') {
+    // The launcher unblocks what comes with it; run this way it works even if the Mac won't open it
+    return `The Java that comes with this randomizer couldn't be used. Open the randomizer once with its launcher, then try again. If the launcher won't open, run this in Terminal: bash "${join(dirname(jar), 'launcher.command')}" (If that doesn't help, check that you downloaded the right one: ARM for Apple chips, x86 for Intel.)`
+  }
+  return 'The Java that comes with this randomizer couldn\'t be used. Check that you unzipped the whole download and kept its files together, and that it\'s the one for this computer.'
+}
+
+/** The randomizer needs a newer Java than the one it was run with */
+class OldJava extends Error {}
 
 /** What went wrong, from what the randomizer printed */
 function reasonFrom(printed: string): string {
@@ -85,13 +140,13 @@ function reasonFrom(printed: string): string {
   const known: [RegExp, string][] = [
     [/settings from a newer version/i, 'The settings file was made with a newer version of the randomizer than this one. Update the randomizer, or save the settings again with this version.'],
     [/settings file is too old/i, 'The settings file is from a very old version of the randomizer, or isn\'t a .rnqs file. Make it again in this version.'],
-    [/UnsupportedClassVersionError/, 'The Java on this computer is too old for this randomizer. Install a newer one from adoptium.net, then try again.'],
     [/OutOfMemoryError|reserve enough space|Invalid maximum heap/i, 'The randomizer ran out of memory. Close some programs and try again.'],
     [/No space left|not enough space/i, 'There isn\'t enough disk space for another copy of the game file.'],
     [/not writable|Permission denied|Access is denied/i, 'The new game goes in the same folder as the clean one, and that folder can\'t be written to. Move the clean game file somewhere else.'],
-    [/not a supported ROM/i, 'The randomizer doesn\'t support this game file. Check that it\'s a clean copy of a Pokémon game.'],
+    [/ENCRYPTED_ROM/, 'This game file is encrypted, so the randomizer can\'t use it. It needs a decrypted copy.'],
+    [/not a supported ROM|UNSUPPORTED_ROM|INVALID_(TOO_SHORT|\w+_FILE)/i, 'The randomizer doesn\'t support this game file. Check that it\'s a clean copy of a Pokémon game.'],
     [/Could not read (source ROM|settings) file|No such file|FileNotFound/i, 'The randomizer couldn\'t open one of the files. If a file or folder name has unusual characters, rename it and try again.'],
-    [/fromString|Base64|settings (string|length|file)|Settings\.read/i, 'The randomizer couldn\'t read the settings file. Check that it\'s a .rnqs file saved by this randomizer.'],
+    [/fromString|Base64|settings (string|length|file)|Settings\.read/i, 'The randomizer couldn\'t read the settings file. Files saved by another randomizer or version may not work: make the settings again in this one, and save them as a new .rnqs file.'],
   ]
   const match = known.find(([pattern]) => pattern.test(output))
   if (match) return match[1]
@@ -106,7 +161,7 @@ function javaEnv(): NodeJS.ProcessEnv {
   return { ...process.env, LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' }
 }
 
-function runJar(java: { path: string; wide: boolean }, jar: string, args: string[]): Promise<void> {
+function runJar(java: Java, jar: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     // Headless: a randomizer that doesn't know these arguments stops, instead of opening its window
     const child = spawn(java.path, [`-Xmx${java.wide ? 2048 : 1024}M`, '-Djava.awt.headless=true', '-jar', jar, 'cli', ...args], { cwd: dirname(jar), env: javaEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
@@ -125,6 +180,7 @@ function runJar(java: { path: string; wide: boolean }, jar: string, args: string
     child.once('close', (code) => {
       done()
       if (stuck) reject(new Error('The randomizer took too long, so it was stopped.'))
+      else if (/UnsupportedClassVersionError/.test(output)) reject(new OldJava('The Java on this computer is too old for this randomizer. Install a newer one from adoptium.net, then try again.'))
       else if (code !== 0) reject(new Error(reasonFrom(output)))
       else resolve()
     })
@@ -152,18 +208,33 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
   if (!isFile(settings)) throw new Error(`Couldn't find the settings file at ${o.settings}`)
   if (!isFile(source)) throw new Error(`Couldn't find the clean game file at ${o.source}`)
   if (extname(source).toLowerCase() !== '.nds') throw new Error('The clean game has to be a .nds file. If yours is in a zip, unpack it first.')
-  // File names inside a jar are plain text: this one is what understands the arguments (the launcher .jar doesn't have it)
-  if (!readFileSync(jar).includes('CliRandomizer')) throw new Error('That isn\'t the randomizer, or it\'s too old to be run from here. Choose PokeRandoZX.jar, version 4.2 or newer (not the launcher).')
+  const kind = randomizerKind(jar)
+  if (!kind) throw new Error('That isn\'t the randomizer, or it\'s too old to be run from here. Choose UPR-FVX.jar, or PokeRandoZX.jar version 4.2 or newer (not the launcher).')
+  const asked = o.seed?.trim()
+  if (asked && kind !== 'fvx') throw new Error('This randomizer can\'t be given a seed. FVX can.')
+  if (asked && !/^-?\d{1,18}$/.test(asked)) throw new Error('A seed is a whole number of up to 18 digits.')
   if (busy) throw new Error('A game is already being randomized.')
   busy = true
   const temp = join(dirname(source), 'tracker-randomizing.nds')
   const tempLog = `${temp}.log`
   const clean = () => { for (const f of [temp, tempLog]) rmSync(f, { force: true }) }
   try {
-    const java = await findJava()
-    clean()
-    await runJar(java, jar, ['-s', settings, '-i', source, '-o', temp, ...(o.log ? ['-l'] : [])])
-    if (!isFile(temp) || statSync(temp).size < 0x4000) throw new Error('The randomizer finished, but didn\'t make a game file.')
+    const javas = await findJavas(jar)
+    if (!javas.length) throw new Error(noJava(kind, jar))
+    const seed = kind === 'fvx' ? asked || String(randomBytes(6).readUIntBE(0, 6)) : null
+    const args = ['-s', settings, '-i', source, '-o', temp, '-l', ...(seed ? ['-z', seed] : [])]
+    for (const [i, java] of javas.entries()) {
+      clean()
+      try { await runJar(java, jar, args); break } catch (err) {
+        if (!(err instanceof OldJava)) throw err
+        if (i === javas.length - 1) throw kind === 'fvx' ? new Error(noJava(kind, jar)) : err
+      }
+    }
+    // FVX says it succeeded even if it stopped partway; it writes in its log only once the game is saved
+    const unfinished = kind === 'fvx' && !(isFile(tempLog) && statSync(tempLog).size > 100)
+    if (unfinished || !isFile(temp) || statSync(temp).size < 0x4000) {
+      throw new Error(`The randomizer couldn't finish the game with these settings. ${asked ? 'Try another seed' : 'Try again'}; if it keeps happening, loosen the strictest settings, or randomize in its own window to see what's wrong.`)
+    }
 
     const notes: string[] = []
     let replaced: number | null = null
@@ -181,7 +252,7 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
     renameSync(temp, game)
     let log: string | null = null
     if (o.log && isFile(tempLog)) { log = `${game}.log`; renameSync(tempLog, log) }
-    return { game, log, replaced, notes }
+    return { game, log, seed, replaced, notes }
   } finally {
     busy = false
     try { clean() } catch { /* in use: it's replaced next time */ }

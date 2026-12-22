@@ -100,7 +100,9 @@ const api = {
     addCandies: (config: { emulator: string; core?: string; game: string; save?: string }, gameId: string) => ipcRenderer.invoke('game:addCandies', config, gameId),
     scanMoves: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:scanMoves', config),
     replaceMoves: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:replaceMoves', config),
-    randomize: (options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; log: boolean; launch?: { emulator: string; core?: string; game: string } }) => ipcRenderer.invoke('game:randomize', options)
+    randomizerDownload: () => ipcRenderer.invoke('game:randomizerDownload'),
+    randomizerKind: (jar: string) => ipcRenderer.invoke('game:randomizerKind', jar),
+    randomize: (options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }) => ipcRenderer.invoke('game:randomize', options)
   }
 }
 
