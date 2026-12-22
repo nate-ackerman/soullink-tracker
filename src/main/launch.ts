@@ -23,7 +23,7 @@ export interface LaunchConfig {
   save?: string
 }
 
-export type PickKind = 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean'
+export type PickKind = 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean' | 'folder'
 
 /** The program to run: a Mac .app's executable (from its Info.plist), else the path as given */
 export function programPath(emulator: string): string {
@@ -119,12 +119,13 @@ export async function pickLaunchFile(win: BrowserWindow | null, kind: PickKind, 
     randomizer: [{ name: 'Randomizer', extensions: ['jar'] }],
     settings: [{ name: 'Randomizer settings', extensions: ['rnqs'] }],
     clean: [{ name: 'DS games', extensions: ['nds'] }],
+    folder: [],
   }[kind]
-  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file', randomizer: 'Choose the randomizer (UPR-FVX.jar or PokeRandoZX.jar)', settings: 'Choose your randomizer settings', clean: 'Choose a clean game file' }
+  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file', randomizer: 'Choose the randomizer (UPR-FVX.jar or PokeRandoZX.jar)', settings: 'Choose your randomizer settings', clean: 'Choose a clean game file', folder: 'Choose where to save the new game' }
   const options: Electron.OpenDialogOptions = {
     title: titles[kind],
     defaultPath: current || undefined,
-    properties: ['openFile'],
+    properties: kind === 'folder' ? ['openDirectory', 'createDirectory'] : ['openFile'],
     filters: filters.length ? [...filters, { name: 'All files', extensions: ['*'] }] : undefined,
   }
   const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
