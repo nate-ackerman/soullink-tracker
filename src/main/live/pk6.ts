@@ -59,6 +59,18 @@ export function gen6Status(value: number): number {
   return [0, 0x40, 0x01, 0x20, 0x10, 0x08, 0x80][value] ?? (value >= 8 ? value : 0)
 }
 
+/**
+ * The status, level and HP in a Pokémon's battle stats block (encrypted with
+ * its encryption constant). Null when it doesn't read as one.
+ */
+export function decodePk6Stats(stats: Uint8Array, ec: number): { status: number; level: number; hp: number; maxHp: number } | null {
+  if (stats.length < PK6_STATS_SIZE) return null
+  const s = stats.slice(0, PK6_STATS_SIZE)
+  cryptWords(s, 0, PK6_STATS_SIZE, ec)
+  const out = { status: gen6Status(u32(s, 0)), level: s[4], hp: u16(s, 8), maxHp: u16(s, 10) }
+  return out.level && out.level <= 100 && out.maxHp && out.hp <= out.maxHp ? out : null
+}
+
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8)
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
 

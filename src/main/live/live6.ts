@@ -29,6 +29,8 @@ import { findZoneTable, isMapId, isZoneTable, MAP_ID_ADDRESSES, tableSpan, zoneL
  */
 
 const POLL_MS = 1000
+/** How many polls after a wild battle ends to keep looking for a catch in the party */
+const WILD_END_POLLS = 6
 const RETRY_MS = 2000
 /** Gaps between searches of the heap while no known place holds a party: doubling, from 30 s to 5 min (before a save is loaded there's nothing to find) */
 const SEARCH_FIRST_GAP_MS = 30_000
@@ -91,7 +93,10 @@ export class Gen6LiveService {
   private lastView: BattleView | null = null
   /** Polls in a row the battle wasn't there (it ends after two) */
   private battleMisses = 0
-  private pendingWildEnd: { battle: LiveBattle; ec: number; polls: number; mapId: number | null } | null = null
+  /** Battles that seemed to end and then came back (shown in the debug dump) */
+  private resumedBattles = 0
+  /** A wild battle that ended, until it's known whether one of the wild Pokémon was caught (or the battle turns out not to have ended) */
+  private pendingWildEnd: { battle: LiveBattle; foes: { ec: number; pid: number }[]; polls: number; mapId: number | null; sizes: Gen6Battle['sizes'] } | null = null
   /** What the last look for a battle saw at each place, for the debug dump */
   private battleProbe: string[] = []
   private learned: Gen6Learned = {}
@@ -194,9 +199,10 @@ export class Gen6LiveService {
     ]
     const v = this.lastView
     lines.push(
-      `battle: ${this.battle ? `${this.battle.spot.kind} pp@0x${this.battle.spot.pp.toString(16)} party@0x${this.battle.spot.party.toString(16)} opp@0x${this.battle.spot.opp.toString(16)} misses ${this.battleMisses}` : '-'}`,
+      `battle: ${this.battle ? `${this.battle.spot.kind} pp@0x${this.battle.spot.pp.toString(16)} party@0x${this.battle.spot.party.toString(16)} opp@0x${this.battle.spot.opp.toString(16)} misses ${this.battleMisses}${this.battle.sizes ? `, out at once: you ${this.battle.sizes.mine}, them ${this.battle.sizes.theirs}` : ""}` : "-"}`,
       `battle look: ${this.battleProbe.join('  ') || '-'}`,
-      `battle out: you ${v?.players.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} pp[${m.pp.join(',')}] stages[${m.statStages?.join(',') ?? '?'}]`).join(' + ') || '-'}  them ${v?.opponents.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp}`).join(' + ') || '-'}  (marked out: ${v?.records.flatMap((r, k) => (r?.out ? [`#${k}`] : [])).join(' ') || 'none'}; species out ${v?.curOppSpecies ?? '-'})`,
+      `battle resumed after seeming to end: ${this.resumedBattles}`,
+      `battle out: you ${v?.players.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} st${m.status} pp[${m.pp.join(',')}] stages[${m.statStages?.join(',') ?? '?'}]`).join(' + ') || '-'}  them ${v?.opponents.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} st${m.status}`).join(' + ') || '-'}  (marked out: ${v?.records.flatMap((r, k) => (r?.out ? [`#${k}`] : [])).join(' ') || 'none'}; species out ${v?.curOppSpecies ?? '-'})`,
       `battle records: ${v?.mismatched.length ? `(species didn't match: #${v.mismatched.join(', #')}) ` : ''}${v?.records.map((r, k) => r ? `#${k} ${r.species} lv${r.level} hp${r.hp}/${r.maxHp} ab${r.ability}${r.out ? ' OUT' : ''} types${r.types.join('/')} pp[${r.pp.join(',')}/${r.maxPp.join(',')}]` : `#${k} ?`).join(' | ') ?? '-'}`,
       `battle parties: yours [${this.battle?.mine.map((m) => m ? `${m.species}` : '-').join(',') ?? '-'}] theirs [${this.battle?.theirs.map((m) => m ? `${m.species} lv${m.level} met${m.metLocation} st${m.status}` : '-').join(',') ?? '-'}]`,
       `wild ends: ${s.wildEnds.slice(-5).map((e) => `${e.species} ${e.outcome} @${e.location ?? '-'}`).join('  ') || '-'}`,
@@ -524,7 +530,17 @@ export class Gen6LiveService {
         const found = await findBattle(read, spot, yourEcs)
         if (token !== this.runToken) return
         probe.push(`${spot.kind}${spot.shift ? ` (moved ${spot.shift})` : ''} pp@0x${spot.pp.toString(16)}: ${found ? 'battle' : 'none'}`)
-        if (found) { this.battle = found; this.battleMisses = 0; this.lastView = null; break }
+        if (found) {
+          // The same wild Pokémon again just after the battle seemed to end: it hadn't (its memory was briefly unreadable, mid-animation)
+          const pending = this.pendingWildEnd
+          if (pending && found.spot.kind === 'wild' && found.theirEcs.some((ec) => ec && pending.foes.some((f) => f.ec === ec))) {
+            this.pendingWildEnd = null
+            this.battleMapId = pending.mapId
+            found.sizes = pending.sizes
+            this.resumedBattles++
+          }
+          this.battle = found; this.battleMisses = 0; this.lastView = null; break
+        }
       }
       this.battleProbe = probe
       if (!this.battle) return
@@ -562,38 +578,45 @@ export class Gen6LiveService {
     this.battleMapId = null
     if (!resolve) this.pendingWildEnd = null
     if (resolve && b?.spot.kind === 'wild' && shown) {
-      const foe = b.theirs.find(Boolean)
-      if (foe?.ec !== undefined) this.pendingWildEnd = { battle: shown, ec: foe.ec, polls: 0, mapId }
+      // Every wild Pokémon in the battle: in a horde, the one caught is whichever is left
+      const foes = b.theirs.filter((m): m is DecodedMon => !!m && m.ec !== undefined).map((m) => ({ ec: m.ec!, pid: m.pid }))
+      if (foes.length) this.pendingWildEnd = { battle: shown, foes, polls: 0, mapId, sizes: b.sizes }
     }
     if (shown) this.update({ battle: null })
   }
 
-  /** Was the wild Pokémon caught? Look for it in the party, or in the PC if the party is full. */
+  /**
+   * Was one of the wild Pokémon caught? Look for them in the party each poll
+   * for a few seconds (the game may add a catch only after its nickname
+   * screen), then in the PC if the party is full.
+   */
   private async resolveWildEnd(client: CitraClient, token: number): Promise<void> {
     const pending = this.pendingWildEnd!
-    if (++pending.polls < 2) return
-    this.pendingWildEnd = null
-    const foe = pending.battle.battlers.find((b) => b.side === 'opponent') ?? null
-    const pid = foe?.pid ?? pending.battle.opponentParty?.[0]?.pid
-    if (pid === undefined) return
-    let outcome: WildBattleEnd['outcome'] = 'not-caught'
+    pending.polls++
+    let caughtFoe = pending.foes.find((f) => this.state.party.some((m) => m.pid === f.pid))
     let mon: DecodedMon | null = null
-    const inParty = this.state.party.find((m) => m.pid === pid)
-    if (inParty) {
-      outcome = 'caught'
-    } else if (this.state.party.length >= 6) {
+    if (!caughtFoe && pending.polls < WILD_END_POLLS) return
+    this.pendingWildEnd = null
+    if (!caughtFoe && this.state.party.length >= 6) {
       const ram = await client.readMemory(SEARCH_START, SEARCH_END - SEARCH_START)
       if (token !== this.runToken) return
       const partyAt = this.layout ? this.layout.address : 0
-      mon = findByEc(ram, SEARCH_START, pending.ec, pid, [[partyAt, partyAt + SLOT_STRIDE * SLOTS]])
-      if (mon) outcome = 'caught-pc'
+      for (const f of pending.foes) {
+        mon = findByEc(ram, SEARCH_START, f.ec, f.pid, [[partyAt, partyAt + SLOT_STRIDE * SLOTS]])
+        if (mon) { caughtFoe = f; break }
+      }
     }
+    const inParty = caughtFoe ? this.state.party.find((m) => m.pid === caughtFoe!.pid) ?? null : null
+    const outcome: WildBattleEnd['outcome'] = inParty ? 'caught' : mon ? 'caught-pc' : 'not-caught'
     const caught = inParty ?? mon
     const met = caught && caught.metLocation > 0 && caught.metLocation < 30000 ? caught.metLocation : null
     if (met !== null && pending.mapId !== null && this.layout) this.learnMap(this.layout.series, pending.mapId, met)
-    const species = foe?.species ?? pending.battle.opponentParty?.[0]?.species ?? 0
+    // What to show: the one caught, else the one that was out (the first, for a battle with no one marked out)
+    const pid = caughtFoe?.pid ?? (pending.battle.battlers.find((b) => b.side === 'opponent')?.pid ?? pending.foes[0].pid)
+    const shown = pending.battle.battlers.find((b) => b.side === 'opponent' && b.pid === pid)
+      ?? pending.battle.opponentParty?.find((m) => m.pid === pid)
     const end: WildBattleEnd = {
-      key: `${pid.toString(16)}-${Date.now()}`, at: Date.now(), species, level: foe?.level ?? 0,
+      key: `${pid.toString(16)}-${Date.now()}`, at: Date.now(), species: shown?.species ?? caught?.species ?? 0, level: shown?.level ?? caught?.level ?? 0,
       location: pending.battle.location ?? met, outcome, mon,
     }
     this.update({ wildEnds: [...this.state.wildEnds, end].slice(-20) })

@@ -1,4 +1,4 @@
-import { decodePk6, PK6_SIZE, PK6_STATS_SIZE } from './pk6'
+import { decodePk6, decodePk6Stats, PK6_SIZE, PK6_STATS_SIZE } from './pk6'
 import type { DecodedMon } from './pk4'
 import type { BattleMon } from './battle'
 
@@ -92,6 +92,24 @@ export async function readBattleParty(read: Read, address: number): Promise<(Dec
   return Array.from({ length: 6 }, (_, i) => decodePk6(bufs[i * 2], 0, bufs[i * 2 + 1]))
 }
 
+/**
+ * Each slot's status now, by encryption constant: the battle party's stats
+ * blocks change as the battle goes (paralyzed mid-battle, say), while the
+ * Pokémon read when the battle was found keep the status they started with.
+ */
+export async function readPartyStatuses(read: Read, address: number): Promise<Map<number, number>> {
+  const reqs: [number, number][] = []
+  for (let i = 0; i < 6; i++) reqs.push([address + i * SLOT_STRIDE, 4], [address + i * SLOT_STRIDE + BATTLE_STATS_OFFSET, PK6_STATS_SIZE])
+  const bufs = await readAll(read, reqs)
+  const out = new Map<number, number>()
+  for (let i = 0; i < 6; i++) {
+    const ec = u32(bufs[i * 2], 0)
+    const stats = ec ? decodePk6Stats(bufs[i * 2 + 1], ec) : null
+    if (stats) out.set(ec, stats.status)
+  }
+  return out
+}
+
 /** The encryption constants of a battle party's six slots (cheap: tells whether it changed) */
 export async function readPartyEcs(read: Read, address: number): Promise<number[]> {
   const bufs = await readAll(read, Array.from({ length: 6 }, (_, i) => [address + i * SLOT_STRIDE, 8] as [number, number]))
@@ -147,6 +165,13 @@ export interface Gen6Battle {
   mine: (DecodedMon | null)[]
   theirs: (DecodedMon | null)[]
   theirEcs: number[]
+  /**
+   * How many each side has out at once (1 in a single battle, 2 in a double,
+   * 1 against 5 in a horde): how many were marked when the battle was first
+   * read. The mark means "has been out in this battle", so it stays on one
+   * switched out, and can't say on its own who is out now.
+   */
+  sizes?: { mine: number; theirs: number }
 }
 
 /**
@@ -216,12 +241,37 @@ export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView>
   for (const k of mismatched) records[k] = null
   const [cur] = await readAll(read, [[b.spot.curOpp, 2]])
   const curOppSpecies = u16(cur, 0)
+  // Status now (it changes mid-battle), where a slot's stats read; else as it was when the battle was found
+  const [myStatus, theirStatus] = await Promise.all([readPartyStatuses(read, b.spot.party), readPartyStatuses(read, b.spot.opp)])
+  const withStatus = (m: DecodedMon, now: Map<number, number>): DecodedMon => {
+    const status = m.ec !== undefined ? now.get(m.ec) : undefined
+    return status === undefined || status === m.status ? m : { ...m, status }
+  }
+  for (let k = 0; k < mine.length; k++) mine[k] = withStatus(mine[k], myStatus)
+  for (let i = 0; i < theirs.length; i++) theirs[i] = withStatus(theirs[i], theirStatus)
 
   const yours = mine.map((mon, k) => ({ mon, record: records[k] }))
   const theirsLive = theirs.map((mon, i) => ({ mon, record: records[mine.length + i] }))
-  // Who's out: those marked so (two each in a double battle, five wild ones in a horde)
+  // Who's out: those marked (two each in a double battle, five wild ones in a horde), up to how many each side
+  // has out at once. One switched out stays marked, so: yours in battle-party order (the one sent in moves to the
+  // front), and the opponent's that can still fight, whose species is out, first
   let playersOut = yours.filter((y) => y.record?.out)
   let opponentsOut = theirsLive.filter((t) => t.record?.out)
+  if (!b.sizes && (playersOut.length || opponentsOut.length)) {
+    b.sizes = { mine: Math.max(1, playersOut.length), theirs: Math.max(1, opponentsOut.length) }
+  }
+  if (b.sizes) {
+    playersOut = playersOut.slice(0, b.sizes.mine)
+    if (opponentsOut.length > b.sizes.theirs) {
+      const rank = (t: (typeof theirsLive)[number]) => ((t.record?.hp ?? 1) > 0 ? 0 : 2) + (t.mon.species === curOppSpecies ? 0 : 1)
+      opponentsOut = opponentsOut
+        .map((t, i) => ({ t, i }))
+        .sort((x, y) => rank(x.t) - rank(y.t) || x.i - y.i)
+        .slice(0, b.sizes.theirs)
+        .sort((x, y) => x.i - y.i)
+        .map(({ t }) => t)
+    }
+  }
   // Unmarked: your battle party's first, and the opponent whose species is out (one that can still fight, if several)
   if (!playersOut.length && yours[0]) playersOut = [yours[0]]
   if (!opponentsOut.length && theirsLive.length) {
