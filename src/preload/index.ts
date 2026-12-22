@@ -9,6 +9,9 @@ const api = {
     createStub: (data: any) => ipcRenderer.invoke('runs:createStub', data),
     update: (id: string, data: any) => ipcRenderer.invoke('runs:update', id, data),
     delete: (id: string) => ipcRenderer.invoke('runs:delete', id),
+    reset: (id: string) => ipcRenderer.invoke('runs:reset', id),
+    saveBackup: (data: any) => ipcRenderer.invoke('runs:saveBackup', data),
+    showBackup: (file: string) => ipcRenderer.invoke('runs:showBackup', file),
     exportRun: (id: string) => ipcRenderer.invoke('runs:export', id),
     importRun: (data: any) => ipcRenderer.invoke('runs:import', data)
   },
@@ -67,6 +70,7 @@ const api = {
     getState: () => ipcRenderer.invoke('live:getState'),
     start: (host?: string, port?: number, system?: 'ds' | '3ds') => ipcRenderer.invoke('live:start', host, port, system),
     stop: () => ipcRenderer.invoke('live:stop'),
+    forget: () => ipcRenderer.invoke('live:forget'),
     rescan: () => ipcRenderer.invoke('live:rescan'),
     select: (address: number) => ipcRenderer.invoke('live:select', address),
     debugDump: () => ipcRenderer.invoke('live:debugDump'),

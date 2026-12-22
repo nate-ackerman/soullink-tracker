@@ -251,6 +251,11 @@ export class LiveGameService {
     void this.loop(++this.runToken)
   }
 
+  /** Drops the faints and wild battles seen so far: the run was reset */
+  forget(): void {
+    this.update({ faints: [], wildEnds: [] })
+  }
+
   stop(): void {
     this.runToken++
     this.client?.close()

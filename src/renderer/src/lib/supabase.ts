@@ -234,6 +234,55 @@ async function _replaceParty(runId: string, slots: { player_id: string; slot: nu
   return data ?? []
 }
 
+// Every table with a run's progress; what refers to catches comes before them
+const PROGRESS_TABLES = ['party_slots', 'soul_links', 'saved_parties', 'battle_records', 'notes', 'catches'] as const
+
+async function _readAll(table: string, runId: string): Promise<any[]> {
+  const rows: any[] = []
+  for (;;) {
+    const { data, error } = await supabase.from(table).select('*').eq('run_id', runId).order('id').range(rows.length, rows.length + 999)
+    if (error) throw new Error(error.message)
+    rows.push(...data)
+    if (data.length < 1000) return rows
+  }
+}
+
+async function _readRun(runId: string): Promise<any> {
+  const { data, error } = await supabase.from('runs').select('*').eq('id', runId).single()
+  if (error) throw new Error(error.message)
+  return { ...data, ruleset: typeof data.ruleset === 'string' ? JSON.parse(data.ruleset) : data.ruleset ?? {} }
+}
+
+// Same format as dbExportRun. Unlike the getByRun methods it fails if anything
+// couldn't be read, as this may become the only copy.
+async function _exportRun(runId: string) {
+  const [run, players, party_slots, soul_links, saved_parties, battle_records, notes, catches] = await Promise.all([
+    _readRun(runId), _readAll('players', runId), ...PROGRESS_TABLES.map((t) => _readAll(t, runId)),
+  ])
+  return {
+    version: 1, exported_at: new Date().toISOString(), run, players: players.sort((a: any, b: any) => a.position - b.position), catches,
+    soul_links: soul_links.map((l: any) => ({ ...l, catch_ids: parseCatchIds(l.catch_ids) })), party_slots, notes,
+    battle_records: battle_records.map((b: any) => ({ ...b, party_snapshot: parseSnapshot(b.party_snapshot) })),
+    saved_parties: saved_parties.map((p: any) => ({ ...p, party_snapshot: parseSnapshot(p.party_snapshot) })),
+  }
+}
+
+// Mirrors dbResetRun
+async function _resetRun(runId: string) {
+  for (const table of PROGRESS_TABLES) {
+    const { error } = await supabase.from(table).delete().eq('run_id', runId)
+    if (error) throw new Error(error.message)
+  }
+  // Rows the server's rules don't let us delete are skipped without an error
+  const left = await Promise.all(PROGRESS_TABLES.map((t) => _readAll(t, runId)))
+  if (left.some((rows) => rows.length)) throw new Error('The server didn\'t remove everything.')
+  // Last: the new resetAt is what tells the other players' trackers
+  const { catchMeta: _, ...ruleset } = (await _readRun(runId)).ruleset
+  const now = new Date().toISOString()
+  const { error } = await supabase.from('runs').update({ status: 'active', ruleset: { ...ruleset, resetAt: now }, updated_at: now }).eq('id', runId)
+  if (error) throw new Error(error.message)
+}
+
 // ── Public API (mirrors window.api interface) ─────────────────────────────────
 
 export const supabaseApi = trackMutations({
@@ -246,6 +295,14 @@ export const supabaseApi = trackMutations({
     update: async (id: string, updates: any) => {
       const payload: any = { ...updates, updated_at: new Date().toISOString() }
       await supabase.from('runs').update(payload).eq('id', id)
+    },
+    reset: (id: string) => _resetRun(id),
+    exportRun: async (id: string) => {
+      try {
+        return { success: true, data: await _exportRun(id) }
+      } catch (err: any) {
+        return { success: false, error: err.message }
+      }
     },
   },
   players: {
