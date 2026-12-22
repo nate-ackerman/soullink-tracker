@@ -255,7 +255,7 @@ function gen4Char(c: number): string {
   }
 }
 
-function decodeGen4String(b: Uint8Array, o: number, maxChars: number): string {
+export function decodeGen4String(b: Uint8Array, o: number, maxChars: number): string {
   let s = ''
   for (let i = 0; i < maxChars; i++) {
     const c = u16(b, o + i * 2)
@@ -266,7 +266,7 @@ function decodeGen4String(b: Uint8Array, o: number, maxChars: number): string {
 }
 
 /** Gen 5 text is UTF-16, with the gender signs at private code points */
-function decodeGen5String(b: Uint8Array, o: number, maxChars: number): string {
+export function decodeGen5String(b: Uint8Array, o: number, maxChars: number): string {
   let s = ''
   for (let i = 0; i < maxChars; i++) {
     const c = u16(b, o + i * 2)

@@ -12,14 +12,18 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { basename, join } from 'path'
 import { app, dialog, type BrowserWindow } from 'electron'
+import { RETROARCH_PORT } from './emulator'
+import { retroarchConfig } from './saveFile'
 
 export interface LaunchConfig {
   emulator: string
   core?: string
   game: string
+  /** Its save file; left out, it's looked for where the emulator keeps them */
+  save?: string
 }
 
-export type PickKind = 'emulator' | 'core' | 'game'
+export type PickKind = 'emulator' | 'core' | 'game' | 'save'
 
 /** The program to run: a Mac .app's executable (from its Info.plist), else the path as given */
 export function programPath(emulator: string): string {
@@ -36,10 +40,20 @@ export function programPath(emulator: string): string {
 
 const isFile = (p: string) => { try { return statSync(p).isFile() } catch { return false } }
 
-/** RetroArch settings for this session only: network commands on, for Live Game */
-function retroarchAppendConfig(): string {
+/**
+ * RetroArch settings for a launch: network commands on, for Live Game, and
+ * saves written every few seconds (by default only when it closes), so a save
+ * made in the game can be found while it's running. `freshStart`: don't load a
+ * save state over the save file, which has just been edited; RetroArch's own
+ * settings aren't saved that time, so that this one doesn't stick.
+ */
+function retroarchAppendConfig(emulator: string, freshStart: boolean): string {
   const file = join(app.getPath('userData'), 'retroarch-live.cfg')
-  writeFileSync(file, 'network_cmd_enable = "true"\nnetwork_cmd_port = "55355"\n')
+  const own = retroarchConfig(emulator)
+  const lines = ['network_cmd_enable = "true"', `network_cmd_port = "${RETROARCH_PORT}"`]
+  if (!(Number(own.autosave_interval) > 0)) lines.push('autosave_interval = "10"')
+  if (freshStart && own.savestate_auto_load === 'true') lines.push('savestate_auto_load = "false"', 'config_save_on_exit = "false"')
+  writeFileSync(file, lines.join('\n') + '\n')
   return file
 }
 
@@ -48,14 +62,14 @@ function retroarchAppendConfig(): string {
  * Rejects with a message to show if a file is missing, the program can't be
  * started, or it quits within a couple of seconds.
  */
-export async function launchGame(config: LaunchConfig): Promise<void> {
+export async function launchGame(config: LaunchConfig, freshStart = false): Promise<void> {
   const program = programPath(config.emulator.trim())
   const game = config.game.trim()
   const core = config.core?.trim() || undefined
   if (!program || !isFile(program)) throw new Error(`Couldn't find the emulator at ${config.emulator}`)
   if (!game || !isFile(game)) throw new Error(`Couldn't find the game file at ${config.game}`)
   if (core && !isFile(core)) throw new Error(`Couldn't find the core at ${core}`)
-  const args = core ? ['-L', core, '--appendconfig', retroarchAppendConfig(), game] : [game]
+  const args = core ? ['-L', core, '--appendconfig', retroarchAppendConfig(config.emulator.trim(), freshStart), game] : [game]
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn(program, args, { detached: true, stdio: 'ignore' })
@@ -101,8 +115,9 @@ export async function pickLaunchFile(win: BrowserWindow | null, kind: PickKind, 
     emulator: process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : process.platform === 'darwin' ? [{ name: 'Apps', extensions: ['app'] }] : [],
     core: [{ name: 'Libretro cores', extensions: ['dylib', 'dll', 'so'] }],
     game: [{ name: 'Games', extensions: ['nds', '3ds', 'cci', 'cxi', 'cia', 'app'] }],
+    save: [],
   }[kind]
-  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file' }
+  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file' }
   const options: Electron.OpenDialogOptions = {
     title: titles[kind],
     defaultPath: current || undefined,

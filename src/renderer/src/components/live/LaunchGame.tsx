@@ -1,15 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Play, Settings2, FolderOpen, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { RareCandies } from './RareCandies'
 
 export interface LaunchConfig {
   emulator: string
   core?: string
   game: string
+  /** Its save file, if it isn't where the emulator usually keeps it */
+  save?: string
 }
 
 type System = 'ds' | '3ds'
+type Kind = 'emulator' | 'core' | 'game' | 'save'
 
 // Paths are this computer's, so they're kept here (per run), not in the run, which a shared run sends to everyone
 const runKey = (runId: string) => `launch_game_${runId}`
@@ -24,18 +28,30 @@ function load(key: string): LaunchConfig | null {
   }
 }
 
-const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
+export const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
+
+/** An error from the main process, without Electron's wrapping */
+export const ipcMessage = (err: unknown) => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /**
  * Starts the run's game in its emulator (RetroArch with a core, or Citra /
  * Azahar), then `onLaunched` (the Live page connects). Set up once per run on
  * each computer.
  */
-export function LaunchGame({ runId, system, onLaunched }: { runId: string; system: System; onLaunched: () => void }) {
+export function LaunchGame({ runId, gameId, runCreatedAt, system, onLaunched, onReopened }: {
+  runId: string
+  gameId: string
+  runCreatedAt: string
+  system: System
+  onLaunched: () => void
+  /** The game was closed and opened again, to change its save */
+  onReopened: () => void
+}) {
   const [config, setConfig] = useState<LaunchConfig | null>(() => load(runKey(runId)))
   const [draft, setDraft] = useState<LaunchConfig | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [foundSave, setFoundSave] = useState<string | null>(null)
   const [loadedFor, setLoadedFor] = useState(runId)
   if (loadedFor !== runId) {
     setLoadedFor(runId)
@@ -47,7 +63,8 @@ export function LaunchGame({ runId, system, onLaunched }: { runId: string; syste
   async function edit() {
     setError(null)
     // A new launch starts from the last one used on this computer, then the usual install places
-    const start: LaunchConfig = config ?? load(lastKey(system)) ?? { emulator: '', core: '', game: '' }
+    // (but not its save file, which is another game's)
+    const start: LaunchConfig = config ?? { ...(load(lastKey(system)) ?? { emulator: '', core: '', game: '' }), save: undefined }
     setDraft(start)
     if (!start.emulator || (system === 'ds' && !start.core)) {
       const found = await window.api.game.defaults(system)
@@ -59,14 +76,14 @@ export function LaunchGame({ runId, system, onLaunched }: { runId: string; syste
     }
   }
 
-  async function pick(kind: 'emulator' | 'core' | 'game') {
-    const path = await window.api.game.pick(kind, draft?.[kind] || undefined)
+  async function pick(kind: Kind) {
+    const path = await window.api.game.pick(kind, draft?.[kind] || (kind === 'save' ? foundSave : null) || undefined)
     if (path) setDraft((d) => d && { ...d, [kind]: path })
   }
 
   function save() {
     if (!draft) return
-    const clean: LaunchConfig = { emulator: draft.emulator.trim(), core: draft.core?.trim() || undefined, game: draft.game.trim() }
+    const clean: LaunchConfig = { emulator: draft.emulator.trim(), core: draft.core?.trim() || undefined, game: draft.game.trim(), save: draft.save?.trim() || undefined }
     localStorage.setItem(runKey(runId), JSON.stringify(clean))
     localStorage.setItem(lastKey(system), JSON.stringify(clean))
     setConfig(clean)
@@ -81,17 +98,27 @@ export function LaunchGame({ runId, system, onLaunched }: { runId: string; syste
       await window.api.game.launch(config)
       onLaunched()
     } catch (err) {
-      setError(String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setError(ipcMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
+  // Where the save is, for the setup being filled in: shown in the empty field
+  const lookFor = draft && !draft.save?.trim() && draft.emulator.trim() && draft.game.trim() ? JSON.stringify({ ...draft, save: undefined }) : null
+  useEffect(() => {
+    setFoundSave(null)
+    if (!lookFor) return
+    let stopped = false
+    const timer = setTimeout(() => window.api.game.saveStatus(JSON.parse(lookFor), gameId).then((s) => { if (!stopped) setFoundSave(s.path) }).catch(() => { /* left to be found later */ }), 300)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [lookFor, gameId])
+
   if (draft) {
-    const field = (kind: 'emulator' | 'core' | 'game', label: string, hint: string) => (
+    const field = (kind: Kind, label: string, hint: string, placeholder?: string) => (
       <div className="flex items-end gap-2">
         <div className="flex-1 min-w-0">
-          <Input label={label} hint={hint} value={draft[kind] ?? ''} onChange={(e) => setDraft({ ...draft, [kind]: e.target.value })} spellCheck={false} />
+          <Input label={label} hint={hint} value={draft[kind] ?? ''} onChange={(e) => setDraft({ ...draft, [kind]: e.target.value })} placeholder={placeholder} spellCheck={false} />
         </div>
         <Button variant="secondary" size="sm" className="mb-5" onClick={() => pick(kind)}><FolderOpen className="w-3.5 h-3.5" /> Browse</Button>
       </div>
@@ -111,6 +138,9 @@ export function LaunchGame({ runId, system, onLaunched }: { runId: string; syste
           field('emulator', 'Emulator', 'Citra or Azahar (the app, or its .exe on Windows).')
         )}
         {field('game', 'Game file', system === 'ds' ? 'Your .nds file for this run.' : 'Your .3ds or .cci file for this run.')}
+        {field('save', 'Save file', foundSave
+          ? 'Found. Leave this empty to keep using it, or choose another.'
+          : 'Leave this empty: it\'s found by itself once you\'ve saved in the game. Used to add Rare Candies.', foundSave ?? 'Found by itself')}
         <p className="text-[11px] text-text-muted">Saved on this computer only, for this run. {system === 'ds' && 'Launching through RetroArch turns on its network commands, so Live Game can connect.'}</p>
         <div className="flex gap-2">
           <Button size="sm" onClick={save} disabled={!draft.emulator.trim() || !draft.game.trim()}>Save</Button>
@@ -136,6 +166,7 @@ export function LaunchGame({ runId, system, onLaunched }: { runId: string; syste
         )}
       </div>
       {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
+      {config && <RareCandies key={runId} runId={runId} gameId={gameId} runCreatedAt={runCreatedAt} config={config} system={system} onReopened={onReopened} />}
     </div>
   )
 }
