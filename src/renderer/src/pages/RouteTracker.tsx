@@ -12,7 +12,7 @@ import { StatusBadge } from '../components/pokemon/StatusBadge'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById, battlesForRun, routeUnlocks } from '../data/games'
+import { getGameById, battlesForRun, routeUnlocks, battleProgress } from '../data/games'
 import type { RouteInfo } from '../data/games'
 import { usePokemonByName } from '../api/pokeapi'
 import { PokemonAutocomplete } from '../components/pokemon/PokemonAutocomplete'
@@ -484,11 +484,13 @@ export function RouteTracker() {
   })
 
   // Checkpoint-gated accessibility (only for games with locations data on gymLeaders)
-  const unlocks = routeUnlocks(gameInfo, battlesForRun(gameInfo, activeRun.ruleset.difficulty))
+  const runBattles = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
+  const unlocks = routeUnlocks(gameInfo, runBattles)
   const hasGating = unlocks.size > 0
-  const completedCount = battleRecords.filter((b) => b.outcome === 'victory').length
+  // How far the run has got, from which battles were won (a fight that was never logged doesn't hold it back)
+  const completedCount = battleProgress(runBattles, battleRecords).passed
 
-  // A route is reachable once the fight that opens it is won (battles are won in list order)
+  // A route is reachable once the fight that opens it is passed
   function getAccess(routeId: string): 'accessible' | 'inaccessible' | 'ungated' {
     const unlock = unlocks.get(routeId)
     if (unlock === undefined) return 'ungated' // no gating, a custom encounter, or not in any checkpoint
