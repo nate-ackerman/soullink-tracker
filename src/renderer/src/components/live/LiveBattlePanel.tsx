@@ -14,7 +14,7 @@ import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/mo
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { opponentSeen, useLivePlayer } from '../../hooks/useLive'
 import { useLineCaught } from '../../hooks/useLineCaught'
-import { runRoutes, routesForLocation, locationName } from '../../data/gen4Locations'
+import { runRoutes, routesForLocation, locationName, gen6LocationsForRoutes } from '../../data/gen4Locations'
 import { MapPin, Target } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -345,6 +345,37 @@ function useWildRoute(location: number | null) {
   return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine, generation: activeRun?.generation }
 }
 
+/** Gen 6: the player says which route a wild battle is on; remembered for that map */
+function RoutePicker() {
+  const activeRun = useAppStore((s) => s.activeRun)
+  const options = useMemo(() => {
+    if (!activeRun) return []
+    const ids = gen6LocationsForRoutes(runRoutes(activeRun))
+    return runRoutes(activeRun).flatMap((r) => (ids.has(r.id) ? [{ route: r, location: ids.get(r.id)! }] : []))
+  }, [activeRun])
+  const [failed, setFailed] = useState(false)
+  if (!options.length) return null
+  return (
+    <div className="flex items-center gap-2 pl-5">
+      <label htmlFor="battle-route" className="text-[11px] text-text-secondary">This battle is on</label>
+      <select
+        id="battle-route"
+        defaultValue=""
+        onChange={async (e) => {
+          const location = Number(e.target.value)
+          if (!location) return
+          setFailed(!(await window.api.live.teachLocation(location)))
+        }}
+        className="text-xs bg-elevated border border-border rounded px-2 py-1 text-text-primary focus:outline-none focus:border-border-light"
+      >
+        <option value="">Choose a route…</option>
+        {options.map(({ route, location }) => <option key={route.id} value={location}>{route.name}</option>)}
+      </select>
+      {failed && <span className="text-[11px] text-amber-400">Couldn't save it: the battle may have ended.</span>}
+    </div>
+  )
+}
+
 /** Wild battle: which route it's on and whether it's the first encounter there */
 function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
   const { players, catches, me, route, here, mine, generation } = useWildRoute(location)
@@ -352,12 +383,15 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
   // Gen 6 reads it from the map: from the game's map list once found, else from catches on that map
   if (location === null && generation === 6) {
     return (
-      <p className="text-[11px] text-text-muted flex items-center gap-1.5">
-        <MapPin className="w-3.5 h-3.5 shrink-0" />
-        {learning.mapTable === null
-          ? 'Still looking for the game\'s map list (only needed once, and it can take a few minutes): the route will show here once it\'s found.'
-          : 'Couldn\'t read the route for this battle. If you catch something here, battles on this map will show the route from then on.'}
-      </p>
+      <div className="space-y-1">
+        <p className="text-[11px] text-text-muted flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 shrink-0" />
+          {learning.mapTable === null
+            ? 'Still looking for the game\'s map list (only needed once, and it can take a few minutes): the route will show here once it\'s found, or say where you are.'
+            : 'Couldn\'t read the route for this battle. Say where you are, or catch something here: battles on this map show the route from then on.'}
+        </p>
+        <RoutePicker />
+      </div>
     )
   }
   // Gen 5 reads the route from the battle itself: nothing to learn

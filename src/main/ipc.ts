@@ -134,6 +134,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('live:rescan', () => live.rescan())
   ipcMain.handle('live:select', (_e, address: number) => live.select(address))
   ipcMain.handle('live:debugDump', () => live.debugDump())
+  ipcMain.handle('live:teachLocation', (_e, location: number) => (live instanceof Gen6LiveService ? live.teachLocation(location) : false))
 
   // ── Pokémon Showdown ──────────────────────────────────────────────────────
   ipcMain.handle('showdown:pokepaste', (_e, paste: PokePaste) => createPokePaste(paste))

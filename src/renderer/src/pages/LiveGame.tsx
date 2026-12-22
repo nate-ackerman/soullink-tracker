@@ -332,7 +332,7 @@ export function LiveGame() {
       {state.party.length > 0 && (
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] uppercase tracking-wide text-text-muted">
-            Your party
+            <span>Your party</span>
             {levelCap !== null && <span className="ml-2 normal-case tracking-normal">level cap Lv. {levelCap}</span>}
             {overCap > 0 && <span className="ml-1.5 normal-case tracking-normal font-semibold text-red-400">· {overCap} over</span>}
           </p>

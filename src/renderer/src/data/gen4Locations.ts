@@ -174,6 +174,19 @@ export function routesForLocation(locationId: number, routes: RouteInfo[], gener
   return [...new Set([...aliased, ...exact, ...variants])]
 }
 
+/**
+ * Gen 6: each run route's met-location ID (the first in the game's list that
+ * matches it), for saying where a battle is when it couldn't be read.
+ */
+export function gen6LocationsForRoutes(routes: RouteInfo[]): Map<string, number> {
+  const out = new Map<string, number>()
+  GEN6_LOCATIONS.forEach((name, i) => {
+    if (!name) return
+    for (const r of routesForLocation(i * 2, routes, 6)) if (!out.has(r.id)) out.set(r.id, i * 2)
+  })
+  return out
+}
+
 /** The run's starter route (a gift-starter encounter), if any */
 export function starterRoute(routes: RouteInfo[]): RouteInfo | undefined {
   return routes.find((r) => r.id.startsWith('gift-starter'))

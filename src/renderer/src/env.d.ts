@@ -72,6 +72,8 @@ interface API {
     rescan(): Promise<void>
     select(address: number): Promise<void>
     debugDump(): Promise<string>
+    /** Gen 6: the wild battle going on is at this location (its route couldn't be read); remembered for its map */
+    teachLocation(location: number): Promise<boolean>
     onState(fn: (state: LiveState) => void): () => void
   }
   showdown: {
