@@ -88,8 +88,10 @@ function StatViewToggle({ view, onChange }: { view: 'actual' | 'base'; onChange:
   )
 }
 
-function LiveMonCard({ mon, inBattle, matchup, statScale, statView, link, onOpenLink }: {
+function LiveMonCard({ mon, inBattle, matchup, statScale, statView, link, onOpenLink, levelCap }: {
   mon: LiveMon
+  /** The run's level cap now, to mark a Pokémon at or over it */
+  levelCap: number | null
   statView: 'actual' | 'base'
   inBattle: boolean
   /** In a battle: the opponent's active Pokémon, to mark how its moves and theirs would hit */
@@ -120,7 +122,13 @@ function LiveMonCard({ mon, inBattle, matchup, statScale, statView, link, onOpen
             {inBattle && <span className="ml-1.5 text-[9px] uppercase tracking-wide text-accent-teal">in battle</span>}
           </p>
           {mon.isNicknamed && !mon.isEgg && <p className="text-[11px] text-text-muted capitalize">{formatName(speciesName)}</p>}
-          <p className="text-xs text-text-secondary">Lv. {mon.level ?? '?'}{cond && <span className="ml-1.5 text-amber-400">{cond}</span>}{fainted && <span className="ml-1.5 text-red-400">Fainted</span>}</p>
+          <p className="text-xs text-text-secondary">Lv. {mon.level ?? '?'}{!mon.isEgg && levelCap !== null && mon.level !== undefined && (
+            mon.level > levelCap
+              ? <span className="ml-1.5 font-semibold text-red-400" title={`The level cap is Lv. ${levelCap}`}>Over cap</span>
+              : mon.level === levelCap
+                ? <span className="ml-1.5 text-accent-gold" title="One more level puts it over the cap">At cap</span>
+                : null
+          )}{cond && <span className="ml-1.5 text-amber-400">{cond}</span>}{fainted && <span className="ml-1.5 text-red-400">Fainted</span>}</p>
         </div>
         {link && (
           <button
@@ -186,7 +194,7 @@ export function LiveGame() {
   const [statView, setStatView] = useLiveStatView()
   const matchup = useBattleMatchup(state?.status === 'tracking' ? state.battle : null)
   const [host, setHost] = useState(() => localStorage.getItem('live_host') ?? '127.0.0.1')
-  const { activeRun, catches, soulLinks } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks })))
+  const { activeRun, catches, soulLinks, levelCap } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches, soulLinks: s.soulLinks, levelCap: s.levelCap })))
   // Gen 6 games run in a 3DS emulator (Citra / Azahar), the rest in RetroArch
   const is3ds = activeRun?.generation === 6
   const portKey = is3ds ? 'live_port_3ds' : 'live_port'
@@ -218,6 +226,7 @@ export function LiveGame() {
 
   if (!state) return null
   const on = state.status !== 'off'
+  const overCap = levelCap === null ? 0 : state.party.filter((m) => !m.isEgg && (m.level ?? 0) > levelCap).length
   const badge = STATUS_BADGE[state.status]
 
   function connect() {
@@ -322,13 +331,17 @@ export function LiveGame() {
 
       {state.party.length > 0 && (
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] uppercase tracking-wide text-text-muted">Your party</p>
+          <p className="text-[11px] uppercase tracking-wide text-text-muted">
+            Your party
+            {levelCap !== null && <span className="ml-2 normal-case tracking-normal">level cap Lv. {levelCap}</span>}
+            {overCap > 0 && <span className="ml-1.5 normal-case tracking-normal font-semibold text-red-400">· {overCap} over</span>}
+          </p>
           <StatViewToggle view={statView} onChange={setStatView} />
         </div>
       )}
       {state.party.length > 0 && (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} matchup={matchup} statScale={topStat(state.party)} statView={statView} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
+          {state.party.map((mon) => <LiveMonCard key={mon.pid} mon={mon} matchup={matchup} statScale={topStat(state.party)} statView={statView} link={linkByPid.get(mon.pid) ?? null} onOpenLink={setOpenLink} levelCap={levelCap} inBattle={!!state.battle?.battlers.some((b) => b.pid === mon.pid)} />)}
         </div>
       )}
       <SoulLinkModal link={shownLink} onClose={() => setOpenLink(null)} />
