@@ -149,10 +149,17 @@ async function _checkAndAutoLink(runId: string, routeId: string) {
   if (byPlayer.size < players.length) return
   const catchIds = players.map((p: any) => byPlayer.get(p.id)!.id)
   const { data: existing } = await supabase.from('soul_links').select('*').eq('run_id', runId).eq('route_id', routeId).limit(1)
+  // Same naming as dbCheckAndAutoLink: the link takes the first nickname given to one
+  // of its catches (unless it has one), and catches without a nickname take the link's
+  const members = players.map((p: any) => byPlayer.get(p.id)!)
+  const named = members.filter((c: any) => c.nickname).sort((a: any, b: any) => (a.caught_at ?? '').localeCompare(b.caught_at ?? ''))
+  const nickname: string | null = existing?.[0]?.nickname || named[0]?.nickname || null
+  const unnamed = members.filter((c: any) => !c.nickname).map((c: any) => c.id)
+  if (nickname && unnamed.length) await supabase.from('catches').update({ nickname }).in('id', unnamed)
   if (existing?.length) {
-    await supabase.from('soul_links').update({ catch_ids: catchIds, status: 'active' }).eq('id', existing[0].id)
+    await supabase.from('soul_links').update({ catch_ids: catchIds, status: 'active', nickname }).eq('id', existing[0].id)
   } else {
-    await supabase.from('soul_links').insert({ id: crypto.randomUUID(), run_id: runId, route_id: routeId, catch_ids: catchIds, status: 'active', nickname: null })
+    await supabase.from('soul_links').insert({ id: crypto.randomUUID(), run_id: runId, route_id: routeId, catch_ids: catchIds, status: 'active', nickname })
   }
 }
 
