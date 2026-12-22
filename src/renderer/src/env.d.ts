@@ -97,7 +97,7 @@ interface API {
     /** Usual install places that exist on this computer */
     defaults(system: 'ds' | '3ds'): Promise<{ emulator?: string; core?: string }>
     /** A file picker; null if cancelled */
-    pick(kind: 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean', current?: string): Promise<string | null>
+    pick(kind: 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean' | 'folder', current?: string): Promise<string | null>
     /** The game's save file as it is now (found by itself unless `save` is set) */
     saveStatus(config: { emulator: string; core?: string; game: string; save?: string }, gameId: string): Promise<SaveStatus>
     /** Closes the emulator, puts 3 × 900 Rare Candies in the save and opens the game again; rejects with a message to show */
@@ -111,7 +111,7 @@ interface API {
     /** Which randomizer a .jar is; null if it can't be run from here */
     randomizerKind(jar: string): Promise<'fvx' | 'zx' | null>
     /** Makes a new randomized DS game beside the clean one, with the player's own randomizer; rejects with a message to show */
-    randomize(options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
+    randomize(options: { jar: string; settings: string; source: string; name?: string; folder?: string; runName: string; gameId: string; replaceMoves: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
   }
 }
 

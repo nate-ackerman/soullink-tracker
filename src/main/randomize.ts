@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'crypto'
 import { spawn, execFile } from 'child_process'
-import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { basename, dirname, extname, join } from 'path'
 import { promisify } from 'util'
@@ -24,7 +24,10 @@ export interface RandomizeOptions {
   settings: string
   /** The clean .nds file */
   source: string
-  /** Added to the new file's name */
+  /** The new file's name; left out, the clean game's with the run's added */
+  name?: string
+  /** The folder to save it in; left out, the clean game's */
+  folder?: string
   runName: string
   gameId: string
   /** Also take Dragon Rage and Sonic Boom out */
@@ -69,7 +72,10 @@ export function randomizerKind(jar: string): RandomizerKind | null {
   } catch { return null }
 }
 
+const CANT_SAVE = 'The new game can\'t be saved in that folder. Choose another one under "Save in".'
+
 const isFile = (p: string) => { try { return statSync(p).isFile() } catch { return false } }
+const isFolder = (p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
 const inEach = (folder: string, ...rest: string[]) => { try { return readdirSync(folder).sort().reverse().map((d) => join(folder, d, ...rest)) } catch { return [] } }
 
 /** Places Java may be: an app opened from the desktop doesn't always see what a terminal would */
@@ -142,7 +148,7 @@ function reasonFrom(printed: string): string {
     [/settings file is too old/i, 'The settings file is from a very old version of the randomizer, or isn\'t a .rnqs file. Make it again in this version.'],
     [/OutOfMemoryError|reserve enough space|Invalid maximum heap/i, 'The randomizer ran out of memory. Close some programs and try again.'],
     [/No space left|not enough space/i, 'There isn\'t enough disk space for another copy of the game file.'],
-    [/not writable|Permission denied|Access is denied/i, 'The new game goes in the same folder as the clean one, and that folder can\'t be written to. Move the clean game file somewhere else.'],
+    [/not writable|Permission denied|Access is denied/i, CANT_SAVE],
     [/ENCRYPTED_ROM/, 'This game file is encrypted, so the randomizer can\'t use it. It needs a decrypted copy.'],
     [/not a supported ROM|UNSUPPORTED_ROM|INVALID_(TOO_SHORT|\w+_FILE)/i, 'The randomizer doesn\'t support this game file. Check that it\'s a clean copy of a Pokémon game.'],
     [/Could not read (source ROM|settings) file|No such file|FileNotFound/i, 'The randomizer couldn\'t open one of the files. If a file or folder name has unusual characters, rename it and try again.'],
@@ -187,13 +193,20 @@ function runJar(java: Java, jar: string, args: string[]): Promise<void> {
   })
 }
 
-/** "Black 2 - Our run.nds" beside the clean game: a name with no game yet, nor a save the new game would pick up */
-function newGamePath(o: RandomizeOptions, source: string): string {
-  const runName = o.runName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '') || 'randomized'
-  const base = join(dirname(source), `${basename(source, extname(source))} - ${runName}`)
+/** Text as a file name that works on any computer; empty if nothing is left of it */
+function asFileName(text: string): string {
+  const name = text.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').slice(0, 100).replace(/[. ]+$/, '')
+  // Names Windows keeps for itself
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? `${name} game` : name
+}
+
+/** The name asked for, or "Black 2 - Our run.nds"; numbered if there's a game by that name, or a save the new game would pick up */
+function newGamePath(o: RandomizeOptions, source: string, folder: string): string {
+  const name = asFileName((o.name ?? '').trim().replace(/\.nds$/i, '')) || `${basename(source, extname(source))} - ${asFileName(o.runName).slice(0, 60).trim() || 'randomized'}`
+  const base = join(folder, name)
   for (let n = 1; ; n++) {
     const game = `${base}${n > 1 ? ` (${n})` : ''}.nds`
-    if (existsSync(game)) continue
+    if (existsSync(game) || existsSync(`${game}.log`)) continue
     let save: string | null = null
     try { save = o.launch ? findSave({ ...o.launch, game, save: undefined }, o.gameId) : null } catch { /* can't be looked for: not a reason to stop */ }
     if (!save) return game
@@ -208,6 +221,8 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
   if (!isFile(settings)) throw new Error(`Couldn't find the settings file at ${o.settings}`)
   if (!isFile(source)) throw new Error(`Couldn't find the clean game file at ${o.source}`)
   if (extname(source).toLowerCase() !== '.nds') throw new Error('The clean game has to be a .nds file. If yours is in a zip, unpack it first.')
+  const folder = o.folder?.trim() || dirname(source)
+  if (!isFolder(folder)) throw new Error(`Couldn't find the folder to save in at ${folder}`)
   const kind = randomizerKind(jar)
   if (!kind) throw new Error('That isn\'t the randomizer, or it\'s too old to be run from here. Choose UPR-FVX.jar, or PokeRandoZX.jar version 4.2 or newer (not the launcher).')
   const asked = o.seed?.trim()
@@ -215,10 +230,13 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
   if (asked && !/^-?\d{1,18}$/.test(asked)) throw new Error('A seed is a whole number of up to 18 digits.')
   if (busy) throw new Error('A game is already being randomized.')
   busy = true
-  const temp = join(dirname(source), 'tracker-randomizing.nds')
+  const temp = join(folder, 'tracker-randomizing.nds')
   const tempLog = `${temp}.log`
   const clean = () => { for (const f of [temp, tempLog]) rmSync(f, { force: true }) }
   try {
+    try { clean(); writeFileSync(temp, '') } catch (err) {
+      throw new Error((err as NodeJS.ErrnoException).code === 'ENOSPC' ? 'There isn\'t enough space on the disk for the new game.' : CANT_SAVE)
+    }
     const javas = await findJavas(jar)
     if (!javas.length) throw new Error(noJava(kind, jar))
     const seed = kind === 'fvx' ? asked || String(randomBytes(6).readUIntBE(0, 6)) : null
@@ -248,7 +266,7 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
         throw new Error(`The game was randomized, but Dragon Rage and Sonic Boom couldn't be replaced in it, so it wasn't kept: ${(err as Error).message} You can turn that off and try again.`)
       }
     }
-    const game = newGamePath(o, source)
+    const game = newGamePath(o, source, folder)
     renameSync(temp, game)
     let log: string | null = null
     if (o.log && isFile(tempLog)) { log = `${game}.log`; renameSync(tempLog, log) }

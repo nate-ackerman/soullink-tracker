@@ -60,64 +60,22 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 
-  # Both Mac installers come from one job, so a release needs only one macOS
-  # runner. (Apple Silicon runners are scarce: a job waiting for a second one
-  # has been cancelled several times.) GitHub's Intel image is retired, so this
-  # Apple Silicon runner cross-compiles the native module for x64 too. Each
-  # DMG ships a better-sqlite3 binary built for its own CPU, checked inside the
-  # packaged app before anything is uploaded.
+  # Not macos-latest: those Macs are often all taken, and a job that gets none in
+  # about 15 minutes is cancelled, so the release goes out without its Mac
+  # installers. The Intel ones are separate and tried first, then macos-15.
   build-macos:
-    runs-on: macos-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_REF }}
+    uses: ./.github/workflows/build-mac.yml
+    with:
+      runner: macos-15-intel
+      ref: ${{ inputs.tag || github.ref }}
+      tag: ${{ inputs.tag || github.ref_name }}
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build renderer & main
-        run: npx electron-vite build
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-
-      - name: Package macOS DMG (Apple Silicon)
-        run: |
-          npx electron-rebuild -f -w better-sqlite3 --arch arm64
-          npx electron-builder --mac dmg --arm64 --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-
-      - name: Check the Apple Silicon app's native module
-        run: |
-          f="$(find release/mac-arm64 -name better_sqlite3.node -path '*app.asar.unpacked*' | head -n 1)"
-          test -n "$f" && file "$f" | tee /dev/stderr | grep -q arm64
-
-      - name: Package macOS DMG (Intel)
-        run: |
-          npx electron-rebuild -f -w better-sqlite3 --arch x64
-          npx electron-builder --mac dmg --x64 --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-
-      - name: Check the Intel app's native module
-        run: |
-          f="$(find release/mac -name better_sqlite3.node -path '*app.asar.unpacked*' | head -n 1)"
-          test -n "$f" && file "$f" | tee /dev/stderr | grep -q x86_64
-
-      - name: Upload macOS installers
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          files: |
-            release/*-arm64.dmg
-            release/*-x64.dmg
-          fail_on_unmatched_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # always(): a job that was cancelled for want of a Mac would skip this one
+  build-macos-backup:
+    needs: build-macos
+    if: always() && needs.build-macos.result != 'success'
+    uses: ./.github/workflows/build-mac.yml
+    with:
+      runner: macos-15
+      ref: ${{ inputs.tag || github.ref }}
+      tag: ${{ inputs.tag || github.ref_name }}
