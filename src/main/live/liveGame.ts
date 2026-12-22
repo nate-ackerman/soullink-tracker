@@ -1,3 +1,4 @@
+import { LATE_CATCHES, putEnd, startWait, stepWait, type WildWait } from './wildEnd'
 import { RetroArchClient, RetroArchError } from './retroarch'
 import { decodeMon, GEN4, GEN5, type DecodedMon, type PkmFormat } from './pk4'
 import { gen4BattleReader, type BattleMon, type BattleScan, type BattleReader, type BattleRead } from './battle'
@@ -63,7 +64,7 @@ export interface LiveState {
   game: GameInfo | null
 }
 
-/** How a wild battle ended, worked out a few seconds after it did */
+/** How a wild battle ended, worked out once it's clear (see wildEnd.ts) */
 export interface WildBattleEnd {
   /** Unique per battle */
   key: string
@@ -72,8 +73,12 @@ export interface WildBattleEnd {
   level: number
   /** Location ID (the generation's met-location list), if it was read */
   location: number | null
-  /** 'caught' (in the party), 'caught-pc' (party was full), or 'not-caught' (fled, fainted, ran away…) */
-  outcome: 'caught' | 'caught-pc' | 'not-caught'
+  /**
+   * 'caught' (in the party), 'caught-pc' (party was full), 'not-caught' (fled,
+   * fainted, ran away…), or 'pending' while it could still turn up (the player
+   * may be on the nickname screen)
+   */
+  outcome: 'caught' | 'caught-pc' | 'not-caught' | 'pending'
   /** The Pokémon as stored in the PC, for 'caught-pc' */
   mon: DecodedMon | null
 }
@@ -199,7 +204,9 @@ export class LiveGameService {
   private learnedFrom = new Set<number>()
   private lastLearnNote = ''
   /** A wild battle that just ended, waiting to see whether its Pokémon was caught */
-  private pendingWildEnd: { battle: LiveBattle; polls: number } | null = null
+  private pendingWildEnd: (WildWait & { battle: LiveBattle; pids: number[] }) | null = null
+  /** Wild battles settled as not caught whose Pokémon hadn't fainted, in case it turns up after all */
+  private lateWildEnds: { key: string; pids: number[] }[] = []
   /** Pokémon currently fainted (one faint event each until healed) */
   private faintedNow = new Set<number>()
   private battleAddress: number | null = null
@@ -329,7 +336,10 @@ export class LiveGameService {
         if (token !== this.runToken) return
         if (this.state.status === 'tracking') await this.checkBattle(client, token)
         if (token !== this.runToken) return
-        if (this.state.status === 'tracking' && this.pendingWildEnd) await this.resolveWildEnd(client, token)
+        if (this.state.status === 'tracking') {
+          this.noteLateCatches(this.state.party.map((m) => m.pid), 'caught', null)
+          if (this.pendingWildEnd) await this.resolveWildEnd(client, token)
+        }
         await sleep(this.state.partyAddress === null ? RETRY_MS : POLL_MS)
       } catch (err) {
         if (token !== this.runToken) return
@@ -441,37 +451,55 @@ export class LiveGameService {
   }
 
   /**
-   * Was the wild Pokémon caught? Give the party a couple of polls to update,
-   * then look for it there, or in the PC if the party is full.
+   * Was the wild Pokémon caught? Look for it in the party each poll, or in the
+   * PC if the party is full, until it's there or it's clear it won't be (see
+   * wildEnd.ts). Meanwhile the battle's end is 'pending'.
    */
   private async resolveWildEnd(client: RetroArchClient, token: number): Promise<void> {
     const pending = this.pendingWildEnd!
-    if (++pending.polls < 2) return
-    this.pendingWildEnd = null
-    const foes = pending.battle.battlers.filter((b) => b.side === 'opponent')
-    const pids = new Set(foes.map((b) => b.pid))
-    let outcome: WildBattleEnd['outcome'] = 'not-caught'
+    const { pids } = pending
+    const now = this.state.battle
+    if (now?.battlers.some((b) => b.side === 'opponent' && pids.includes(b.pid))) {
+      // The same battle again: it hadn't ended
+      this.pendingWildEnd = null
+      this.update({ wildEnds: this.state.wildEnds.filter((e) => e.key !== pending.key) })
+      return
+    }
+    let caught = this.state.party.find((m) => pids.includes(m.pid)) ?? null
     let mon: DecodedMon | null = null
-    if (this.state.party.some((m) => pids.has(m.pid))) {
-      outcome = 'caught'
-    } else if (this.state.party.length >= 6) {
-      const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
-      if (token !== this.runToken) return
-      mon = findInPc(ram, pids, this.format)
-      if (mon) outcome = 'caught-pc'
+    let settled = true
+    if (!caught) {
+      const step = stepWait(pending, { minPolls: 2, partyFull: this.state.party.length >= 6, movedOn: !!now })
+      if (step.early) return
+      settled = step.settled
+      if (step.lookInPc) {
+        const ram = await client.readMemory(MAIN_RAM, MAIN_RAM_SIZE)
+        if (token !== this.runToken || this.pendingWildEnd !== pending) return
+        mon = caught = findInPc(ram, new Set(pids), this.format)
+        for (const late of this.lateWildEnds) {
+          const found = findInPc(ram, new Set(late.pids), this.format)
+          if (found) this.noteLateCatches([found.pid], 'caught-pc', found)
+        }
+      }
     }
-    const first = (mon && foes.find((b) => b.pid === mon!.pid)) ?? foes[0]
-    if (!first) return
+    const foes = pending.battle.battlers.filter((b) => b.side === 'opponent')
+    const shown = foes.find((b) => b.pid === caught?.pid) ?? foes[0]
+    if (caught || settled) this.pendingWildEnd = null
+    const outcome = mon ? 'caught-pc' : caught ? 'caught' : settled ? 'not-caught' : 'pending'
+    if (outcome === 'not-caught' && !pending.fainted) this.lateWildEnds = [...this.lateWildEnds, { key: pending.key, pids }].slice(-LATE_CATCHES)
     const end: WildBattleEnd = {
-      key: `${first.pid.toString(16)}-${Date.now()}`,
-      at: Date.now(),
-      species: first.species,
-      level: first.level,
-      location: pending.battle.location,
-      outcome,
-      mon,
+      key: pending.key, at: pending.endedAt, species: shown.species, level: shown.level,
+      location: pending.battle.location, outcome, mon,
     }
-    this.update({ wildEnds: [...this.state.wildEnds, end].slice(-30) })
+    this.update({ wildEnds: putEnd(this.state.wildEnds, end, 30) })
+  }
+
+  /** A wild Pokémon settled as not caught is in the party or PC after all */
+  private noteLateCatches(pids: number[], outcome: 'caught' | 'caught-pc', mon: DecodedMon | null): void {
+    const late = this.lateWildEnds.filter((l) => l.pids.some((p) => pids.includes(p)))
+    if (!late.length) return
+    this.lateWildEnds = this.lateWildEnds.filter((l) => !late.includes(l))
+    this.update({ wildEnds: this.state.wildEnds.map((e) => (late.some((l) => l.key === e.key) ? { ...e, outcome, mon } : e)) })
   }
 
   /** Your trainer ID (id + secret id), the one most of your party carries */
@@ -522,7 +550,9 @@ export class LiveGameService {
       if (token !== this.runToken || this.battleAddress !== arrayAddress || reader !== this.battleReader) return
       if (!res) {
         // The battle ended (Gen 4: its memory was freed and reused; Gen 5: the game cleared it)
-        if (this.state.battle?.kind === 'wild') this.pendingWildEnd = { battle: this.state.battle, polls: 0 }
+        const ended = this.state.battle
+        const foes = ended?.kind === 'wild' ? ended.battlers.filter((b) => b.side === 'opponent') : []
+        if (ended && foes.length) this.pendingWildEnd = { ...startWait(foes), battle: ended, pids: foes.map((b) => b.pid) }
         this.battleAddress = null
         this.opponentPartyAddress = null
         this.detailSearches = 0

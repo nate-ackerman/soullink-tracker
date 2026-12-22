@@ -238,6 +238,31 @@ function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Pla
     }
   }
 
+  // The battle ended the same way whether it got away or was caught, and a catch only
+  // shows up after the nickname screen: until it's known, ask instead of saying it failed
+  if (s.pending) {
+    return (
+      <div className="rounded-lg border border-border bg-elevated/40 p-3 space-y-2">
+        <div className="flex items-center gap-3">
+          <PokemonSprite pokemonId={s.end.species} pokemonName={data?.name ?? `#${s.end.species}`} size={48} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-text-primary">
+              Did you catch the wild <span className="capitalize">{formatName(data?.name ?? `#${s.end.species}`)}</span> on {s.route.name}?
+            </p>
+            <p className="text-[11px] text-text-muted">
+              If you did, there's nothing to do here: it will show up once you've finished the nickname screen.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={fail} disabled={busy}><XCircle className="w-3.5 h-3.5" /> No, mark {s.route.name} failed</Button>
+          <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>Doesn't count</Button>
+        </div>
+        {error && <p className="text-[11px] text-red-400">{error}</p>}
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
       <div className="flex items-center gap-3">
@@ -301,7 +326,7 @@ function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes:
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={apply} disabled={busy}><Tag className="w-3.5 h-3.5" /> Name the link “{s.nickname}”</Button>
+        <Button size="sm" variant={s.link.nickname ? 'secondary' : undefined} onClick={apply} disabled={busy}><Tag className="w-3.5 h-3.5" /> {s.link.nickname ? 'Rename' : 'Name'} the link “{s.nickname}”</Button>
         <Button size="sm" variant="ghost" onClick={() => { onDismiss(); void done() }} disabled={busy}>{s.link.nickname ? `Keep “${s.link.nickname}”` : 'Leave it unnamed'}</Button>
       </div>
       {error && <p className="text-[11px] text-red-400">{error}</p>}
@@ -353,7 +378,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
         )}
         {!s.player ? (
           <p className="text-xs text-text-muted">Choose who you're playing as to see catches and faints for your encounters.</p>
-        ) : s.count === 0 ? (
+        ) : s.count === 0 && s.failed.length === 0 ? (
           <p className="text-xs text-text-muted">
             Everything in your game party is in the run. New catches, faints, failed encounters and nicknames will show up here for you to confirm.
             Linked Pokémon's moves, ability, nature and stats are kept up to date in the run as you play.

@@ -9,7 +9,6 @@ import { PartyTracker } from './pages/PartyTracker'
 import { LearnsetSearch } from './pages/LearnsetSearch'
 import { Settings } from './pages/Settings'
 import { Graveyard } from './pages/Graveyard'
-import { Info } from './pages/Info'
 import { LiveGame } from './pages/LiveGame'
 import { ErrorBoundary } from './ErrorBoundary'
 import { slimCachedQueryData } from './api/pokeapi'
@@ -94,7 +93,6 @@ export default function App() {
               <Route path="/learnset" element={<ErrorBoundary><LearnsetSearch /></ErrorBoundary>} />
               <Route path="/graveyard" element={<ErrorBoundary><Graveyard /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
-              <Route path="/info" element={<ErrorBoundary><Info /></ErrorBoundary>} />
               <Route path="/live" element={<ErrorBoundary><LiveGame /></ErrorBoundary>} />
             </Route>
           </Routes>

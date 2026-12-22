@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Map, Link2, Disc, Users, BookOpen,
-  Settings, ChevronLeft, ChevronRight, Home, Info, Radio
+  Settings, ChevronLeft, ChevronRight, Home, Radio
 } from 'lucide-react'
 import { cn } from '../../utils/cn'
 import { useAppStore } from '../../store/appStore'
@@ -23,7 +23,6 @@ export function Sidebar() {
     { to: '/party', icon: Users, label: 'Party' },
     { to: '/learnset', icon: BookOpen, label: 'Pokemon Data' },
     { to: '/live', icon: Radio, label: 'Live Game' },
-    { to: '/info', icon: Info, label: 'Info' },
     { to: '/settings', icon: Settings, label: 'Settings' }
   ]
   const navigate = useNavigate()
