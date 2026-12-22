@@ -103,6 +103,8 @@ class Rom {
   readonly code: string
   readonly family: Family
   readonly size: number
+  /** Where the list of overlays is; moves if the program before it needs the room */
+  overlayTable: number
   readonly overlays = new Map<number, Code>()
   private fat: Uint8Array
   private paths = new Map<string, number>()
@@ -115,6 +117,7 @@ class Rom {
     const family = FAMILY[this.code.slice(0, 3)]
     if (!family) throw new Error(NOT_A_GAME)
     this.family = family
+    this.overlayTable = u32(this.header, 0x50)
     this.fat = this.read(u32(this.header, 0x48), u32(this.header, 0x4c))
     this.readNames()
   }
@@ -178,9 +181,9 @@ class Rom {
     })
   }
 
-  /** How far a part of the file could grow before it reaches the next */
-  roomFrom(at: number): number {
-    const starts = [0x20, 0x30, 0x40, 0x48, 0x50, 0x58, 0x68].map((o) => u32(this.header, o))
+  /** How far a part of the file could grow before it reaches the next (`skip`: one that can move, by its place in the header) */
+  roomFrom(at: number, skip = 0): number {
+    const starts = [0x20, 0x30, 0x40, 0x48, 0x50, 0x58, 0x68].filter((o) => o !== skip).map((o) => u32(this.header, o))
     for (let o = 0; o < this.fat.length; o += 8) starts.push(u32(this.fat, o))
     return Math.min(this.size, ...starts.filter((s) => s > at)) - at
   }
@@ -201,8 +204,7 @@ function readOverlay(rom: Rom, number: number): Code {
 }
 
 function openOverlay(rom: Rom, number: number): Code {
-  const entryAt = u32(rom.header, 0x50) + number * 32
-  const entry = rom.read(entryAt, 32)
+  const entry = rom.read(u32(rom.header, 0x50) + number * 32, 32)
   const id = u32(entry, 24)
   const place = rom.byId(id)
   const raw = rom.read(place.at, place.size)
@@ -218,7 +220,7 @@ function openOverlay(rom: Rom, number: number): Code {
       return [
         { at: place.at, bytes: next },
         { at: rom.fatAt(id) + 4, bytes: w32(place.at + next.length) },
-        { at: entryAt + 28, bytes: Uint8Array.of(next.length & 0xff, (next.length >> 8) & 0xff, next.length >> 16) },
+        { at: rom.overlayTable + number * 32 + 28, bytes: Uint8Array.of(next.length & 0xff, (next.length >> 8) & 0xff, next.length >> 16) },
       ]
     },
   }
@@ -252,10 +254,19 @@ function readArm9(rom: Rom): Code {
       const all = new Uint8Array(next.length + (u32(footer, 0) === 0xdec00621 ? 12 : 0))
       put(all, 0, next)
       if (all.length > next.length) put(all, next.length, footer)
-      if (all.length > rom.roomFrom(at)) return null
+      const patches: Patch[] = [{ at, bytes: all }]
       const header = rom.header.slice(0, 0x15e)
       put(header, 0x2c, w32(next.length))
-      return [{ at, bytes: all }, { at: 0x2c, bytes: w32(next.length) }, { at: 0x15e, bytes: w16(crc16(header)) }]
+      if (all.length > rom.roomFrom(at)) {
+        // Randomizers put the list of overlays straight after the program, with some room after that: move it along
+        const table = rom.read(u32(rom.header, 0x50), u32(rom.header, 0x54))
+        const to = at + all.length
+        if (rom.overlayTable < at || to + table.length > at + rom.roomFrom(at, 0x50)) return null
+        rom.overlayTable = to
+        patches.push({ at: to, bytes: table })
+        put(header, 0x50, w32(to))
+      }
+      return [...patches, { at: 0x2c, bytes: header.slice(0x2c, 0x30) }, { at: 0x50, bytes: header.slice(0x50, 0x54) }, { at: 0x15e, bytes: w16(crc16(header)) }]
     },
   }
 }
@@ -404,7 +415,8 @@ export function planMoves(fd: number): RomPlan {
     if (driftveil) for (const file of rom.narc(driftveil).slice(1, 97)) if (file.size >= 14 && u16(file.data, 0) <= lastSpecies) setMoves(file.data, file.at, 2, u16(file.data, 0))
   })
 
-  // TMs and tutors: neither has these moves in the original games, but a randomized one can
+  // TMs and tutors: neither has these moves in the original games, but a randomized one can.
+  // TMs first: changing them can move the list of overlays, which the tutors' change is noted in
   const inCode = (what: string, where: 'tm' | 'tutor', read: () => { code: Code; places: number[] } | null) => {
     part(what, () => {
       const got = read()

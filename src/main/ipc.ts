@@ -18,6 +18,7 @@ import { Gen6LiveService } from './live/live6'
 import { createPokePaste, type PokePaste } from './pokepaste'
 import { addCandiesToSave, saveStatus } from './candies'
 import { replaceMoves, scanMoves } from './romEdit'
+import { randomize, type RandomizeOptions } from './randomize'
 import { launchGame, launchDefaults, pickLaunchFile, type LaunchConfig, type PickKind } from './launch'
 import {
   dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
@@ -152,6 +153,7 @@ export function registerIpcHandlers(): void {
   })
   ipcMain.handle('game:scanMoves', (_e, config: LaunchConfig) => scanMoves(config))
   ipcMain.handle('game:replaceMoves', (_e, config: LaunchConfig) => replaceMoves(config))
+  ipcMain.handle('game:randomize', (_e, options: RandomizeOptions) => randomize(options))
   ipcMain.handle('game:pick', (e, kind: PickKind, current?: string) => pickLaunchFile(BrowserWindow.fromWebContents(e.sender), kind, current))
 }
 

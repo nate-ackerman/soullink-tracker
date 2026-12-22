@@ -97,7 +97,7 @@ interface API {
     /** Usual install places that exist on this computer */
     defaults(system: 'ds' | '3ds'): Promise<{ emulator?: string; core?: string }>
     /** A file picker; null if cancelled */
-    pick(kind: 'emulator' | 'core' | 'game' | 'save', current?: string): Promise<string | null>
+    pick(kind: 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean', current?: string): Promise<string | null>
     /** The game's save file as it is now (found by itself unless `save` is set) */
     saveStatus(config: { emulator: string; core?: string; game: string; save?: string }, gameId: string): Promise<SaveStatus>
     /** Closes the emulator, puts 3 × 900 Rare Candies in the save and opens the game again; rejects with a message to show */
@@ -106,6 +106,8 @@ interface API {
     scanMoves(config: { emulator: string; core?: string; game: string }): Promise<MoveScan>
     /** Replaces them in the game file, keeping the original beside it; rejects with a message to show */
     replaceMoves(config: { emulator: string; core?: string; game: string }): Promise<{ backup: string; count: number }>
+    /** Makes a new randomized DS game beside the clean one, with the player's own randomizer; rejects with a message to show */
+    randomize(options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
   }
 }
 
@@ -119,6 +121,14 @@ export interface MoveChange {
   to: string
 }
 export interface MoveScan { changes: MoveChange[]; notes: string[] }
+
+export interface Randomized {
+  game: string
+  log: string | null
+  /** Places Dragon Rage and Sonic Boom were replaced in; null if not asked for */
+  replaced: number | null
+  notes: string[]
+}
 
 export interface SaveStatus {
   path: string | null
