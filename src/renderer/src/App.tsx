@@ -7,7 +7,6 @@ import { RouteTracker } from './pages/RouteTracker'
 import { SoulLinkView } from './pages/SoulLinkView'
 import { PartyTracker } from './pages/PartyTracker'
 import { LearnsetSearch } from './pages/LearnsetSearch'
-import { Notes } from './pages/Notes'
 import { Settings } from './pages/Settings'
 import { Graveyard } from './pages/Graveyard'
 import { Info } from './pages/Info'
@@ -94,7 +93,6 @@ export default function App() {
               <Route path="/party" element={<ErrorBoundary><PartyTracker /></ErrorBoundary>} />
               <Route path="/learnset" element={<ErrorBoundary><LearnsetSearch /></ErrorBoundary>} />
               <Route path="/graveyard" element={<ErrorBoundary><Graveyard /></ErrorBoundary>} />
-              <Route path="/notes" element={<ErrorBoundary><Notes /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
               <Route path="/info" element={<ErrorBoundary><Info /></ErrorBoundary>} />
               <Route path="/live" element={<ErrorBoundary><LiveGame /></ErrorBoundary>} />
