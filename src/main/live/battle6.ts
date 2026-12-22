@@ -147,6 +147,13 @@ export interface Gen6Battle {
   mine: (DecodedMon | null)[]
   theirs: (DecodedMon | null)[]
   theirEcs: number[]
+  /**
+   * How many each side has out at once (1 in a single battle, 2 in a double,
+   * 1 against 5 in a horde): how many were marked when the battle was first
+   * read. The mark means "has been out in this battle", so it stays on one
+   * switched out, and can't say on its own who is out now.
+   */
+  sizes?: { mine: number; theirs: number }
 }
 
 /**
@@ -219,9 +226,26 @@ export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView>
 
   const yours = mine.map((mon, k) => ({ mon, record: records[k] }))
   const theirsLive = theirs.map((mon, i) => ({ mon, record: records[mine.length + i] }))
-  // Who's out: those marked so (two each in a double battle, five wild ones in a horde)
+  // Who's out: those marked (two each in a double battle, five wild ones in a horde), up to how many each side
+  // has out at once. One switched out stays marked, so: yours in battle-party order (the one sent in moves to the
+  // front), and the opponent's that can still fight, whose species is out, first
   let playersOut = yours.filter((y) => y.record?.out)
   let opponentsOut = theirsLive.filter((t) => t.record?.out)
+  if (!b.sizes && (playersOut.length || opponentsOut.length)) {
+    b.sizes = { mine: Math.max(1, playersOut.length), theirs: Math.max(1, opponentsOut.length) }
+  }
+  if (b.sizes) {
+    playersOut = playersOut.slice(0, b.sizes.mine)
+    if (opponentsOut.length > b.sizes.theirs) {
+      const rank = (t: (typeof theirsLive)[number]) => ((t.record?.hp ?? 1) > 0 ? 0 : 2) + (t.mon.species === curOppSpecies ? 0 : 1)
+      opponentsOut = opponentsOut
+        .map((t, i) => ({ t, i }))
+        .sort((x, y) => rank(x.t) - rank(y.t) || x.i - y.i)
+        .slice(0, b.sizes.theirs)
+        .sort((x, y) => x.i - y.i)
+        .map(({ t }) => t)
+    }
+  }
   // Unmarked: your battle party's first, and the opponent whose species is out (one that can still fight, if several)
   if (!playersOut.length && yours[0]) playersOut = [yours[0]]
   if (!opponentsOut.length && theirsLive.length) {
