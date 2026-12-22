@@ -167,12 +167,18 @@ export interface Gen6Battle {
   theirEcs: number[]
   /**
    * How many each side has out at once (1 in a single battle, 2 in a double,
-   * 1 against 5 in a horde): how many were marked when the battle was first
-   * read. The mark means "has been out in this battle", so it stays on one
-   * switched out, and can't say on its own who is out now.
+   * 1 against 5 in a horde): the most marked in the battle's first seconds,
+   * while they're sent out and before anyone can switch. The mark means "has
+   * been out in this battle", so it stays on one switched out, and can't say
+   * on its own who is out now.
    */
   sizes?: { mine: number; theirs: number }
+  /** When the battle was found (Date.now()); sizes stop growing SIZES_SETTLE_MS later */
+  foundAt?: number
 }
+
+/** How long after a battle is found who's out is still being sent out (the opening animation; nobody can switch yet) */
+export const SIZES_SETTLE_MS = 10000
 
 /**
  * Is there a battle at `spot`? The first record's PP must be a PP value, the
@@ -188,7 +194,7 @@ export async function findBattle(read: Read, spot: BattleSpot, yourEcs: Set<numb
   if (!yourEcs.has(u32(mineHead, 0))) return null
   const [mine, theirs] = await Promise.all([readBattleParty(read, spot.party), readBattleParty(read, spot.opp)])
   if (!mine[0] || !theirs[0]) return null
-  return { spot, mine, theirs, theirEcs: theirs.map((m) => m?.ec ?? 0) }
+  return { spot, mine, theirs, theirEcs: theirs.map((m) => m?.ec ?? 0), foundAt: Date.now() }
 }
 
 /** Is the battle still going? (The opponent's party is unchanged and the PP still a PP value.) */
@@ -257,8 +263,13 @@ export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView>
   // front), and the opponent's that can still fight, whose species is out, first
   let playersOut = yours.filter((y) => y.record?.out)
   let opponentsOut = theirsLive.filter((t) => t.record?.out)
-  if (!b.sizes && (playersOut.length || opponentsOut.length)) {
-    b.sizes = { mine: Math.max(1, playersOut.length), theirs: Math.max(1, opponentsOut.length) }
+  // Counted while they're being sent out (one side's may be marked before the other's), then kept
+  const settling = b.foundAt === undefined || Date.now() - b.foundAt < SIZES_SETTLE_MS
+  if ((settling || !b.sizes) && (playersOut.length || opponentsOut.length)) {
+    b.sizes = {
+      mine: Math.max(1, playersOut.length, b.sizes?.mine ?? 0),
+      theirs: Math.max(1, opponentsOut.length, b.sizes?.theirs ?? 0),
+    }
   }
   if (b.sizes) {
     playersOut = playersOut.slice(0, b.sizes.mine)
