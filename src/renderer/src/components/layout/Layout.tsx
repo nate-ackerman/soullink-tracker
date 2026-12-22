@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+import { UpdateBanner } from './UpdateBanner'
 import { useAppStore } from '../../store/appStore'
 import { getSpriteUrl, getShinyUrl, prefetchPokemonById } from '../../api/pokeapi'
 
@@ -52,6 +53,7 @@ export function Layout() {
       <RunPokemonPrefetcher />
       <Sidebar />
       <div className="flex flex-col flex-1 overflow-hidden">
+        <UpdateBanner />
         <TopBar />
         <main className="flex-1 overflow-auto">
           <Outlet />

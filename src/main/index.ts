@@ -1,8 +1,9 @@
-import { app, shell, BrowserWindow, session } from 'electron'
+import { app, shell, BrowserWindow, session, ipcMain, net } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerIpcHandlers } from './ipc'
 import { getDb } from './db'
+import { UpdateService } from './updater'
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -63,6 +64,24 @@ app.whenReady().then(() => {
   registerIpcHandlers()
 
   createWindow()
+
+  // Updates from the GitHub releases: checked in the background, installed on "Restart to update"
+  const updater = new UpdateService({
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    appPath: app.getAppPath(),
+    packaged: app.isPackaged,
+    pid: process.pid,
+    fetch: (url, init) => net.fetch(url, init),
+    quit: () => app.quit(),
+    onState: (state) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('update:state', state) },
+  })
+  ipcMain.handle('update:getState', () => updater.getState())
+  ipcMain.handle('update:check', () => updater.check(true))
+  ipcMain.handle('update:install', () => updater.install())
+  ipcMain.handle('update:openPage', () => shell.openExternal(updater.getState().releaseUrl))
+  updater.startSchedule()
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
