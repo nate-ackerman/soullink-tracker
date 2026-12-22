@@ -536,7 +536,9 @@ export class Gen6LiveService {
           if (pending && found.spot.kind === 'wild' && found.theirEcs.some((ec) => ec && pending.foes.some((f) => f.ec === ec))) {
             this.pendingWildEnd = null
             this.battleMapId = pending.mapId
+            // Long past being sent out: keep what was counted then (a switch since mustn't count as another out)
             found.sizes = pending.sizes
+            if (pending.sizes) found.foundAt = 0
             this.resumedBattles++
           }
           this.battle = found; this.battleMisses = 0; this.lastView = null; break
