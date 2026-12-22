@@ -60,9 +60,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 
-  # GitHub's free Apple Silicon Macs are often all taken: a job that gets none in
-  # about 15 minutes is cancelled, and the release goes out without its Mac
-  # installers. The Intel ones are separate, so they're tried first.
+  # Not macos-latest: those Macs are often all taken, and a job that gets none in
+  # about 15 minutes is cancelled, so the release goes out without its Mac
+  # installers. The Intel ones are separate and tried first, then macos-15.
   build-macos:
     uses: ./.github/workflows/build-mac.yml
     with:
@@ -76,6 +76,6 @@ jobs:
     if: always() && needs.build-macos.result != 'success'
     uses: ./.github/workflows/build-mac.yml
     with:
-      runner: macos-latest
+      runner: macos-15
       ref: ${{ inputs.tag || github.ref }}
       tag: ${{ inputs.tag || github.ref_name }}
