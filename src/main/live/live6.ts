@@ -96,7 +96,7 @@ export class Gen6LiveService {
   /** Battles that seemed to end and then came back (shown in the debug dump) */
   private resumedBattles = 0
   /** A wild battle that ended, until it's known whether one of the wild Pokémon was caught (or the battle turns out not to have ended) */
-  private pendingWildEnd: { battle: LiveBattle; foes: { ec: number; pid: number }[]; polls: number; mapId: number | null; sizes: Gen6Battle['sizes'] } | null = null
+  private pendingWildEnd: { battle: LiveBattle; foes: { ec: number; pid: number }[]; polls: number; mapId: number | null; sizes: Gen6Battle['sizes']; seen: Gen6Battle['seen']; reads: number } | null = null
   /** What the last look for a battle saw at each place, for the debug dump */
   private battleProbe: string[] = []
   private learned: Gen6Learned = {}
@@ -202,6 +202,7 @@ export class Gen6LiveService {
       `battle: ${this.battle ? `${this.battle.spot.kind} pp@0x${this.battle.spot.pp.toString(16)} party@0x${this.battle.spot.party.toString(16)} opp@0x${this.battle.spot.opp.toString(16)} misses ${this.battleMisses}${this.battle.sizes ? `, out at once: you ${this.battle.sizes.mine}, them ${this.battle.sizes.theirs}` : ""}` : "-"}`,
       `battle look: ${this.battleProbe.join('  ') || '-'}`,
       `battle resumed after seeming to end: ${this.resumedBattles}`,
+      `battle activity (read ${this.battle?.reads ?? 0}): ${[...(this.battle?.seen ?? new Map())].map(([ec, x]) => `${ec.toString(16)} active@${x.active}${x.out ? ' marked' : ''} hp${x.hp} pp${x.pp}`).join('  ') || '-'}`,
       `battle out: you ${v?.players.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} st${m.status} pp[${m.pp.join(',')}] stages[${m.statStages?.join(',') ?? '?'}]`).join(' + ') || '-'}  them ${v?.opponents.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} st${m.status}`).join(' + ') || '-'}  (marked out: ${v?.records.flatMap((r, k) => (r?.out ? [`#${k}`] : [])).join(' ') || 'none'}; species out ${v?.curOppSpecies ?? '-'})`,
       `battle records: ${v?.mismatched.length ? `(species didn't match: #${v.mismatched.join(', #')}) ` : ''}${v?.records.map((r, k) => r ? `#${k} ${r.species} lv${r.level} hp${r.hp}/${r.maxHp} ab${r.ability}${r.out ? ' OUT' : ''} types${r.types.join('/')} pp[${r.pp.join(',')}/${r.maxPp.join(',')}]` : `#${k} ?`).join(' | ') ?? '-'}`,
       `battle parties: yours [${this.battle?.mine.map((m) => m ? `${m.species}` : '-').join(',') ?? '-'}] theirs [${this.battle?.theirs.map((m) => m ? `${m.species} lv${m.level} met${m.metLocation} st${m.status}` : '-').join(',') ?? '-'}]`,
@@ -539,6 +540,8 @@ export class Gen6LiveService {
             // Long past being sent out: keep what was counted then (a switch since mustn't count as another out)
             found.sizes = pending.sizes
             if (pending.sizes) found.foundAt = 0
+            found.seen = pending.seen
+            found.reads = pending.reads
             this.resumedBattles++
           }
           this.battle = found; this.battleMisses = 0; this.lastView = null; break
@@ -582,7 +585,7 @@ export class Gen6LiveService {
     if (resolve && b?.spot.kind === 'wild' && shown) {
       // Every wild Pokémon in the battle: in a horde, the one caught is whichever is left
       const foes = b.theirs.filter((m): m is DecodedMon => !!m && m.ec !== undefined).map((m) => ({ ec: m.ec!, pid: m.pid }))
-      if (foes.length) this.pendingWildEnd = { battle: shown, foes, polls: 0, mapId, sizes: b.sizes }
+      if (foes.length) this.pendingWildEnd = { battle: shown, foes, polls: 0, mapId, sizes: b.sizes, seen: b.seen, reads: b.reads ?? 0 }
     }
     if (shown) this.update({ battle: null })
   }

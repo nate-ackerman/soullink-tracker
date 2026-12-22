@@ -175,6 +175,14 @@ export interface Gen6Battle {
   sizes?: { mine: number; theirs: number }
   /** When the battle was found (Date.now()); sizes stop growing SIZES_SETTLE_MS later */
   foundAt?: number
+  /**
+   * Each Pokémon's HP, PP and mark at the last read, by encryption constant,
+   * and the read it was last active at: first marked, lost HP or used PP.
+   * Who's out is the marked one active most recently: the game doesn't
+   * reorder the battle party or unmark one switched out.
+   */
+  seen?: Map<number, { hp: number; pp: number; out: boolean; active: number }>
+  reads?: number
 }
 
 /** How long after a battle is found who's out is still being sent out (the opening animation; nobody can switch yet) */
@@ -259,8 +267,31 @@ export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView>
   const yours = mine.map((mon, k) => ({ mon, record: records[k] }))
   const theirsLive = theirs.map((mon, i) => ({ mon, record: records[mine.length + i] }))
   // Who's out: those marked (two each in a double battle, five wild ones in a horde), up to how many each side
-  // has out at once. One switched out stays marked, so: yours in battle-party order (the one sent in moves to the
-  // front), and the opponent's that can still fight, whose species is out, first
+  // has out at once. One switched out stays marked (and the battle party isn't reordered), so of those marked:
+  // ones that can still fight, the opponent's whose species is out, then the one active most recently (sent out
+  // for the first time, hit, or used a move), then party order
+  const reads = (b.reads = (b.reads ?? 0) + 1)
+  const seen = (b.seen ??= new Map())
+  for (const { mon, record } of [...yours, ...theirsLive]) {
+    if (!record || mon.ec === undefined) continue
+    const pp = record.pp.reduce((sum, v) => sum + v, 0)
+    const before = seen.get(mon.ec)
+    const active = !before
+      ? (record.out ? reads : 0)
+      : (record.out && !before.out) || record.hp < before.hp || pp < before.pp ? reads : before.active
+    seen.set(mon.ec, { hp: record.hp, pp, out: record.out, active })
+  }
+  const lastActive = (m: DecodedMon) => (m.ec !== undefined ? seen.get(m.ec)?.active ?? 0 : 0)
+  const pick = <T extends { mon: DecodedMon; record: BattleRecord | null }>(list: T[], n: number, speciesOut?: number): T[] => {
+    if (list.length <= n) return list
+    const rank = (t: T) => ((t.record?.hp ?? 1) > 0 ? 0 : 2) + (speciesOut !== undefined && t.mon.species !== speciesOut ? 1 : 0)
+    return list
+      .map((t, i) => ({ t, i }))
+      .sort((x, y) => rank(x.t) - rank(y.t) || lastActive(y.t.mon) - lastActive(x.t.mon) || x.i - y.i)
+      .slice(0, n)
+      .sort((x, y) => x.i - y.i)
+      .map(({ t }) => t)
+  }
   let playersOut = yours.filter((y) => y.record?.out)
   let opponentsOut = theirsLive.filter((t) => t.record?.out)
   // Counted while they're being sent out (one side's may be marked before the other's), then kept
@@ -272,16 +303,8 @@ export async function readBattle(read: Read, b: Gen6Battle): Promise<BattleView>
     }
   }
   if (b.sizes) {
-    playersOut = playersOut.slice(0, b.sizes.mine)
-    if (opponentsOut.length > b.sizes.theirs) {
-      const rank = (t: (typeof theirsLive)[number]) => ((t.record?.hp ?? 1) > 0 ? 0 : 2) + (t.mon.species === curOppSpecies ? 0 : 1)
-      opponentsOut = opponentsOut
-        .map((t, i) => ({ t, i }))
-        .sort((x, y) => rank(x.t) - rank(y.t) || x.i - y.i)
-        .slice(0, b.sizes.theirs)
-        .sort((x, y) => x.i - y.i)
-        .map(({ t }) => t)
-    }
+    playersOut = pick(playersOut, b.sizes.mine)
+    opponentsOut = pick(opponentsOut, b.sizes.theirs, curOppSpecies)
   }
   // Unmarked: your battle party's first, and the opponent whose species is out (one that can still fight, if several)
   if (!playersOut.length && yours[0]) playersOut = [yours[0]]
