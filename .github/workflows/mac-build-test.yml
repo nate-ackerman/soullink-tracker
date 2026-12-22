@@ -39,6 +39,25 @@ jobs:
           sleep 20; cat app.log; kill -0 $pid && echo "still running after 20 s"
           find "$HOME/Library/Application Support" -maxdepth 2 -iname '*soul*' ; kill $pid
 
+  # The Apple Silicon app against 0.16.5's, built on an Apple Silicon Mac and working: same programs, signed the same way
+  compare-arm:
+    needs: intel
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mac-installers-macos-15-intel, path: new }
+      - run: |
+          mkdir old; curl -sfL -o old/a-arm64.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.16.5/Soul.Link.Tracker-0.16.5-arm64.dmg"
+          for d in old new; do
+            mkdir "m-$d"; hdiutil attach -nobrowse -readonly -mountpoint "$PWD/m-$d" $d/*-arm64.dmg > /dev/null
+            (cd "m-$d/Soul Link Tracker.app"; find . -type f | while read -r f; do
+              t="$(file -b "$f" | head -1)"; case "$t" in *Mach-O*)
+                cp "$f" "$RUNNER_TEMP/one"; v=bad; codesign --verify "$RUNNER_TEMP/one" 2>/dev/null && v=ok
+                echo "$f | $t | $(codesign -dv "$f" 2>&1 | grep -o 'flags=[^ ]*' || echo unsigned) | alone: $v";; esac; done | sort) > "$d.txt"
+          done
+          cat new.txt; echo "--- differences"; diff old.txt new.txt && echo "none"
+
   # A first try that fails, then the backup, as in the Release workflow
   no-mac:
     runs-on: ubuntu-latest

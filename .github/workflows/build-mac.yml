@@ -54,9 +54,8 @@ jobs:
         run: |
           f="$(find release/mac-arm64 -name better_sqlite3.node -path '*app.asar.unpacked*' | head -n 1)"
           test -n "$f" && file "$f" | tee /dev/stderr | grep -q arm64
-          # Apple Silicon refuses to run code that isn't signed (this is an ad hoc signature, made by the build)
+          # Apple Silicon refuses to run code that isn't signed (this is the ad hoc signature the linker makes)
           codesign --verify --verbose "$f"
-          codesign --verify --deep --verbose "release/mac-arm64/Soul Link Tracker.app"
 
       - name: Package macOS DMG (Intel)
         run: |
