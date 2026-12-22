@@ -95,11 +95,12 @@ const api = {
   game: {
     launch: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:launch', config),
     defaults: (system: 'ds' | '3ds') => ipcRenderer.invoke('game:defaults', system),
-    pick: (kind: 'emulator' | 'core' | 'game' | 'save', current?: string) => ipcRenderer.invoke('game:pick', kind, current),
+    pick: (kind: 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean', current?: string) => ipcRenderer.invoke('game:pick', kind, current),
     saveStatus: (config: { emulator: string; core?: string; game: string; save?: string }, gameId: string) => ipcRenderer.invoke('game:saveStatus', config, gameId),
     addCandies: (config: { emulator: string; core?: string; game: string; save?: string }, gameId: string) => ipcRenderer.invoke('game:addCandies', config, gameId),
     scanMoves: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:scanMoves', config),
-    replaceMoves: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:replaceMoves', config)
+    replaceMoves: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:replaceMoves', config),
+    randomize: (options: { jar: string; settings: string; source: string; runName: string; gameId: string; replaceMoves: boolean; log: boolean; launch?: { emulator: string; core?: string; game: string } }) => ipcRenderer.invoke('game:randomize', options)
   }
 }
 

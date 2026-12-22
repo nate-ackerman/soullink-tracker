@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { RareCandies } from './RareCandies'
 import { ReplaceMoves } from './ReplaceMoves'
+import { RandomizeGame } from './RandomizeGame'
 
 export interface LaunchConfig {
   emulator: string
@@ -39,8 +40,11 @@ export const ipcMessage = (err: unknown) => String((err as Error)?.message ?? er
  * Azahar), then `onLaunched` (the Live page connects). Set up once per run on
  * each computer.
  */
-export function LaunchGame({ runId, gameId, runCreatedAt, system, onLaunched, onReopened }: {
+export function LaunchGame({ runId, runName, randomized, gameId, runCreatedAt, system, onLaunched, onReopened }: {
   runId: string
+  runName: string
+  /** The run is marked as randomized */
+  randomized: boolean
   gameId: string
   runCreatedAt: string
   system: System
@@ -61,11 +65,12 @@ export function LaunchGame({ runId, gameId, runCreatedAt, system, onLaunched, on
     setError(null)
   }
 
-  async function edit() {
+  async function edit(game?: string) {
     setError(null)
     // A new launch starts from the last one used on this computer, then the usual install places
     // (but not its save file, which is another game's)
     const start: LaunchConfig = config ?? { ...(load(lastKey(system)) ?? { emulator: '', core: '', game: '' }), save: undefined }
+    if (game) Object.assign(start, { game, save: undefined })
     setDraft(start)
     if (!start.emulator || (system === 'ds' && !start.core)) {
       const found = await window.api.game.defaults(system)
@@ -85,10 +90,27 @@ export function LaunchGame({ runId, gameId, runCreatedAt, system, onLaunched, on
   function save() {
     if (!draft) return
     const clean: LaunchConfig = { emulator: draft.emulator.trim(), core: draft.core?.trim() || undefined, game: draft.game.trim(), save: draft.save?.trim() || undefined }
+    store(clean)
+    setDraft(null)
+  }
+
+  function store(clean: LaunchConfig) {
     localStorage.setItem(runKey(runId), JSON.stringify(clean))
     localStorage.setItem(lastKey(system), JSON.stringify(clean))
     setConfig(clean)
-    setDraft(null)
+  }
+
+  /** Makes a new game this run's; false if the emulator isn't known yet, so that has to be set up first */
+  async function adopt(game: string): Promise<boolean> {
+    let base = config ?? load(lastKey(system))
+    if (!base) {
+      const found = await window.api.game.defaults(system)
+      if (found.emulator && found.core) base = { emulator: found.emulator, core: found.core, game }
+    }
+    if (!base) return false
+    // A save chosen by hand belongs to the game before this one
+    store({ ...base, game, save: undefined })
+    return true
   }
 
   async function launch() {
@@ -160,14 +182,15 @@ export function LaunchGame({ runId, gameId, runCreatedAt, system, onLaunched, on
               <Play className="w-4 h-4" /> Launch game
             </Button>
             <span className="text-xs text-text-muted truncate max-w-xs" title={config.game}>{fileName(config.game)}</span>
-            <Button variant="ghost" size="sm" onClick={edit} aria-label="Change how the game is launched"><Settings2 className="w-3.5 h-3.5" /> Change</Button>
+            <Button variant="ghost" size="sm" onClick={() => edit()} aria-label="Change how the game is launched"><Settings2 className="w-3.5 h-3.5" /> Change</Button>
           </>
         ) : (
-          <Button variant="secondary" size="sm" onClick={edit}><Play className="w-3.5 h-3.5" /> Set up game launch</Button>
+          <Button variant="secondary" size="sm" onClick={() => edit()}><Play className="w-3.5 h-3.5" /> Set up game launch</Button>
         )}
       </div>
       {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
       {config && <RareCandies key={runId} runId={runId} gameId={gameId} runCreatedAt={runCreatedAt} config={config} system={system} onReopened={onReopened} />}
+      {system === 'ds' && <RandomizeGame key={`randomize-${runId}`} runName={runName} marked={randomized} gameId={gameId} config={config} onRandomized={adopt} onSetUp={edit} />}
       {config && system === 'ds' && <ReplaceMoves key={`moves-${runId}`} config={config} />}
     </div>
   )

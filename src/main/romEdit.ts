@@ -7,7 +7,7 @@ import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, realpathSync,
 import { basename, dirname, extname, join } from 'path'
 import { findRunning } from './emulator'
 import { programPath, type LaunchConfig } from './launch'
-import { planMovesIn, type MoveChange } from './romMoves'
+import { planMovesIn, type MoveChange, type RomPlan } from './romMoves'
 
 function gameFile(config: LaunchConfig): string {
   const game = config.game.trim()
@@ -31,25 +31,32 @@ function backupName(game: string): string {
   }
 }
 
+/** Changes the moves in a file as it stands; if that fails, the file is no good any more */
+export function replaceMovesIn(file: string): RomPlan {
+  const plan = planMovesIn(file)
+  if (!plan.changes.length) return plan
+  const fd = openSync(file, 'r+')
+  try {
+    for (const { at, bytes } of plan.patches) if (writeSync(fd, bytes, 0, bytes.length, at) !== bytes.length) throw new Error('Couldn\'t write the changed game file.')
+    fsyncSync(fd)
+  } finally { closeSync(fd) }
+  // Read the result through afresh: it must still make sense, with nothing left but what's in the notes
+  if (planMovesIn(file).changes.length) throw new Error('The changed game file didn\'t come out right.')
+  return plan
+}
+
 /** Resolves to where the original is and how many places changed; rejects with a message to show */
 export async function replaceMoves(config: LaunchConfig): Promise<{ backup: string; count: number }> {
   const game = gameFile(config)
   if ((await findRunning(programPath(config.emulator.trim()))).length) throw new Error('Save in the game and close the emulator first, then try again.')
-  const plan = planMovesIn(game)
-  if (!plan.changes.length) throw new Error('There\'s nothing to replace in this game file.')
+  if (!planMovesIn(game).changes.length) throw new Error('There\'s nothing to replace in this game file.')
 
   const temp = `${game}.tracker-tmp`
   const backup = backupName(game)
+  let count: number
   try {
     copyFileSync(game, temp)
-    const fd = openSync(temp, 'r+')
-    try {
-      for (const { at, bytes } of plan.patches) if (writeSync(fd, bytes, 0, bytes.length, at) !== bytes.length) throw new Error('Couldn\'t write the changed game file.')
-      fsyncSync(fd)
-    } finally { closeSync(fd) }
-    // Read the result through afresh: it must still make sense, with nothing left but what's in the notes
-    const after = planMovesIn(temp)
-    if (after.changes.length) throw new Error('The changed game file didn\'t come out right, so yours was left as it was.')
+    count = replaceMovesIn(temp).changes.length
     renameSync(game, backup)
     try { renameSync(temp, game) } catch (err) { renameSync(backup, game); throw err }
   } catch (err) {
@@ -60,5 +67,5 @@ export async function replaceMoves(config: LaunchConfig): Promise<{ backup: stri
   } finally {
     rmSync(temp, { force: true })
   }
-  return { backup, count: plan.changes.length }
+  return { backup, count }
 }

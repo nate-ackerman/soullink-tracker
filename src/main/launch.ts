@@ -23,7 +23,7 @@ export interface LaunchConfig {
   save?: string
 }
 
-export type PickKind = 'emulator' | 'core' | 'game' | 'save'
+export type PickKind = 'emulator' | 'core' | 'game' | 'save' | 'randomizer' | 'settings' | 'clean'
 
 /** The program to run: a Mac .app's executable (from its Info.plist), else the path as given */
 export function programPath(emulator: string): string {
@@ -116,8 +116,11 @@ export async function pickLaunchFile(win: BrowserWindow | null, kind: PickKind, 
     core: [{ name: 'Libretro cores', extensions: ['dylib', 'dll', 'so'] }],
     game: [{ name: 'Games', extensions: ['nds', '3ds', 'cci', 'cxi', 'cia', 'app'] }],
     save: [],
+    randomizer: [{ name: 'Randomizer', extensions: ['jar'] }],
+    settings: [{ name: 'Randomizer settings', extensions: ['rnqs'] }],
+    clean: [{ name: 'DS games', extensions: ['nds'] }],
   }[kind]
-  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file' }
+  const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file', randomizer: 'Choose the randomizer (PokeRandoZX.jar)', settings: 'Choose your randomizer settings', clean: 'Choose a clean game file' }
   const options: Electron.OpenDialogOptions = {
     title: titles[kind],
     defaultPath: current || undefined,
