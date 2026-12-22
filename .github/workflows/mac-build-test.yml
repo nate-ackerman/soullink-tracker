@@ -1,0 +1,67 @@
+name: Mac build test (temporary)
+
+# Tries the Release workflow's Mac job on this branch without publishing.
+# To be removed once it has run.
+on:
+  push:
+    branches: [claude/elegant-pascal-4zplmu]
+    paths: [.github/workflows/mac-build-test.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer & main
+        run: npx electron-vite build
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Package macOS DMG (Apple Silicon)
+        run: |
+          npx electron-rebuild -f -w better-sqlite3 --arch arm64
+          npx electron-builder --mac dmg --arm64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Check the Apple Silicon app's native module
+        run: |
+          f="$(find release/mac-arm64 -name better_sqlite3.node -path '*app.asar.unpacked*' | head -n 1)"
+          test -n "$f" && file "$f" | tee /dev/stderr | grep -q arm64
+
+      - name: Package macOS DMG (Intel)
+        run: |
+          npx electron-rebuild -f -w better-sqlite3 --arch x64
+          npx electron-builder --mac dmg --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Check the Intel app's native module
+        run: |
+          f="$(find release/mac -name better_sqlite3.node -path '*app.asar.unpacked*' | head -n 1)"
+          test -n "$f" && file "$f" | tee /dev/stderr | grep -q x86_64
+
+      - name: Keep the DMGs (test only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmgs
+          path: release/*.dmg
+          retention-days: 3
+
+      - name: List what was built
+        run: ls -la release release/mac* | head -40
