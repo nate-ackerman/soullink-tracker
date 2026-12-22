@@ -1,0 +1,64 @@
+/**
+ * romEdit.ts — the "Replace Dragon Rage and Sonic Boom" button: changes the
+ * run's DS game file, under the same name so its save and launch setup still
+ * fit, and keeps the original beside it.
+ */
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'fs'
+import { basename, dirname, extname, join } from 'path'
+import { findRunning } from './emulator'
+import { programPath, type LaunchConfig } from './launch'
+import { planMovesIn, type MoveChange } from './romMoves'
+
+function gameFile(config: LaunchConfig): string {
+  const game = config.game.trim()
+  if (!existsSync(game) || !statSync(game).isFile()) throw new Error(`Couldn't find the game file at ${config.game}`)
+  if (extname(game).toLowerCase() !== '.nds') throw new Error('This works on .nds game files. If yours is in a zip, unpack it first.')
+  return realpathSync(game)
+}
+
+export function scanMoves(config: LaunchConfig): { changes: MoveChange[]; notes: string[] } {
+  const { changes, notes } = planMovesIn(gameFile(config))
+  return { changes, notes }
+}
+
+/** A name beside the game that isn't taken: "Black 2 (original).nds", "(original 2)"… */
+function backupName(game: string): string {
+  const ext = extname(game)
+  const base = join(dirname(game), basename(game, ext))
+  for (let n = 1; ; n++) {
+    const file = `${base} (original${n > 1 ? ` ${n}` : ''})${ext}`
+    if (!existsSync(file)) return file
+  }
+}
+
+/** Resolves to where the original is and how many places changed; rejects with a message to show */
+export async function replaceMoves(config: LaunchConfig): Promise<{ backup: string; count: number }> {
+  const game = gameFile(config)
+  if ((await findRunning(programPath(config.emulator.trim()))).length) throw new Error('Save in the game and close the emulator first, then try again.')
+  const plan = planMovesIn(game)
+  if (!plan.changes.length) throw new Error('There\'s nothing to replace in this game file.')
+
+  const temp = `${game}.tracker-tmp`
+  const backup = backupName(game)
+  try {
+    copyFileSync(game, temp)
+    const fd = openSync(temp, 'r+')
+    try {
+      for (const { at, bytes } of plan.patches) if (writeSync(fd, bytes, 0, bytes.length, at) !== bytes.length) throw new Error('Couldn\'t write the changed game file.')
+      fsyncSync(fd)
+    } finally { closeSync(fd) }
+    // Read the result through afresh: it must still make sense, with nothing left but what's in the notes
+    const after = planMovesIn(temp)
+    if (after.changes.length) throw new Error('The changed game file didn\'t come out right, so yours was left as it was.')
+    renameSync(game, backup)
+    try { renameSync(temp, game) } catch (err) { renameSync(backup, game); throw err }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOSPC') throw new Error('There isn\'t enough disk space for a second copy of the game file.')
+    if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') throw new Error('The game file can\'t be changed: it\'s in use, or its folder is read-only. Close the emulator and try again.')
+    throw err
+  } finally {
+    rmSync(temp, { force: true })
+  }
+  return { backup, count: plan.changes.length }
+}

@@ -102,8 +102,23 @@ interface API {
     saveStatus(config: { emulator: string; core?: string; game: string; save?: string }, gameId: string): Promise<SaveStatus>
     /** Closes the emulator, puts 3 × 900 Rare Candies in the save and opens the game again; rejects with a message to show */
     addCandies(config: { emulator: string; core?: string; game: string; save?: string }, gameId: string): Promise<{ backup: string }>
+    /** Where Dragon Rage and Sonic Boom are in the DS game file, and what would replace them */
+    scanMoves(config: { emulator: string; core?: string; game: string }): Promise<MoveScan>
+    /** Replaces them in the game file, keeping the original beside it; rejects with a message to show */
+    replaceMoves(config: { emulator: string; core?: string; game: string }): Promise<{ backup: string; count: number }>
   }
 }
+
+export interface MoveChange {
+  where: 'level' | 'egg' | 'trainer' | 'tm' | 'tutor'
+  /** National dex number; 0 for an alternate form */
+  species?: number
+  level?: number
+  tm?: number
+  from: string
+  to: string
+}
+export interface MoveScan { changes: MoveChange[]; notes: string[] }
 
 export interface SaveStatus {
   path: string | null

@@ -3,6 +3,7 @@ import { Play, Settings2, FolderOpen, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { RareCandies } from './RareCandies'
+import { ReplaceMoves } from './ReplaceMoves'
 
 export interface LaunchConfig {
   emulator: string
@@ -167,6 +168,7 @@ export function LaunchGame({ runId, gameId, runCreatedAt, system, onLaunched, on
       </div>
       {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
       {config && <RareCandies key={runId} runId={runId} gameId={gameId} runCreatedAt={runCreatedAt} config={config} system={system} onReopened={onReopened} />}
+      {config && system === 'ds' && <ReplaceMoves key={`moves-${runId}`} config={config} />}
     </div>
   )
 }
