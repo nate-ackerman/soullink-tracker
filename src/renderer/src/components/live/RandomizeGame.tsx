@@ -23,6 +23,9 @@ function remember(gameId: string, { jar, settings, source, replaceMoves, log }: 
   localStorage.setItem(gameKey(gameId), JSON.stringify({ settings, source }))
 }
 
+// The version this was built and tested with
+const RANDOMIZER = { version: '4.6.1', url: 'https://github.com/Ajarmar/universal-pokemon-randomizer-zx/releases/download/v4.6.1/PokeRandoZX-v4_6_1.zip' }
+
 /** Makes the run's game with the player's own randomizer: a new file, from a clean one and a settings file */
 export function RandomizeGame({ runName, marked, gameId, config, onRandomized, onSetUp }: {
   runName: string
@@ -98,6 +101,9 @@ export function RandomizeGame({ runName, marked, gameId, config, onRandomized, o
             <>
               <p>Runs your copy of the <a className="text-accent-teal hover:underline" href="https://github.com/Ajarmar/universal-pokemon-randomizer-zx/releases" target="_blank" rel="noreferrer">Universal Pokémon Randomizer</a>. It needs <a className="text-accent-teal hover:underline" href="https://adoptium.net" target="_blank" rel="noreferrer">Java</a>. Your clean game isn't changed.</p>
               {field('jar', 'Randomizer', 'PokeRandoZX.jar, not the launcher.')}
+              {!setup.jar.trim() && (
+                <p className="text-xs">Don't have it? <a className="text-accent-teal hover:underline" href={RANDOMIZER.url} target="_blank" rel="noreferrer">Download version {RANDOMIZER.version}</a>, unzip it, then choose PokeRandoZX.jar from that folder.</p>
+              )}
               {field('settings', 'Settings file', 'The .rnqs file your group uses.')}
               {field('source', 'Clean game', 'Not randomized yet. The new game goes beside it.')}
               <Switch id="randomize-moves" label="Replace Dragon Rage & Sonic Boom" checked={setup.replaceMoves} onCheckedChange={(v) => setSetup({ ...setup, replaceMoves: v })} disabled={busy} />
