@@ -28,7 +28,6 @@ export const PAGE_TITLES: Record<string, string> = {
   '/party': 'Party Tracker',
   '/graveyard': 'Graveyard',
   '/learnset': 'Pokemon Data',
-  '/notes': 'Notes',
   '/settings': 'Settings',
   '/info': 'Info',
   '/live': 'Live Game',
