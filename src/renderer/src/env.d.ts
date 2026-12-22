@@ -5,6 +5,7 @@ import type {
   CreateRunInput, CreatePlayerInput, CreateCatchInput, CreateSoulLinkInput, CreateNoteInput
 } from './types'
 import type { LiveState } from './types/live'
+import type { UpdateState } from './types/update'
 
 interface API {
   runs: {
@@ -79,6 +80,16 @@ interface API {
   showdown: {
     /** Uploads a team to PokéPaste; resolves to its link */
     pokepaste(paste: { title: string; paste: string; notes: string }): Promise<string>
+  }
+  update: {
+    getState(): Promise<UpdateState>
+    /** Looks for a newer release now (and downloads it if it can install it) */
+    check(): Promise<UpdateState>
+    /** Quits and installs the downloaded update */
+    install(): Promise<void>
+    /** Opens the release page in the browser */
+    openPage(): Promise<void>
+    onState(fn: (state: UpdateState) => void): () => void
   }
   game: {
     /** Starts the emulator with the game (RetroArch: with the core, and network commands on); rejects with a message to show */

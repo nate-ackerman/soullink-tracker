@@ -81,6 +81,17 @@ const api = {
   showdown: {
     pokepaste: (paste: { title: string; paste: string; notes: string }) => ipcRenderer.invoke('showdown:pokepaste', paste)
   },
+  update: {
+    getState: () => ipcRenderer.invoke('update:getState'),
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'),
+    openPage: () => ipcRenderer.invoke('update:openPage'),
+    onState: (fn: (state: unknown) => void) => {
+      const listener = (_e: unknown, state: unknown) => fn(state)
+      ipcRenderer.on('update:state', listener)
+      return () => { ipcRenderer.removeListener('update:state', listener) }
+    }
+  },
   game: {
     launch: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:launch', config),
     defaults: (system: 'ds' | '3ds') => ipcRenderer.invoke('game:defaults', system),

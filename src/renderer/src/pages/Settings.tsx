@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Save, Check, Download, AlertCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
+import { UpdateSettingsCard } from '../components/layout/UpdateBanner'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Switch } from '../components/ui/Switch'
@@ -394,6 +395,7 @@ export function Settings() {
           <span className="text-xs text-text-muted">No unsaved changes</span>
         )}
       </div>
+      <UpdateSettingsCard />
     </div>
   )
 }
