@@ -99,7 +99,7 @@ export function RandomizeGame({ runName, marked, gameId, config, onRandomized, o
               <p>Runs your copy of the <a className="text-accent-teal hover:underline" href="https://github.com/Ajarmar/universal-pokemon-randomizer-zx/releases" target="_blank" rel="noreferrer">Universal Pokémon Randomizer</a>. It needs <a className="text-accent-teal hover:underline" href="https://adoptium.net" target="_blank" rel="noreferrer">Java</a>. Your clean game isn't changed.</p>
               {field('jar', 'Randomizer', 'PokeRandoZX.jar, not the launcher.')}
               {field('settings', 'Settings file', 'The .rnqs file your group uses.')}
-              {field('source', 'Clean game', 'An .nds that isn\'t randomized. The new one goes beside it.')}
+              {field('source', 'Clean game', 'Not randomized yet. The new game goes beside it.')}
               <Switch id="randomize-moves" label="Replace Dragon Rage & Sonic Boom" checked={setup.replaceMoves} onCheckedChange={(v) => setSetup({ ...setup, replaceMoves: v })} disabled={busy} />
               <Switch id="randomize-log" label="Save the randomizer's log" description="A text file with everything that was randomized, so it has spoilers." checked={setup.log} onCheckedChange={(v) => setSetup({ ...setup, log: v })} disabled={busy} />
               {config && <p className="text-xs text-amber-400 break-words">This run launches {fileName(config.game)} now. The new game replaces it here and starts without a save; the old file and its save stay where they are.</p>}
