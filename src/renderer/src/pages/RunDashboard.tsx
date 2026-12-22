@@ -9,7 +9,7 @@ import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById, battlesForRun, routeUnlocks } from '../data/games'
+import { getGameById, battlesForRun, routeUnlocks, battleProgress } from '../data/games'
 import { useCatchEvolution } from '../hooks/useCatchEvolution'
 import { TrainerTeamPreview } from '../components/pokemon/TrainerTeamPreview'
 import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
@@ -260,11 +260,14 @@ export function RunDashboard() {
     if (leaders.length === 0) return
     const adj = (base: number) => Math.round(base * modifier / 100)
 
-    const completedCount = battleRecords.filter((b) => b.outcome === 'victory').length
+    // Where the run is, from which battles were won (only the important ones can be logged while the rest are hidden)
+    const capList = activeRun.ruleset.hideNonImportantBattles ? leaders.filter(isImportant) : leaders
+    const { next } = battleProgress(capList, battleRecords)
+    const upcoming = next === null ? undefined : capList[next]
 
     let capLeader = (activeRun.ruleset.allowFreeProgressionBattle && freeProgressionTarget)
-      ? leaders.find((g) => g.name === freeProgressionTarget) ?? leaders[completedCount]
-      : leaders[completedCount]
+      ? leaders.find((g) => g.name === freeProgressionTarget) ?? upcoming
+      : upcoming
 
     if (activeRun.ruleset.skipNonImportantLevelCaps && capLeader && !isImportant(capLeader)) {
       const capIdx = leaders.indexOf(capLeader)
@@ -278,7 +281,7 @@ export function RunDashboard() {
       // All fights done — hold at the champion's cap
       setLevelCap(adj(leaders[leaders.length - 1].levelCap))
     }
-  }, [activeRunId, battleRecords, freeProgressionTarget, activeRun?.ruleset.skipNonImportantLevelCaps, activeRun?.ruleset.allowFreeProgressionBattle, activeRun?.ruleset.difficulty])
+  }, [activeRunId, battleRecords, freeProgressionTarget, activeRun?.ruleset.skipNonImportantLevelCaps, activeRun?.ruleset.allowFreeProgressionBattle, activeRun?.ruleset.hideNonImportantBattles, activeRun?.ruleset.trainerLevelModifier, activeRun?.ruleset.difficulty])
 
   if (!activeRun) {
     return (
@@ -304,16 +307,9 @@ export function RunDashboard() {
 
   const pendingBattle = battleRecords.find((b) => b.outcome === 'pending') ?? null
 
-  // Total victories (used for route-bar gating and level-cap useEffect — always full list)
-  const completedCount = battleRecords.filter((b) => b.outcome === 'victory').length
-
-  // When hiding non-important battles, index into visibleLeaders by important-only victory count
-  const visibleCompletedCount = activeRun.ruleset.hideNonImportantBattles
-    ? battleRecords.filter((b) => {
-        const leader = gymLeaders.find((g) => g.name === b.gym_leader_name)
-        return b.outcome === 'victory' && leader && isImportant(leader)
-      }).length
-    : completedCount
+  // How far the run has got, from which battles were won: the whole list (for route gating) and the one shown
+  const completedCount = battleProgress(gymLeaders, battleRecords).passed
+  const visibleCompletedCount = battleProgress(visibleLeaders, battleRecords).passed
 
   const nextGym = (() => {
     if (activeRun.ruleset.allowFreeProgressionBattle && freeProgressionTarget) {

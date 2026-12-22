@@ -1965,6 +1965,30 @@ const nameTokens = (n: string) => new Set(n.toLowerCase().split(/[^a-z]+/).filte
  * fight that must be won first, or -1 when the route is open from the start. Empty when the game has no
  * route gating. Checkpoints are matched to battles by name, then the nearest level cap.
  */
+/**
+ * How far a run has got through `battles` (in order), from which battles it
+ * logged as won, not how many: each win counts for the first battle of that
+ * name not yet counted (several share a name, like "Rival"). `next` is the
+ * first battle not won after the last one won, so a fight that was never
+ * logged doesn't hold the run back; null once none is left. `passed` is how
+ * many battles come before it (all of them once none is left).
+ */
+export function battleProgress(
+  battles: GymLeader[],
+  records: { gym_leader_name: string; outcome: string }[],
+): { won: Set<number>; next: number | null; passed: number } {
+  const won = new Set<number>()
+  for (const r of records) {
+    if (r.outcome !== 'victory') continue
+    const i = battles.findIndex((b, k) => b.name === r.gym_leader_name && !won.has(k))
+    if (i >= 0) won.add(i)
+  }
+  const last = won.size ? Math.max(...won) : -1
+  let next: number | null = null
+  for (let i = last + 1; i < battles.length; i++) if (!won.has(i)) { next = i; break }
+  return { won, next, passed: next ?? battles.length }
+}
+
 export function routeUnlocks(game: GameInfo | undefined, battles: GymLeader[]): Map<string, number> {
   const unlocks = new Map<string, number>()
   const cps = game?.checkpoints ?? game?.gymLeaders ?? []
