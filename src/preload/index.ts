@@ -95,7 +95,9 @@ const api = {
   game: {
     launch: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:launch', config),
     defaults: (system: 'ds' | '3ds') => ipcRenderer.invoke('game:defaults', system),
-    pick: (kind: 'emulator' | 'core' | 'game', current?: string) => ipcRenderer.invoke('game:pick', kind, current)
+    pick: (kind: 'emulator' | 'core' | 'game' | 'save', current?: string) => ipcRenderer.invoke('game:pick', kind, current),
+    saveStatus: (config: { emulator: string; core?: string; game: string; save?: string }, gameId: string) => ipcRenderer.invoke('game:saveStatus', config, gameId),
+    addCandies: (config: { emulator: string; core?: string; game: string; save?: string }, gameId: string) => ipcRenderer.invoke('game:addCandies', config, gameId)
   }
 }
 

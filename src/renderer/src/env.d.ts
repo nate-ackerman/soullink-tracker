@@ -97,8 +97,18 @@ interface API {
     /** Usual install places that exist on this computer */
     defaults(system: 'ds' | '3ds'): Promise<{ emulator?: string; core?: string }>
     /** A file picker; null if cancelled */
-    pick(kind: 'emulator' | 'core' | 'game', current?: string): Promise<string | null>
+    pick(kind: 'emulator' | 'core' | 'game' | 'save', current?: string): Promise<string | null>
+    /** The game's save file as it is now (found by itself unless `save` is set) */
+    saveStatus(config: { emulator: string; core?: string; game: string; save?: string }, gameId: string): Promise<SaveStatus>
+    /** Closes the emulator, puts 3 × 900 Rare Candies in the save and opens the game again; rejects with a message to show */
+    addCandies(config: { emulator: string; core?: string; game: string; save?: string }, gameId: string): Promise<{ backup: string }>
   }
+}
+
+export interface SaveStatus {
+  path: string | null
+  savedAt: number | null
+  check: { ok: true; trainer: string; candies: number[]; full: boolean } | { ok: false; reason: string } | null
 }
 
 declare global {

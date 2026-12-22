@@ -16,6 +16,7 @@ import path from 'node:path'
 import { LiveGameService } from './live/liveGame'
 import { Gen6LiveService } from './live/live6'
 import { createPokePaste, type PokePaste } from './pokepaste'
+import { addCandiesToSave, saveStatus } from './candies'
 import { launchGame, launchDefaults, pickLaunchFile, type LaunchConfig, type PickKind } from './launch'
 import {
   dbGetAllRuns, dbGetRun, dbCreateRun, dbUpdateRun, dbDeleteRun, dbCreateCollaborativeStub,
@@ -141,6 +142,13 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('game:launch', (_e, config: LaunchConfig) => launchGame(config))
   ipcMain.handle('game:defaults', (_e, system: 'ds' | '3ds') => launchDefaults(system))
+  ipcMain.handle('game:saveStatus', (_e, config: LaunchConfig, gameId: string) => saveStatus(config, gameId))
+  // One at a time: a second press while the first is closing the game would find it half done
+  let adding: Promise<{ backup: string }> | null = null
+  ipcMain.handle('game:addCandies', (_e, config: LaunchConfig, gameId: string) => {
+    live.stop()
+    return (adding ??= addCandiesToSave(config, gameId).finally(() => { adding = null }))
+  })
   ipcMain.handle('game:pick', (e, kind: PickKind, current?: string) => pickLaunchFile(BrowserWindow.fromWebContents(e.sender), kind, current))
 }
 
