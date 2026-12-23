@@ -22,8 +22,8 @@ export function recentLevelUpMovesFor(data: PokemonData, gameId: string, generat
 export const isDamagingMove = (m: MoveData | undefined) => !!m && m.damage_class.name !== 'status'
 
 /** Type effectiveness of a move against a defender (1 = neutral). */
-export function moveMultiplier(moveType: string, defenderTypes: string[], generation: number): number {
-  return getTypeMatchups(defenderTypes, generation)[moveType] ?? 1
+export function moveMultiplier(moveType: string, defenderTypes: string[], generation: number, updatedChart: boolean): number {
+  return getTypeMatchups(defenderTypes, generation, updatedChart)[moveType] ?? 1
 }
 
 export const formatMultiplier = (m: number) => (m === 0.5 ? '½×' : m === 0.25 ? '¼×' : `${m}×`)

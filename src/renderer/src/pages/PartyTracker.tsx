@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, createContext, useContext, memo } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
+import { useUpdatedTypeChart } from '../hooks/useMoveGeneration'
 import { useCatchMeta, gameSpeciesOf } from '../hooks/useCatchEvolution'
 import { useCatchStrength, coverageCount, type CatchStrength } from '../hooks/useCatchStrength'
 import { Plus, X, Link2, AlertTriangle, PauseCircle, TrendingUp, Swords } from 'lucide-react'
@@ -412,6 +413,7 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
   onRemove: (catchId: string) => void
 }) {
   const { catchById, strength, players, resolved, generation, strengthLoaded } = usePartyData()
+  const updatedChart = useUpdatedTypeChart()
 
   // Type combinations to watch for, per player, from the party as it is
   const typeReports = useMemo(() => {
@@ -420,10 +422,10 @@ function PartyLinkTable({ inPartyLinks, partySlots, onRemove }: {
     const ids = partySlots.map((ps) => ps.catch_id)
     for (const p of players) {
       const mons = partyMemberTypes(ids, p.id, catchById, resolved, strength)
-      if (mons.length) out.set(p.id, typeComboReport(mons, generation))
+      if (mons.length) out.set(p.id, typeComboReport(mons, generation, updatedChart))
     }
     return out
-  }, [partySlots, players, catchById, resolved, strength, generation, strengthLoaded])
+  }, [partySlots, players, catchById, resolved, strength, generation, updatedChart, strengthLoaded])
 
   // Order links by the earliest slot number across all players
   const orderedLinks = useMemo(() => {
@@ -819,6 +821,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
 }) {
   // Pokémon as they'd be at the level cap, so one waiting in the box isn't scored as its first stage
   const { catchById, projected: resolved, players, generation, strength, strengthLoaded, coverTypes, scoreLevel } = usePartyData()
+  const updatedChart = useUpdatedTypeChart()
   const [applying, setApplying] = useState(false)
   const optimisticAddLink = useAppStore((s) => s.optimisticAddLink)
   const api = useApi()
@@ -874,7 +877,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
         .map((c) => resolved.get(c.id))
         .filter((r): r is ResolvedPokemon => !!r)
         // Full defensive matchups use base form types — good enough for coverage analysis
-        .map((r) => getTypeMatchups(r.baseTypes, generation))
+        .map((r) => getTypeMatchups(r.baseTypes, generation, updatedChart))
       if (matchups.length === 0) continue
       let netWeakCount = 0
       for (const atkType of attackTypeList) {
@@ -900,10 +903,10 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
     const playerTypeReports = new Map<string, TypeComboReport>()
     for (const player of players) {
       const mons = partyMemberTypes(combo.combined.flatMap((l) => l.catch_ids), player.id, catchById, resolved, strength)
-      if (mons.length) playerTypeReports.set(player.id, typeComboReport(mons, generation))
+      if (mons.length) playerTypeReports.set(player.id, typeComboReport(mons, generation, updatedChart))
     }
     return { ...combo, worstNet: nets.length > 0 ? Math.max(...nets) : 0, playerNets, playerCover, playerTypeReports }
-  }, [players, catchById, resolved, generation, attackTypeList, strength, coverTypes])
+  }, [players, catchById, resolved, generation, updatedChart, attackTypeList, strength, coverTypes])
 
   const [sortPref, setSort] = useSessionState<SortKey>('party_suggest_sort', 'total')
   const sort: SortKey = sortPref === 'worst' && players.length < 2 ? 'total' : sortPref

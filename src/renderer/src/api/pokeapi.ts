@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery, useQueries, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { getTypeMatchups } from '../data/typeColors'
 import { resolveCatchEvolution, evolutionHeldBack } from '../utils/evolutionUtils'
-import { useMoveGeneration, LATEST_MOVE_GENERATION } from '../hooks/useMoveGeneration'
+import { useMoveGeneration, useUpdatedTypeChart, LATEST_MOVE_GENERATION } from '../hooks/useMoveGeneration'
 
 const BASE_URL = 'https://pokeapi.co/api/v2'
 
@@ -666,9 +666,10 @@ export function useAbilityBatch(abilityNames: string[]): Map<string, AbilityData
 }
 
 export function useTypeMatchup(types: string[], generation = 6) {
+  const updatedChart = useUpdatedTypeChart()
   return useQuery({
-    queryKey: ['type-matchup', [...types].sort().join(','), generation],
-    queryFn: () => Promise.resolve(getTypeMatchups(types, generation)),
+    queryKey: ['type-matchup', [...types].sort().join(','), generation, updatedChart],
+    queryFn: () => Promise.resolve(getTypeMatchups(types, generation, updatedChart)),
     enabled: types.length > 0,
     staleTime: Infinity
   })

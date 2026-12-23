@@ -32,7 +32,7 @@ export interface TypeComboReport {
  * super-effectively, and which can hit all of it super-effectively with their
  * own types. Abilities (Levitate, Wonder Guard…) aren't taken into account.
  */
-export function typeComboReport(members: PartyMemberTypes[], generation: number): TypeComboReport {
+export function typeComboReport(members: PartyMemberTypes[], generation: number, updatedChart: boolean): TypeComboReport {
   const combos = typeCombosFor(generation)
   const defenders = members.filter((m) => m.types.length > 0)
   const moveTypes = [...new Set(members.flatMap((m) => m.moveTypes))]
@@ -40,10 +40,10 @@ export function typeComboReport(members: PartyMemberTypes[], generation: number)
   const threats: string[][] = []
   const both: string[][] = []
   for (const combo of combos) {
-    const vs = getTypeMatchups(combo, generation)
+    const vs = getTypeMatchups(combo, generation, updatedChart)
     const wall = !moveTypes.some((t) => (vs[t] ?? 1) > 1)
     const threat = defenders.length > 0 && defenders.every((m) => {
-      const hits = getTypeMatchups(m.types, generation)
+      const hits = getTypeMatchups(m.types, generation, updatedChart)
       return combo.some((t) => (hits[t] ?? 1) > 1)
     })
     if (wall) walls.push(combo)

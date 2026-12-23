@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Swords, ShieldAlert } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
+import { useUpdatedTypeChart } from '../../hooks/useMoveGeneration'
 import { gameSpeciesOf } from '../../hooks/useCatchEvolution'
 import { useResolvedPokemon, useMoveDetailsBatch, type MoveData, type ResolvedPokemon } from '../../api/pokeapi'
 import { recentLevelUpMovesFor, isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
@@ -108,6 +109,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
     [targetMoves, members],
   )
   const moveData = useMoveDetailsBatch(allMoveNames)
+  const updatedChart = useUpdatedTypeChart()
 
   if (partyCatches.length === 0) {
     return (
@@ -124,7 +126,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
       for (const name of names) {
         const data = moveData.get(name)
         if (!isDamagingMove(data)) continue
-        const mult = moveMultiplier(data!.type.name, targetTypes, generation)
+        const mult = moveMultiplier(data!.type.name, targetTypes, generation, updatedChart)
         if (mult > 1) hits.push({ name, data: data!, mult, added })
       }
     }
@@ -137,7 +139,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
     const data = moveData.get(name)
     const victims = isDamagingMove(data)
       ? members
-          .map((m) => ({ m, mult: m.r ? moveMultiplier(data!.type.name, m.r.displayTypes, generation) : 1 }))
+          .map((m) => ({ m, mult: m.r ? moveMultiplier(data!.type.name, m.r.displayTypes, generation, updatedChart) : 1 }))
           .filter((v) => v.mult > 1)
           .sort((a, b) => b.mult - a.mult)
       : []
