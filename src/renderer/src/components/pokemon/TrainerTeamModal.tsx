@@ -4,6 +4,7 @@ import { PokemonSprite } from './PokemonSprite'
 import { TypeBadge } from './TypeBadge'
 import { TrainerImage } from './TrainerImage'
 import { usePokemonByNameBatch, getPokemonTypes, extractMovesForGeneration } from '../../api/pokeapi'
+import { useUpdatedTypeChart } from '../../hooks/useMoveGeneration'
 import { getTypeMatchups } from '../../data/typeColors'
 import type { GymLeader, TrainerPokemon } from '../../data/games'
 import type { PokemonData } from '../../api/pokeapi'
@@ -38,13 +39,13 @@ function formatName(slug: string): string {
 
 // ── Type coverage helpers ──────────────────────────────────────────────────────
 
-function computeRecommendedTypes(allMemberTypes: string[][], generation: number): string[] {
+function computeRecommendedTypes(allMemberTypes: string[][], generation: number, updatedChart: boolean): string[] {
   if (allMemberTypes.length === 0) return []
   const threshold = Math.ceil(allMemberTypes.length / 2)
   const candidateTypes = new Set<string>()
 
   for (const memberTypes of allMemberTypes) {
-    const matchups = getTypeMatchups(memberTypes, generation)
+    const matchups = getTypeMatchups(memberTypes, generation, updatedChart)
     for (const [attackType, mult] of Object.entries(matchups)) {
       if (mult >= 2) candidateTypes.add(attackType)
     }
@@ -52,7 +53,7 @@ function computeRecommendedTypes(allMemberTypes: string[][], generation: number)
 
   return [...candidateTypes].filter((attackType) => {
     const hitCount = allMemberTypes.filter((memberTypes) => {
-      const matchups = getTypeMatchups(memberTypes, generation)
+      const matchups = getTypeMatchups(memberTypes, generation, updatedChart)
       return (matchups[attackType] ?? 1) >= 2
     }).length
     return hitCount >= threshold
@@ -215,6 +216,7 @@ export function TrainerTeamModal({ open, onOpenChange, leader, modifier, gameId,
 
   const uniqueSpecies = [...new Set(team.map((m) => m.species.toLowerCase()))]
   const pokemonMap = usePokemonByNameBatch(uniqueSpecies)
+  const updatedChart = useUpdatedTypeChart()
 
   const allMemberTypes = displayTeam.map((member) => {
     const data = pokemonMap.get(member.species.toLowerCase())
@@ -222,7 +224,7 @@ export function TrainerTeamModal({ open, onOpenChange, leader, modifier, gameId,
   })
 
   const opponentTypes = [...new Set(allMemberTypes.flat())]
-  const recommendedTypes = computeRecommendedTypes(allMemberTypes, generation)
+  const recommendedTypes = computeRecommendedTypes(allMemberTypes, generation, updatedChart)
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={`${leader.name}'s Team`} size="xl">

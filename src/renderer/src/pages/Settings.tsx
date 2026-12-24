@@ -86,6 +86,7 @@ export function Settings() {
   )
   const [randomized, setRandomized] = useState(activeRun?.ruleset.randomized ?? false)
   const [moveGeneration, setMoveGeneration] = useState<number | null>(activeRun?.ruleset.moveGeneration ?? null)
+  const [updatedTypeChart, setUpdatedTypeChart] = useState(activeRun?.ruleset.updatedTypeChart ?? false)
   const [difficulty, setDifficulty] = useState<Difficulty>(activeRun?.ruleset.difficulty ?? 'normal')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -107,6 +108,7 @@ export function Settings() {
     allowFreeProgressionBattle !== (activeRun.ruleset.allowFreeProgressionBattle ?? false) ||
     randomized !== (activeRun.ruleset.randomized ?? false) ||
     moveGeneration !== (activeRun.ruleset.moveGeneration ?? null) ||
+    updatedTypeChart !== (activeRun.ruleset.updatedTypeChart ?? false) ||
     difficulty !== (activeRun.ruleset.difficulty ?? 'normal')
 
   // When cross-team limit decreases, clamp per-team limit so it never exceeds it
@@ -127,7 +129,7 @@ export function Settings() {
       // per-Pokémon data (catchMeta) and other players' edits are kept.
       await updateRuleset((r) => ({
         ...r, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed,
-        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration,
+        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration, updatedTypeChart,
         difficulty: hasDifficulty ? difficulty : (r.difficulty ?? null),
       }))
       setSaved(true)
@@ -302,6 +304,19 @@ export function Settings() {
               Gen 6 Fairy moves count as Normal, and before Gen 4 a move is physical or special by its type.
             </p>
           </div>
+          {activeRun.generation < 6 && (
+            <div className="mt-4">
+              <Switch
+                id="updated-type-chart"
+                checked={updatedTypeChart}
+                onCheckedChange={setUpdatedTypeChart}
+                label="Updated type effectiveness"
+                description={`For games randomized with "Update Type Effectiveness" on. Matchups are as in Gen 6 and later: ${activeRun.generation === 1
+                  ? 'Ghost is super effective on Psychic, Ice is not very effective on Fire, Bug is not very effective on Poison, and Poison is neutral on Bug.'
+                  : 'Steel no longer resists Ghost and Dark.'} Fairy isn't added.`}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
 

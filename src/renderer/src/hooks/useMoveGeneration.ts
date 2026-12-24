@@ -14,3 +14,11 @@ export function useMoveGeneration(): { moveGen: number; gameGen: number } {
   const gameGen = generation ?? LATEST_MOVE_GENERATION
   return { moveGen: setting ?? gameGen, gameGen }
 }
+
+/**
+ * Whether the active run's game has had its type chart updated to Gen 6's. A
+ * setting of its own: randomizers update moves and type matchups separately.
+ */
+export function useUpdatedTypeChart(): boolean {
+  return useAppStore((s) => !!s.activeRun?.ruleset.updatedTypeChart && s.activeRun.generation < 6)
+}

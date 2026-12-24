@@ -10,6 +10,7 @@ import { MoveLink } from '../pokemon/MoveDetailModal'
 import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, type MoveData, type PokemonData } from '../../api/pokeapi'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
+import { useUpdatedTypeChart } from '../../hooks/useMoveGeneration'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { opponentSeen, useLivePlayer } from '../../hooks/useLive'
@@ -24,14 +25,15 @@ import { AbilityLink, abilityLabel, useAbility } from '../pokemon/AbilityDetailM
 const STAGE_LABELS = ['Atk', 'Def', 'Spe', 'SpA', 'SpD', 'Acc', 'Eva']
 const formatName = (n: string) => n.replace(/-/g, ' ')
 
-/** The run's generation and version groups, for move, type and ability data (Gen 4 when unsure) */
-export function useLiveGen(): { gen: number; versionGroups: string[] } {
+/** The run's generation, version groups and type chart, for move, type and ability data (Gen 4 when unsure) */
+export function useLiveGen(): { gen: number; versionGroups: string[]; updatedChart: boolean } {
   const game = useAppStore((s) => s.activeRun?.game)
   const generation = useAppStore((s) => s.activeRun?.generation)
+  const updatedChart = useUpdatedTypeChart()
   return useMemo(() => {
     const gen = generation === 5 || generation === 6 ? generation : 4
-    return { gen, versionGroups: getVersionGroups(game ?? 'platinum', gen) }
-  }, [game, generation])
+    return { gen, versionGroups: getVersionGroups(game ?? 'platinum', gen), updatedChart }
+  }, [game, generation, updatedChart])
 }
 
 const BASE_STAT_ROWS: [string, string][] = [
@@ -140,7 +142,7 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
   /** The other side's active Pokémon, for move effectiveness */
   targets: { name: string; types: string[] }[]
 }) {
-  const { gen } = useLiveGen()
+  const { gen, updatedChart } = useLiveGen()
   const moves = useMoveDetailsBatch(b.moves.map(String))
   const speciesName = data?.name ?? `#${b.species}`
   const types = data ? getPokemonTypes(data, gen) : []
@@ -189,7 +191,7 @@ function BattlerCard({ b, data, nickname, targets, extra }: {
               {m ? <TypeBadge type={m.type.name} size="sm" /> : <span className="w-10 h-3.5 rounded bg-elevated animate-pulse shrink-0" />}
               <span className="capitalize truncate">{m ? formatName(m.name) : `move ${id}`}</span>
               {m && isDamagingMove(m) && targets.map((t) => (
-                <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(m.type.name, t.types, gen)} /></span>
+                <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(m.type.name, t.types, gen, updatedChart)} /></span>
               ))}
               <span className="ml-auto text-text-muted tabular-nums">{b.pp[i]}{m?.pp ? `/${m.pp}` : ''} PP</span>
             </MoveLink>
@@ -264,10 +266,10 @@ export function useBattleMatchup(battle: LiveBattle | null): BattleMatchup | nul
 
 /** Badges for how a move of the given type would hit each target */
 export function MatchupBadges({ move, targets }: { move: MoveData; targets: BattleMatchup['targets'] }) {
-  const { gen } = useLiveGen()
+  const { gen, updatedChart } = useLiveGen()
   if (!isDamagingMove(move)) return null
   return <>{targets.map((t) => (
-    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(move.type.name, t.types, gen)} /></span>
+    <span key={t.name} title={`vs ${formatName(t.name)}`}><MultBadge mult={moveMultiplier(move.type.name, t.types, gen, updatedChart)} /></span>
   ))}</>
 }
 
@@ -277,9 +279,9 @@ export function MatchupBadges({ move, targets }: { move: MoveData; targets: Batt
  * "none" when no move can hurt it (or the opponent has no damaging moves)
  */
 export function ThreatLine({ types, threats }: { types: string[]; threats: BattleMatchup['threats'] }) {
-  const { gen } = useLiveGen()
+  const { gen, updatedChart } = useLiveGen()
   if (!types.length) return null
-  const scored = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, gen) }))
+  const scored = threats.map((t) => ({ ...t, mult: moveMultiplier(t.move.type.name, types, gen, updatedChart) }))
   const top = Math.max(0, ...scored.map((t) => t.mult))
   // The same move from two opponents (doubles) shows once, with both names
   const best = new Map<string, { move: MoveData; users: string[] }>()
