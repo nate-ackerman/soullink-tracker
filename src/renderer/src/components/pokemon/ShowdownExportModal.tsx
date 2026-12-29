@@ -6,13 +6,13 @@ import { Button } from '../ui/Button'
 import { Switch } from '../ui/Switch'
 import { useAppStore } from '../../store/appStore'
 import { liveSupported } from '../../data/games'
-import { useStatGeneration } from '../../hooks/useMoveGeneration'
+import { useMoveGeneration, useStatGeneration } from '../../hooks/useMoveGeneration'
 import { useLivePlayer } from '../../hooks/useLive'
 import { PokemonSprite } from './PokemonSprite'
-import { getPokemonAbilities, type PokemonData, type ResolvedPokemon } from '../../api/pokeapi'
+import { getPokemonAbilities, useMoveDetailsBatch, type PokemonData, type ResolvedPokemon } from '../../api/pokeapi'
 import { recentLevelUpMovesFor } from '../../utils/moveUtils'
 import { baseStats } from '../../utils/stats'
-import { customGameFormat, hasDoubles, matchBaseStats, showdownTeamText, type ShowdownSet } from '../../utils/showdown'
+import { customGameFormat, hasDoubles, matchBaseStats, moveDifference, moveName, showdownTeamText, type ShowdownSet } from '../../utils/showdown'
 import { formatPokemonName } from '../../utils/cn'
 import { cn } from '../../utils/cn'
 import type { Catch, PartySlot, Player, SoulLink } from '../../types'
@@ -27,6 +27,8 @@ interface Team {
   filledIn: string[]
   /** Stats that couldn't be matched to the game's, e.g. 'Bob (Clefable): SpA' */
   short: string[]
+  /** Its Pokémon's moves (PokéAPI names) */
+  moves: string[]
   /** Pokémon still loading */
   missing: number
 }
@@ -123,7 +125,7 @@ export function ShowdownExportModal({ open, onClose, players, partySlots, links,
       }, r.display)
       filledIn.push(label(c.nickname, r.display.name))
     }
-    return { text: sets.length ? showdownTeamText(sets, generation) : '', size: sets.length, filledIn, short, missing }
+    return { text: sets.length ? showdownTeamText(sets, generation) : '', size: sets.length, filledIn, short, moves: sets.flatMap((s) => s.moves.slice(0, 4)), missing }
   }, [activeRun, resolved, generation, levelCap, updated, match, statGen])
 
   return (
@@ -206,7 +208,7 @@ function PartyTeam({ players, partySlots, catchById, generation, build }: {
       )}
       {!player && <p className="text-xs text-text-muted">No one has a party yet. Add soul links to it on the Party page.</p>}
 
-      <TeamNotes filledIn={team.filledIn} short={team.short} missing={team.missing} />
+      <TeamNotes filledIn={team.filledIn} short={team.short} moves={team.moves} missing={team.missing} />
       <TeamText text={text} rows={14} />
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -279,6 +281,7 @@ function PairTeams({ players, links, catchById, resolved, generation, build }: {
   }))), [players, chosen, memberOf, build])
   const filledIn = useMemo(() => [...new Set(teams.flatMap((t) => t.team.filledIn))], [teams])
   const short = useMemo(() => [...new Set(teams.flatMap((t) => t.team.short))], [teams])
+  const moves = useMemo(() => teams.flatMap((t) => t.team.moves), [teams])
   const missing = Math.max(0, ...teams.map((t) => t.team.missing))
 
   const { copied, copy } = useCopy()
@@ -351,7 +354,7 @@ function PairTeams({ players, links, catchById, resolved, generation, build }: {
         ? <p className="text-xs text-text-muted">Pick up to {MAX_LINKS} soul links. Each pair of players gets a team with both their Pokémon from every one.</p>
         : (
           <>
-            <TeamNotes filledIn={filledIn} short={short} missing={missing} />
+            <TeamNotes filledIn={filledIn} short={short} moves={moves} missing={missing} />
             <div className="space-y-1.5">
               {teams.map((t) => {
                 const url = linkOf(t)
@@ -394,7 +397,7 @@ function PairTeams({ players, links, catchById, resolved, generation, build }: {
   )
 }
 
-function TeamNotes({ filledIn, short, missing }: { filledIn: string[]; short: string[]; missing: number }) {
+function TeamNotes({ filledIn, short, moves, missing }: Pick<Team, 'filledIn' | 'short' | 'moves' | 'missing'>) {
   const { activeRun, levelCap } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, levelCap: s.levelCap })))
   return (
     <>
@@ -413,7 +416,34 @@ function TeamNotes({ filledIn, short, missing }: { filledIn: string[]; short: st
           These stats will still be different in Showdown, as EVs can't make up all of the difference: {short.join('; ')}.
         </p>
       )}
+      <MoveNotes moves={moves} />
       {missing > 0 && <p className="text-xs text-text-muted">Still loading {missing} Pokémon…</p>}
+    </>
+  )
+}
+
+/** Warns about moves that a run with updated moves has different from Showdown, which uses its game's generation's */
+function MoveNotes({ moves }: { moves: string[] }) {
+  const { moveGen, gameGen } = useMoveGeneration()
+  const names = useMemo(() => (moveGen === gameGen ? [] : [...new Set(moves)].sort()), [moves, moveGen, gameGen])
+  const data = useMoveDetailsBatch(names)
+  const different = names.flatMap((n) => {
+    const m = data.get(n)
+    const d = m && moveDifference(m, gameGen)
+    return d ? [`${moveName(n)} (${d})`] : []
+  })
+  const loading = names.length - data.size
+  return (
+    <>
+      {different.length > 0 && (
+        <p className="text-xs text-amber-300/90 flex gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            Your run uses Gen {moveGen} moves, but Showdown will use Gen {gameGen}'s. Different in your run: {different.join(', ')}.
+          </span>
+        </p>
+      )}
+      {loading > 0 && <p className="text-xs text-text-muted">Still comparing {loading} {loading === 1 ? 'move' : 'moves'} with Showdown's…</p>}
     </>
   )
 }

@@ -1,3 +1,4 @@
+import { moveAsOf, type MoveData } from '../api/pokeapi'
 import type { StatSpread } from '../types'
 
 /**
@@ -128,6 +129,25 @@ export function matchBaseStats(set: ShowdownSet, game: StatSpread, showdown: Sta
     if (rest) short.push(label)
   }
   return { evs, ivs, short }
+}
+
+/**
+ * How a move of the run (as of its move generation) differs from the one
+ * Showdown uses, its game's generation's: 'power 90, not 95'. Null if it doesn't.
+ */
+export function moveDifference(move: MoveData, generation: number): string | null {
+  // Its power comes from IVs before Gen 6, which updating moves doesn't change
+  if (move.name === 'hidden-power') return null
+  const theirs = moveAsOf(move, generation, generation)
+  const out: string[] = []
+  if (move.type.name !== theirs.type.name) out.push(`${titleWords(move.type.name)} type, not ${titleWords(theirs.type.name)}`)
+  if (move.power !== theirs.power) out.push(`power ${move.power ?? 'varies'}, not ${theirs.power ?? 'varying'}`)
+  if (move.accuracy !== theirs.accuracy) {
+    out.push(move.accuracy === null ? `never misses, not ${theirs.accuracy}% accurate` : `accuracy ${move.accuracy}%, not ${theirs.accuracy === null ? 'unmissable' : `${theirs.accuracy}%`}`)
+  }
+  if (move.pp !== theirs.pp) out.push(`PP ${move.pp}, not ${theirs.pp}`)
+  if (move.effect_chance !== theirs.effect_chance && move.effect_chance && theirs.effect_chance) out.push(`effect chance ${move.effect_chance}%, not ${theirs.effect_chance}%`)
+  return out.length ? out.join('; ') : null
 }
 
 /** A nickname Showdown will take: no brackets or @ (they'd be read as the species, gender or item), at most 18 characters */
