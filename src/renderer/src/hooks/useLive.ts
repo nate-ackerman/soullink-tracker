@@ -268,11 +268,11 @@ export function useLiveCatchSync(state: LiveState | null) {
     ...party.map((p) => ({ ...p, firstOnly: false })),
     ...pcCatches.map(({ mon, level }) => {
       const data = pcData[pcSpecies.indexOf(mon.species)]?.data as PokemonData | undefined
-      const stats = data ? calcStats(baseStats(data), level, mon.ivs, mon.evs, NATURE_NAMES[mon.nature], data.name) : null
+      const stats = data ? calcStats(baseStats(data, activeRun?.generation ?? 4), level, mon.ivs, mon.evs, NATURE_NAMES[mon.nature], data.name) : null
       return { mon, level, stats, firstOnly: true }
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [party, pcCatches, pcSpecies, pcStamp])
+  ], [party, pcCatches, pcSpecies, pcStamp, activeRun?.generation])
   const moveIds = useMemo(() => [...new Set(sources.flatMap((s) => s.mon.moves.map(String)))], [sources])
   const abilityIds = useMemo(() => [...new Set(sources.map((s) => s.mon.ability).filter(Boolean).map(String))], [sources])
   const moves = useMoveDetailsBatch(moveIds)

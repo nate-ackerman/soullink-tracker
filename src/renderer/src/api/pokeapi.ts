@@ -692,15 +692,11 @@ export interface ResolvedPokemon {
   base: PokemonData
   /** Form the Pokémon will be at the current level cap (or `base` if none / still loading) */
   display: PokemonData
-  /** Base stat total of `display` */
-  bst: number
   /** Generation-correct types of `display` */
   displayTypes: string[]
   /** Generation-correct types of `base` */
   baseTypes: string[]
 }
-
-const bstOf = (d: PokemonData) => d.stats.reduce((sum, s) => sum + s.base_stat, 0)
 
 /**
  * Fetches and resolves every Pokémon in `entries` in one place: base data,
@@ -846,7 +842,6 @@ export function useResolvedPokemon(
       out.set(e.key, {
         base,
         display,
-        bst: bstOf(display),
         displayTypes: getPokemonTypes(display, generation),
         baseTypes: getPokemonTypes(base, generation),
       })

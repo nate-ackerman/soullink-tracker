@@ -16,6 +16,7 @@ import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/
 import { opponentSeen, useLivePlayer } from '../../hooks/useLive'
 import { useLineCaught } from '../../hooks/useLineCaught'
 import { runRoutes, routesForLocation, locationName, gen6LocationsForRoutes } from '../../data/gen4Locations'
+import { statsAsOf } from '../../data/pastStats'
 import { MapPin, Target } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -43,7 +44,9 @@ const baseStatColor = (v: number) => v < 50 ? 'bg-red-400/80' : v < 80 ? 'bg-ora
 
 /** The species' base stats: what anyone can look up, unlike the opponent's actual stats */
 export function BaseStats({ data }: { data: PokemonData }) {
-  const value = (k: string) => data.stats.find((s) => s.stat.name === k)?.base_stat ?? 0
+  const { gen } = useLiveGen()
+  const stats = statsAsOf(data, gen)
+  const value = (k: string) => stats.find((s) => s.stat.name === k)?.base_stat ?? 0
   const total = BASE_STAT_ROWS.reduce((sum, [k]) => sum + value(k), 0)
   return (
     <div className="space-y-0.5">

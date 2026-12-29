@@ -1,6 +1,7 @@
 import type { PokemonData, MoveData } from '../api/pokeapi'
 import type { CatchMeta, StatSpread } from '../types'
 import { natureByName } from '../data/natures'
+import { statsAsOf } from '../data/pastStats'
 
 export type StatKey = keyof StatSpread
 
@@ -13,8 +14,11 @@ const POKEAPI_NAME: Record<StatKey, string> = {
 /** IVs assumed for a Pokémon that hasn't been read from the game: the average of 0–31 */
 export const TYPICAL_IV = 15
 
-export function baseStats(data: PokemonData): StatSpread {
-  const get = (k: StatKey) => data.stats.find((s) => s.stat.name === POKEAPI_NAME[k])?.base_stat ?? 0
+/** The species' base stats in a generation's games (Gen 1's Special counts as both special stats) */
+export function baseStats(data: PokemonData, generation: number): StatSpread {
+  const stats = statsAsOf(data, generation)
+  const find = (name: string) => stats.find((s) => s.stat.name === name)?.base_stat
+  const get = (k: StatKey) => find(POKEAPI_NAME[k]) ?? (k === 'spAttack' || k === 'spDefense' ? find('special') : undefined) ?? 0
   return { hp: get('hp'), attack: get('attack'), defense: get('defense'), spAttack: get('spAttack'), spDefense: get('spDefense'), speed: get('speed') }
 }
 
@@ -36,8 +40,8 @@ export function calcStats(base: StatSpread, level: number, ivs?: Partial<StatSpr
  * A catch's stats at `level` as the species it's shown as: with its real IVs,
  * EVs and nature when it has been read from the game, typical ones otherwise.
  */
-export function catchStats(display: PokemonData, meta: CatchMeta | undefined, level: number): StatSpread {
-  return calcStats(baseStats(display), level, meta?.ivs, meta?.evs, meta?.nature, display.name)
+export function catchStats(display: PokemonData, meta: CatchMeta | undefined, level: number, generation: number): StatSpread {
+  return calcStats(baseStats(display, generation), level, meta?.ivs, meta?.evs, meta?.nature, display.name)
 }
 
 /**

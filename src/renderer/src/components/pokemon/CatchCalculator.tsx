@@ -4,6 +4,7 @@ import { Select } from '../ui/Select'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
 import { ProgressBar } from '../ui/ProgressBar'
 import { useSessionState } from '../../hooks/useSessionState'
+import { baseStats } from '../../utils/stats'
 import type { PokemonData, PokemonSpeciesData } from '../../api/pokeapi'
 import {
   getAvailableBalls, getBallBonus, calculateCatchProbability, calculateAllBalls,
@@ -57,7 +58,7 @@ export function CatchCalculator({ pokemonData, speciesData, generation, gameId, 
   const selectedBallData = availableBalls.find((b) => b.id === activeBallId) ?? availableBalls[0]
 
   const turnCount = Math.max(1, Math.min(99, parseInt(turns) || 1))
-  const baseHp = pokemonData?.stats.find((s) => s.stat.name === 'hp')?.base_stat ?? 45
+  const baseHp = pokemonData ? baseStats(pokemonData, generation).hp : 45
   const maxHp = live ? Math.max(1, live.maxHp) : pokemonData ? Math.floor((2 * baseHp * level) / 100) + level + 10 : 100
   const hpPct = Math.max(1, Math.min(100, parseFloat(hpPercent) || 100))
   const currentHp = live ? Math.max(1, Math.min(maxHp, live.hp)) : Math.max(1, Math.floor((maxHp * hpPct) / 100))

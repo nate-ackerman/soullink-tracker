@@ -52,7 +52,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
   const dead = c.status === 'dead'
   // Not read from the game: what its stats would be at the level cap with average IVs and no EVs
   const estLevel = levelCap ?? c.level
-  const estimated = useMemo(() => (!synced && species && estLevel ? catchStats(species, meta, estLevel) : null), [synced, species, meta, estLevel])
+  const estimated = useMemo(() => (!synced && species && estLevel ? catchStats(species, meta, estLevel, generation) : null), [synced, species, meta, estLevel, generation])
   const possible = useMemo(() => (!synced && species ? getPokemonAbilities(species, generation) : []), [synced, species, generation])
   const linkCls = 'px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2'
 
