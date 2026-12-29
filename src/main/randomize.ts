@@ -1,7 +1,7 @@
 /**
  * randomize.ts — makes a new randomized game for a run, by running the
  * player's own copy of the Universal Pokémon Randomizer (a Java program) on a
- * clean DS game file with their settings file. The clean file is only read.
+ * clean DS or 3DS game file with their settings file. The clean file is only read.
  *
  * Works with FVX, which brings its own Java and can be given a seed, and with
  * ZX (4.2 and newer), which FVX continues.
@@ -13,16 +13,18 @@ import { homedir } from 'os'
 import { basename, dirname, extname, join } from 'path'
 import { promisify } from 'util'
 import { app } from 'electron'
-import type { LaunchConfig } from './launch'
+import { setSaveAside } from './candies'
+import { findRunning } from './emulator'
+import { programPath, type LaunchConfig } from './launch'
 import { replaceMovesIn } from './romEdit'
-import { findSave } from './saveFile'
+import { find3dsUpdate, findSave, is3dsGame } from './saveFile'
 
 export interface RandomizeOptions {
   /** UPR-FVX.jar or PokeRandoZX.jar */
   jar: string
   /** The .rnqs settings file */
   settings: string
-  /** The clean .nds file */
+  /** The clean .nds file (or .3ds, .cci, .cxi, .cia) */
   source: string
   /** The new file's name; left out, the clean game's with the run's added */
   name?: string
@@ -36,7 +38,9 @@ export interface RandomizeOptions {
   seed?: string
   /** Keep the randomizer's log, which says where everything is */
   log: boolean
-  /** How the run's game is launched, if that's set up: a name whose save already exists isn't used */
+  /** 3DS games: move the save all copies of the game share out of the way, so the new one starts from the beginning */
+  newSave?: boolean
+  /** How the run's game is launched, if that's known: where its save is found */
   launch?: LaunchConfig
 }
 
@@ -47,12 +51,16 @@ export interface Randomized {
   seed: string | null
   /** Places Dragon Rage and Sonic Boom were replaced in; null if not asked for, or it couldn't be done */
   replaced: number | null
+  /** Where the save from before was moved to, if it was */
+  oldSave: string | null
   notes: string[]
 }
 
 const run = promisify(execFile)
-/** Far longer than a DS game takes: something is stuck */
-const TIMEOUT_MS = 10 * 60_000
+/** Far longer than a game takes (a 3DS one is up to 2 GB): something is stuck */
+const TIMEOUT_MS = { ds: 10 * 60_000, '3ds': 30 * 60_000 }
+type System = keyof typeof TIMEOUT_MS
+const EXTENSIONS = { ds: ['.nds'], '3ds': ['.3ds', '.cci', '.cxi', '.cia', '.app'] }
 
 export type RandomizerKind = 'fvx' | 'zx'
 
@@ -167,16 +175,16 @@ function javaEnv(): NodeJS.ProcessEnv {
   return { ...process.env, LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' }
 }
 
-function runJar(java: Java, jar: string, args: string[]): Promise<void> {
+function runJar(java: Java, jar: string, args: string[], system: System): Promise<void> {
   return new Promise((resolve, reject) => {
     // Headless: a randomizer that doesn't know these arguments stops, instead of opening its window
-    const child = spawn(java.path, [`-Xmx${java.wide ? 2048 : 1024}M`, '-Djava.awt.headless=true', '-jar', jar, 'cli', ...args], { cwd: dirname(jar), env: javaEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    const child = spawn(java.path, [`-Xmx${system === '3ds' ? 4096 : java.wide ? 2048 : 1024}M`, '-Djava.awt.headless=true', '-jar', jar, 'cli', ...args], { cwd: dirname(jar), env: javaEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     let output = ''
     const keep = (d: Buffer) => { if (output.length < 200_000) output += d.toString() }
     child.stdout.on('data', keep)
     child.stderr.on('data', keep)
     let stuck = false
-    const timer = setTimeout(() => { stuck = true; child.kill('SIGKILL') }, TIMEOUT_MS)
+    const timer = setTimeout(() => { stuck = true; child.kill('SIGKILL') }, TIMEOUT_MS[system])
     // Closing the tracker stops it too
     const exits: NodeJS.EventEmitter = process
     const stop = () => child.kill('SIGKILL')
@@ -200,15 +208,15 @@ export function asFileName(text: string): string {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? `${name} game` : name
 }
 
-/** The name asked for, or "Black 2 - Our run.nds"; numbered if there's a game by that name, or a save the new game would pick up */
-function newGamePath(o: RandomizeOptions, source: string, folder: string): string {
-  const name = asFileName((o.name ?? '').trim().replace(/\.nds$/i, '')) || `${basename(source, extname(source))} - ${asFileName(o.runName).slice(0, 60).trim() || 'randomized'}`
+/** The name asked for, or "Black 2 - Our run.nds"; numbered if there's a game by that name, or (DS) a save the new game would pick up */
+function newGamePath(o: RandomizeOptions, source: string, folder: string, ext: string): string {
+  const name = asFileName((o.name ?? '').trim().replace(/\.(nds|3ds|cci|cxi|cia)$/i, '')) || `${basename(source, extname(source))} - ${asFileName(o.runName).slice(0, 60).trim() || 'randomized'}`
   const base = join(folder, name)
   for (let n = 1; ; n++) {
-    const game = `${base}${n > 1 ? ` (${n})` : ''}.nds`
+    const game = `${base}${n > 1 ? ` (${n})` : ''}${ext}`
     if (existsSync(game) || existsSync(`${game}.log`)) continue
     let save: string | null = null
-    try { save = o.launch ? findSave({ ...o.launch, game, save: undefined }, o.gameId) : null } catch { /* can't be looked for: not a reason to stop */ }
+    try { save = o.launch && ext === '.nds' ? findSave({ ...o.launch, game, save: undefined }, o.gameId) : null } catch { /* can't be looked for: not a reason to stop */ }
     if (!save) return game
   }
 }
@@ -220,7 +228,8 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
   if (!isFile(jar)) throw new Error(`Couldn't find the randomizer at ${o.jar}`)
   if (!isFile(settings)) throw new Error(`Couldn't find the settings file at ${o.settings}`)
   if (!isFile(source)) throw new Error(`Couldn't find the clean game file at ${o.source}`)
-  if (extname(source).toLowerCase() !== '.nds') throw new Error('The clean game has to be a .nds file. If yours is in a zip, unpack it first.')
+  const system: System = is3dsGame(o.gameId) ? '3ds' : 'ds'
+  if (!EXTENSIONS[system].includes(extname(source).toLowerCase())) throw new Error(`The clean game has to be ${system === 'ds' ? 'a .nds' : 'a .3ds, .cci, .cxi or .cia'} file. If yours is in a zip, unpack it first.`)
   const folder = o.folder?.trim() || dirname(source)
   if (!isFolder(folder)) throw new Error(`Couldn't find the folder to save in at ${folder}`)
   const kind = randomizerKind(jar)
@@ -228,22 +237,29 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
   const asked = o.seed?.trim()
   if (asked && kind !== 'fvx') throw new Error('This randomizer can\'t be given a seed. FVX can.')
   if (asked && !/^-?\d{1,18}$/.test(asked)) throw new Error('A seed is a whole number of up to 18 digits.')
+  const emulator = o.launch && programPath(o.launch.emulator.trim())
+  const moveSave = system === '3ds' && !!o.newSave
+  if (moveSave && emulator && (await findRunning(emulator)).length) throw new Error('Close the emulator first: the old save can only be moved while the game isn\'t open.')
   if (busy) throw new Error('A game is already being randomized.')
   busy = true
-  const temp = join(folder, 'tracker-randomizing.nds')
+  // What the randomizer writes; for 3DS, the game without the card around it
+  const ext = system === '3ds' ? '.cxi' : '.nds'
+  const temp = join(folder, `tracker-randomizing${ext}`)
   const tempLog = `${temp}.log`
   const clean = () => { for (const f of [temp, tempLog]) rmSync(f, { force: true }) }
   try {
     try { clean(); writeFileSync(temp, '') } catch (err) {
       throw new Error((err as NodeJS.ErrnoException).code === 'ENOSPC' ? 'There isn\'t enough space on the disk for the new game.' : CANT_SAVE)
     }
-    const javas = await findJavas(jar)
-    if (!javas.length) throw new Error(noJava(kind, jar))
+    const found = await findJavas(jar)
+    if (!found.length) throw new Error(noJava(kind, jar))
+    const javas = system === '3ds' ? found.filter((j) => j.wide) : found
+    if (!javas.length) throw new Error('3DS games need a 64-bit Java, and the one on this computer is 32-bit. Install the 64-bit one from adoptium.net, then try again.')
     const seed = kind === 'fvx' ? asked || String(randomBytes(6).readUIntBE(0, 6)) : null
     const args = ['-s', settings, '-i', source, '-o', temp, '-l', ...(seed ? ['-z', seed] : [])]
     for (const [i, java] of javas.entries()) {
       clean()
-      try { await runJar(java, jar, args); break } catch (err) {
+      try { await runJar(java, jar, args, system); break } catch (err) {
         if (!(err instanceof OldJava)) throw err
         if (i === javas.length - 1) throw kind === 'fvx' ? new Error(noJava(kind, jar)) : err
       }
@@ -266,11 +282,24 @@ export async function randomize(o: RandomizeOptions): Promise<Randomized> {
         throw new Error(`The game was randomized, but Dragon Rage and Sonic Boom couldn't be replaced in it, so it wasn't kept: ${(err as Error).message} You can turn that off and try again.`)
       }
     }
-    const game = newGamePath(o, source, folder)
+    const game = newGamePath(o, source, folder, ext)
     renameSync(temp, game)
     let log: string | null = null
     if (o.log && isFile(tempLog)) { log = `${game}.log`; renameSync(tempLog, log) }
-    return { game, log, seed, replaced, notes }
+    let oldSave: string | null = null
+    if (system === '3ds') {
+      if (moveSave) {
+        const byHand = 'If the new game opens an old save, erase it at the title screen: hold Up, X and B.'
+        try {
+          if (!o.launch) notes.push(byHand)
+          else if (emulator && (await findRunning(emulator)).length) notes.push(`The emulator was opened in the meantime, so the old save wasn't moved. ${byHand}`)
+          else oldSave = setSaveAside({ ...o.launch, game }, o.gameId)
+        } catch (err) { notes.push(`The old save couldn't be moved (${(err as Error).message}). ${byHand}`) }
+      }
+      const update = o.launch && find3dsUpdate({ ...o.launch, game }, o.gameId)
+      if (update) notes.push(`An official update for this game is installed in the emulator. It goes on top of the randomized game, so it can undo parts of it (such as TMs) or crash it. To remove it, close the emulator and delete this folder: ${update}`)
+    }
+    return { game, log, seed, replaced, oldSave, notes }
   } finally {
     busy = false
     try { clean() } catch { /* in use: it's replaced next time */ }

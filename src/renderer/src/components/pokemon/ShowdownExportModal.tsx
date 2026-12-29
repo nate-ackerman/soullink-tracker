@@ -4,6 +4,7 @@ import { Check, Copy, ExternalLink, Link2, AlertTriangle } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { useAppStore } from '../../store/appStore'
+import { liveSupported } from '../../data/games'
 import { useLivePlayer } from '../../hooks/useLive'
 import { getPokemonAbilities, type ResolvedPokemon } from '../../api/pokeapi'
 import { recentLevelUpMovesFor } from '../../utils/moveUtils'
@@ -131,7 +132,7 @@ export function ShowdownExportModal({ open, onClose, players, partySlots, catchB
             <span>
               Not read from the game: {filledIn.join(', ')}. {filledIn.length === 1 ? 'It has' : 'They have'} the level cap
               {levelCap ? ` (Lv. ${levelCap})` : ''}, the latest level-up moves and the first ability, with no item, nature, IVs or EVs.
-              Connect the game on the Live Game page to export {filledIn.length === 1 ? 'it' : 'them'} exactly.
+              {liveSupported(activeRun) && `Connect the game on the Live Game page to export ${filledIn.length === 1 ? 'it' : 'them'} exactly.`}
             </span>
           </p>
         )}

@@ -68,7 +68,7 @@ const api = {
   },
   live: {
     getState: () => ipcRenderer.invoke('live:getState'),
-    start: (host?: string, port?: number, system?: 'ds' | '3ds') => ipcRenderer.invoke('live:start', host, port, system),
+    start: (host?: string, port?: number, system?: 'ds' | '3ds', gameFile?: string) => ipcRenderer.invoke('live:start', host, port, system, gameFile),
     stop: () => ipcRenderer.invoke('live:stop'),
     forget: () => ipcRenderer.invoke('live:forget'),
     rescan: () => ipcRenderer.invoke('live:rescan'),
@@ -106,7 +106,7 @@ const api = {
     replaceMoves: (config: { emulator: string; core?: string; game: string }) => ipcRenderer.invoke('game:replaceMoves', config),
     randomizerDownload: () => ipcRenderer.invoke('game:randomizerDownload'),
     randomizerKind: (jar: string) => ipcRenderer.invoke('game:randomizerKind', jar),
-    randomize: (options: { jar: string; settings: string; source: string; name?: string; folder?: string; runName: string; gameId: string; replaceMoves: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }) => ipcRenderer.invoke('game:randomize', options)
+    randomize: (options: { jar: string; settings: string; source: string; name?: string; folder?: string; runName: string; gameId: string; replaceMoves: boolean; newSave?: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }) => ipcRenderer.invoke('game:randomize', options)
   }
 }
 

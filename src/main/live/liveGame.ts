@@ -2,9 +2,10 @@ import { LATE_CATCHES, putEnd, startWait, stepWait, type WildWait } from './wild
 import { RetroArchClient, RetroArchError } from './retroarch'
 import { decodeMon, GEN4, GEN5, type DecodedMon, type PkmFormat } from './pk4'
 import { gen4BattleReader, type BattleMon, type BattleScan, type BattleReader, type BattleRead } from './battle'
-import { Gen5BattleReader } from './battle5'
-import { detectGame, formatFor, isB2W2, type GameInfo } from './games'
-import { findMapTable, pointerWindows, fieldsMatching, fieldGives, locationOf, DEFAULT_LOCATION_FIELDS, type MapTable, type PointerWindow, type LocationField } from './location'
+import { Gen5BattleReader, ZONE_AT } from './battle5'
+import { detectGame, formatFor, isB2W2, isBW, isJohto, type GameInfo } from './games'
+import { zonePlaces } from '../romZones'
+import { findMapTable, pointerWindows, fieldsMatching, fieldGives, locationOf, DEFAULT_LOCATION_FIELDS, JOHTO_LOCATION_FIELDS, MAX_LOCATION_JOHTO, type MapTable, type PointerWindow, type LocationField } from './location'
 
 /**
  * Live game reader: Gen 4 (Platinum, Diamond, Pearl) and Gen 5 (Black 2,
@@ -112,10 +113,14 @@ export interface LocationLearning {
   mapTable: boolean | null
 }
 
+interface LearnedFields { fields: LocationField[]; catches: number }
+
 /** Persists what was learned about the location field between sessions */
-export interface Learned {
-  fields: LocationField[]
-  catches: number
+export interface Learned extends LearnedFields {
+  /** The same for HeartGold / SoulSilver (`fields` is for the other Gen 4 games) */
+  johto?: LearnedFields
+  /** Black / White: each zone's place, from the game file, and where in a battle's settings the zone may be, by the catches so far */
+  zones?: { places: number[]; at: number[]; catches: number }
   /** Addresses where battles were found, newest first */
   battleArrays?: number[]
 }
@@ -195,11 +200,15 @@ export class LiveGameService {
   private format: PkmFormat = GEN4
   private battleReader: BattleReader = gen4BattleReader
   private gen5Reader = new Gen5BattleReader()
-  private learned: { fields: LocationField[]; catches: number } = { fields: [...DEFAULT_LOCATION_FIELDS], catches: 0 }
+  private learnedSinnoh: LearnedFields = { fields: [...DEFAULT_LOCATION_FIELDS], catches: 0 }
+  private learnedJohto: LearnedFields = { fields: [...JOHTO_LOCATION_FIELDS], catches: 0 }
+  private zones: NonNullable<Learned['zones']> = { places: [], at: [], catches: 0 }
+  /** The run's game file, if it's set up */
+  private gameFile: string | null = null
   private mapTable: MapTable | null = null
   private mapTableSearched = false
   /** Recent battles: the opponent's Pokémon and the structures pointing to its party */
-  private battleSnapshots: { pids: number[]; windows: PointerWindow[] }[] = []
+  private battleSnapshots: { pids: number[]; windows: PointerWindow[]; settings?: Uint8Array }[] = []
   /** Caught Pokémon already learned from */
   private learnedFrom = new Set<number>()
   private lastLearnNote = ''
@@ -228,10 +237,18 @@ export class LiveGameService {
     const saved = store?.load()
     this.battleHints = (saved?.battleArrays ?? []).filter((a) => Number.isInteger(a)).slice(0, BATTLE_HINTS)
     if (saved?.fields.length) {
-      this.learned = { fields: saved.fields, catches: saved.catches }
+      this.learnedSinnoh = { fields: saved.fields, catches: saved.catches }
       this.state = { ...this.state, locationLearning: { catches: saved.catches, fields: saved.fields.length, mapTable: null } }
     }
+    if (saved?.johto?.fields.length) this.learnedJohto = saved.johto
+    if (saved?.zones?.places.length) this.zones = saved.zones
   }
+
+  /** What was learned for the game running */
+  private get learned(): LearnedFields { return isJohto(this.state.game) ? this.learnedJohto : this.learnedSinnoh }
+  private set learned(v: LearnedFields) { if (isJohto(this.state.game)) this.learnedJohto = v; else this.learnedSinnoh = v }
+  /** The highest location in the game running (Gen 4) */
+  private get maxLocation(): number { return isJohto(this.state.game) ? MAX_LOCATION_JOHTO : 125 }
 
   getState(): LiveState { return this.state }
 
@@ -243,8 +260,9 @@ export class LiveGameService {
     this.emit(this.state)
   }
 
-  start(host = '127.0.0.1', port = 55355): void {
+  start(host = '127.0.0.1', port = 55355, gameFile?: string): void {
     this.stop()
+    this.gameFile = gameFile ?? null
     this.client = new RetroArchClient(host, port)
     this.update({ status: 'connecting', message: null, host, port, version: null, partyAddress: null, candidates: [], party: [], updatedAt: null })
     this.lastBattleScan = null
@@ -302,6 +320,7 @@ export class LiveGameService {
       `battle kind: ${s.battle?.kind ?? '-'}  location: ${s.battle?.location ?? '-'}  your OT: ${this.playerOt() ?? '-'}`,
       `map table: ${this.mapTable ? `0x${this.mapTable.address.toString(16)} × ${this.mapTable.length}, name at +${this.mapTable.labelOffset}` : this.mapTableSearched ? 'not found' : 'not searched yet'}`,
       `location learning: ${this.learned.catches} catches, ${this.learned.fields.length} fields [${this.learned.fields.slice(0, 12).join('  ')}]  ${this.lastLearnNote}`,
+      `zones: ${this.zones.places.length} at [${this.zones.at.map((o) => '0x' + o.toString(16)).join(' ')}] after ${this.zones.catches} catches`,
       `last battle structures: ${this.battleSnapshots.at(-1)?.windows.map((w) => `0x${w.address.toString(16)} (${w.shape || 'no other parties'})`).join('  ') ?? '-'}`,
       `opponent party: ${s.battle?.opponentParty?.map((m) => `${m.species} lv${m.level} hp${m.hp}/${m.maxHp} ot${m.otId}:${m.otSecretId} met${m.metLocation}`).join(' | ') ?? '-'}`,
     ]
@@ -394,7 +413,18 @@ export class LiveGameService {
       this.resetBattle()
     }
     this.battleReader = format.gen === 5 ? this.gen5Reader : gen4BattleReader
-    if (this.state.game?.code !== game?.code) this.update({ game })
+    if (this.state.game?.code !== game?.code) {
+      this.update({ game })
+      this.battleSnapshots = []
+      this.mapTable = null
+      // (HeartGold / SoulSilver's list of maps isn't laid out as findMapTable looks for)
+      this.mapTableSearched = isJohto(game)
+    }
+    if (isBW(game) && !this.zones.places.length && this.gameFile) {
+      this.zones = { ...this.zones, places: zonePlaces(this.gameFile) ?? [] }
+      if (this.zones.places.length) this.persist()
+    }
+    this.showLearning()
     return candidates
   }
 
@@ -438,21 +468,51 @@ export class LiveGameService {
    * is where that battle was, so keep only the fields that held it.
    */
   private learnFromCatch(mon: DecodedMon): void {
-    if (this.learnedFrom.has(mon.pid) || this.format.gen !== 4) return
+    if (this.learnedFrom.has(mon.pid)) return
     const snap = this.battleSnapshots.find((s) => s.pids.includes(mon.pid))
     if (!snap) return
     this.learnedFrom.add(mon.pid)
-    if (mon.metLocation < 1 || mon.metLocation > 125) { this.lastLearnNote = `catch ${mon.species}: met location ${mon.metLocation} out of range`; return }
-    const matching = fieldsMatching(snap.windows, mon.metLocation, this.mapTable)
+    if (this.format.gen !== 4) { if (snap.settings) this.learnZone(mon, snap.settings); return }
+    if (mon.metLocation < 1 || mon.metLocation > this.maxLocation) { this.lastLearnNote = `catch ${mon.species}: met location ${mon.metLocation} out of range`; return }
+    const matching = fieldsMatching(snap.windows, mon.metLocation, this.mapTable, this.maxLocation)
     if (matching.length === 0) { this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: no field matched`; return }
     const prev = this.learned.fields
-    let fields = prev.length ? prev.filter((f) => fieldGives(f, snap.windows, mon.metLocation, this.mapTable)) : matching
+    let fields = prev.length ? prev.filter((f) => fieldGives(f, snap.windows, mon.metLocation, this.mapTable, this.maxLocation)) : matching
     let catches = this.learned.catches + 1
     if (fields.length === 0) { fields = matching; catches = 1 }  // what we had was wrong: start again from this catch
     this.learned = { fields, catches }
     this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: ${matching.length} matched, ${fields.length} left`
     this.persist()
-    this.update({ locationLearning: { ...this.state.locationLearning, catches, fields: fields.length } })
+    this.showLearning()
+  }
+
+  /** Black / White: keep the places in the battle's settings whose zone is where the Pokémon was caught */
+  private learnZone(mon: DecodedMon, settings: Uint8Array): void {
+    const { places, at: before, catches } = this.zones
+    if (!places.length || !places.includes(mon.metLocation)) return
+    const matching: number[] = []
+    for (let o = 8; o + 2 <= settings.length; o += 2) if (places[settings[o] | (settings[o + 1] << 8)] === mon.metLocation) matching.push(o)
+    const kept = before.filter((o) => matching.includes(o))
+    this.zones = { places, ...(kept.length ? { at: kept, catches: catches + 1 } : { at: matching, catches: matching.length ? 1 : 0 }) }
+    this.lastLearnNote = `catch ${mon.species} at ${mon.metLocation}: zone at ${matching.join(' ') || 'none'}`
+    this.persist()
+    this.showLearning()
+  }
+
+  /**
+   * Where the settings have the zone in Black / White. It should be where the
+   * sequels have it, which one catch confirms; anywhere else takes two.
+   */
+  private zoneAt(): number | null {
+    const { at, catches } = this.zones
+    return at.includes(ZONE_AT) ? ZONE_AT : at.length === 1 && catches > 1 ? at[0] : null
+  }
+
+  private showLearning(): void {
+    const learning = isBW(this.state.game)
+      ? { catches: this.zones.catches, fields: this.zoneAt() === null ? 0 : 1, mapTable: this.zones.places.length > 0 }
+      : { catches: this.learned.catches, fields: this.learned.fields.length, mapTable: this.mapTable ? true : this.mapTableSearched ? false : null }
+    this.update({ locationLearning: learning })
   }
 
   /**
@@ -524,7 +584,7 @@ export class LiveGameService {
   }
 
   private persist(): void {
-    this.store?.save({ ...this.learned, battleArrays: this.battleHints })
+    this.store?.save({ ...this.learnedSinnoh, johto: this.learnedJohto, zones: this.zones, battleArrays: this.battleHints })
   }
 
   /** A battle that has started where one was found before (a few small reads), if any */
@@ -538,9 +598,15 @@ export class LiveGameService {
     return i < 0 ? null : { ...results[i]!, address: hints[i] }
   }
 
-  /** Gen 5 knows the location from its zone table only in Black 2 / White 2 */
-  private readLocation(location: number | null | undefined): number | null {
-    return location != null && isB2W2(this.state.game) ? location : null
+  /** Gen 5: where a battle is, from its zone. The reader knows Black 2 / White 2's zones; Black / White's come from the game file */
+  private readLocation({ battlers, location, settings }: BattleRead): number | null {
+    if (isB2W2(this.state.game)) return location ?? null
+    if (!settings || !isBW(this.state.game)) return null
+    // Kept, to learn from if this Pokémon is caught
+    const pids = battlers.filter((b) => b.side === 'opponent').map((b) => b.pid)
+    if (!this.battleSnapshots.some((s) => s.pids.some((p) => pids.includes(p)))) this.battleSnapshots = [...this.battleSnapshots, { pids, windows: [], settings }].slice(-6)
+    const at = this.zoneAt()
+    return at === null ? null : this.zones.places[settings[at] | (settings[at + 1] << 8)] || null
   }
 
   private async checkBattle(client: RetroArchClient, token: number): Promise<void> {
@@ -569,7 +635,7 @@ export class LiveGameService {
       for (const b of battlers) if (playerPids.has(b.pid)) this.noteHp(b.pid, b.species, b.hp, 'battle')
       if (res.opponentParty !== undefined) {
         const opponentParty = res.opponentParty
-        this.update({ battle: { arrayAddress, battlers, opponentParty, kind: res.kind ?? this.battleKind(opponentParty), location: this.readLocation(res.location) } })
+        this.update({ battle: { arrayAddress, battlers, opponentParty, kind: res.kind ?? this.battleKind(opponentParty), location: this.readLocation(res) } })
         return
       }
       let opponentParty = this.state.battle?.opponentParty ?? null
@@ -599,7 +665,7 @@ export class LiveGameService {
     if (hit.opponentParty !== undefined) {
       // Gen 5: the battle itself says everything
       this.detailSearches = 0
-      this.update({ battle: { arrayAddress: hit.address, battlers: hit.battlers, opponentParty: hit.opponentParty, kind: hit.kind ?? this.battleKind(hit.opponentParty), location: this.readLocation(hit.location) } })
+      this.update({ battle: { arrayAddress: hit.address, battlers: hit.battlers, opponentParty: hit.opponentParty, kind: hit.kind ?? this.battleKind(hit.opponentParty), location: this.readLocation(hit) } })
       return
     }
     // Gen 4: show it now, and fill in the opponent's team, the kind of battle
@@ -652,7 +718,7 @@ export class LiveGameService {
       // Gen 5: the battle itself says who, what kind and where
       this.opponentPartyAddress = null
       const opponentParty = scan.opponentParty
-      this.update({ battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: scan.kind ?? this.battleKind(opponentParty), location: this.readLocation(scan.location) } })
+      this.update({ battle: { arrayAddress: scan.arrayAddress, battlers: scan.battlers, opponentParty, kind: scan.kind ?? this.battleKind(opponentParty), location: this.readLocation(scan) } })
       return true
     }
 
@@ -665,13 +731,13 @@ export class LiveGameService {
     if (!this.mapTableSearched) {
       this.mapTableSearched = true
       this.mapTable = findMapTable(ram, MAIN_RAM)
-      this.update({ locationLearning: { ...this.state.locationLearning, mapTable: !!this.mapTable } })
+      this.showLearning()
     }
     const opponentPids = scan.battlers.filter((b) => b.side === 'opponent').map((b) => b.pid)
     const oppParties = scan.otherParties.filter((p) => p.pids.some((pid) => opponentPids.includes(pid))).map((p) => p.address)
     const windows = pointerWindows(ram, MAIN_RAM, oppParties, parties.map((p) => p.address))
     this.battleSnapshots = [...this.battleSnapshots, { pids: opponentPids, windows }].slice(-6)
-    const location = this.learned.fields.length ? locationOf(this.learned.fields, windows, this.mapTable) : null
+    const location = this.learned.fields.length ? locationOf(this.learned.fields, windows, this.mapTable, this.maxLocation) : null
 
     // (when filling in details, the battlers read since are newer)
     const battlers = (follow !== null && this.state.battle?.battlers) || scan.battlers

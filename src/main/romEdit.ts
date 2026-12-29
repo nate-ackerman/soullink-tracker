@@ -1,18 +1,22 @@
 /**
  * romEdit.ts — the "Replace Dragon Rage and Sonic Boom" button: changes the
- * run's DS game file, under the same name so its save and launch setup still
- * fit, and keeps the original beside it.
+ * run's DS or 3DS game file, under the same name so its save and launch setup
+ * still fit, and keeps the original beside it.
  */
-import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'fs'
+import { closeSync, constants, existsSync, fsyncSync, openSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'fs'
+import { copyFile } from 'fs/promises'
 import { basename, dirname, extname, join } from 'path'
 import { findRunning } from './emulator'
 import { programPath, type LaunchConfig } from './launch'
-import { planMovesIn, type MoveChange, type RomPlan } from './romMoves'
+import type { MoveChange, RomPlan } from './romMoves'
+import { planMovesIn } from './romMoves6'
 
 function gameFile(config: LaunchConfig): string {
   const game = config.game.trim()
   if (!existsSync(game) || !statSync(game).isFile()) throw new Error(`Couldn't find the game file at ${config.game}`)
-  if (extname(game).toLowerCase() !== '.nds') throw new Error('This works on .nds game files. If yours is in a zip, unpack it first.')
+  const ext = extname(game).toLowerCase()
+  if (ext === '.cia') throw new Error('This can\'t change .cia files. It works on .nds, .3ds, .cci and .cxi files.')
+  if (!['.nds', '.3ds', '.cci', '.cxi', '.app'].includes(ext)) throw new Error('This works on .nds, .3ds, .cci and .cxi game files. If yours is in a zip, unpack it first.')
   return realpathSync(game)
 }
 
@@ -55,7 +59,8 @@ export async function replaceMoves(config: LaunchConfig): Promise<{ backup: stri
   const backup = backupName(game)
   let count: number
   try {
-    copyFileSync(game, temp)
+    // A 3DS game is a gigabyte or two; where the disk can, the copy shares its space
+    await copyFile(game, temp, constants.COPYFILE_FICLONE)
     count = replaceMovesIn(temp).changes.length
     renameSync(game, backup)
     try { renameSync(temp, game) } catch (err) { renameSync(backup, game); throw err }

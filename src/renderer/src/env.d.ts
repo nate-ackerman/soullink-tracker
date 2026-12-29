@@ -72,8 +72,8 @@ interface API {
   }
   live: {
     getState(): Promise<LiveState>
-    /** system: 'ds' reads RetroArch (default), '3ds' reads Citra / Azahar */
-    start(host?: string, port?: number, system?: 'ds' | '3ds'): Promise<void>
+    /** system: 'ds' reads RetroArch (default), '3ds' reads Citra / Azahar. gameFile: Black / White's list of places is read from it */
+    start(host?: string, port?: number, system?: 'ds' | '3ds', gameFile?: string): Promise<void>
     stop(): Promise<void>
     /** Drops the faints and wild battles seen so far */
     forget(): Promise<void>
@@ -117,8 +117,8 @@ interface API {
     randomizerDownload(): Promise<{ version: string; url: string }>
     /** Which randomizer a .jar is; null if it can't be run from here */
     randomizerKind(jar: string): Promise<'fvx' | 'zx' | null>
-    /** Makes a new randomized DS game beside the clean one, with the player's own randomizer; rejects with a message to show */
-    randomize(options: { jar: string; settings: string; source: string; name?: string; folder?: string; runName: string; gameId: string; replaceMoves: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
+    /** Makes a new randomized DS or 3DS game beside the clean one, with the player's own randomizer; rejects with a message to show */
+    randomize(options: { jar: string; settings: string; source: string; name?: string; folder?: string; runName: string; gameId: string; replaceMoves: boolean; newSave?: boolean; seed?: string; log: boolean; launch?: { emulator: string; core?: string; game: string } }): Promise<Randomized>
   }
 }
 
@@ -140,6 +140,8 @@ export interface Randomized {
   seed: string | null
   /** Places Dragon Rage and Sonic Boom were replaced in; null if not asked for */
   replaced: number | null
+  /** 3DS: where the save all copies of the game share was moved to, if there was one */
+  oldSave: string | null
   notes: string[]
 }
 

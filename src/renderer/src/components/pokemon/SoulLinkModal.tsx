@@ -9,6 +9,7 @@ import { MoveLink } from './MoveDetailModal'
 import { AbilityLink, abilityLabel, useAbility } from './AbilityDetailModal'
 import { StatGrid, NatureLine } from './StatBars'
 import { useAppStore } from '../../store/appStore'
+import { liveSupported } from '../../data/games'
 import { useCatchEvolution, useCatchMeta } from '../../hooks/useCatchEvolution'
 import { usePokemonById, useMoveDetailsBatch, getPokemonTypes, getVersionGroups, getPokemonAbilities } from '../../api/pokeapi'
 import { runRoutes } from '../../data/gen4Locations'
@@ -51,7 +52,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
   const dead = c.status === 'dead'
   // Not read from the game: what its stats would be at the level cap with average IVs and no EVs
   const estLevel = levelCap ?? c.level
-  const estimated = useMemo(() => (!synced && species && estLevel ? catchStats(species, meta, estLevel) : null), [synced, species, meta, estLevel])
+  const estimated = useMemo(() => (!synced && species && estLevel ? catchStats(species, meta, estLevel, generation) : null), [synced, species, meta, estLevel, generation])
   const possible = useMemo(() => (!synced && species ? getPokemonAbilities(species, generation) : []), [synced, species, generation])
   const linkCls = 'px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2'
 
@@ -127,7 +128,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
           {estimated && <StatGrid stats={estimated} top={statTop} estimated />}
           <p className="text-[10px] text-text-muted">
             Not read from the game yet{estimated ? `, so these stats are estimated at Lv. ${estLevel} with average IVs` : ''}.
-            {' '}To sync it, put it in {player ? `${player.name}'s` : 'its player\'s'} party while the Live Game page is connected.
+            {liveSupported(activeRun) && ` To sync it, put it in ${player ? `${player.name}'s` : 'its player\'s'} party while the Live Game page is connected.`}
           </p>
         </div>
       )}

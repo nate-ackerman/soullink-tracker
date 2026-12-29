@@ -18,7 +18,7 @@ import { useResolvedPokemon } from '../api/pokeapi'
 import type { ResolvedPokemon } from '../api/pokeapi'
 import { formatPokemonName } from '../utils/cn'
 import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
-import { getGameById } from '../data/games'
+import { getGameById, liveSupported } from '../data/games'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
 import { SoulLinkModal } from '../components/pokemon/SoulLinkModal'
 import { ShowdownExportModal } from '../components/pokemon/ShowdownExportModal'
@@ -824,6 +824,7 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
   const updatedChart = useUpdatedTypeChart()
   const [applying, setApplying] = useState(false)
   const optimisticAddLink = useAppStore((s) => s.optimisticAddLink)
+  const canSync = useAppStore((s) => liveSupported(s.activeRun))
   const api = useApi()
 
   // Links not yet in party — candidates to add
@@ -1028,7 +1029,9 @@ function BestCombosSection({ activeLinks, inPartyLinks, runId, onAdded, maxShare
         {' '}past its evolution level). One already past Lv. {scoreLevel} counts at its real level. <b className="text-text-secondary">Hits</b>: how many types a player's party has a super-effective move against.
         {' '}{fromGame.n > 0
           ? `${fromGame.n} of ${fromGame.of} Pokémon were read from the game, so they use their real IVs, EVs, nature and moves; the rest assume typical IVs and their latest level-up moves.`
-          : 'Pokémon read from the game on the Live Game page use their real IVs, EVs, nature and moves; until then, typical IVs and their latest level-up moves are assumed.'}
+          : canSync
+            ? 'Pokémon read from the game on the Live Game page use their real IVs, EVs, nature and moves; until then, typical IVs and their latest level-up moves are assumed.'
+            : 'Typical IVs and their latest level-up moves are assumed.'}
       </p>
       {search?.pruned && (
         <p className="text-[11px] text-text-muted">

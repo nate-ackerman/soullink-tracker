@@ -116,6 +116,8 @@ export interface BattleScan {
   opponentParty?: DecodedMon[] | null
   kind?: 'wild' | 'trainer' | null
   location?: number | null
+  /** Gen 5: the start of the battle's settings, which has the zone it's in */
+  settings?: Uint8Array | null
   /** Notes for the debug dump */
   debug?: string[]
 }
@@ -129,6 +131,8 @@ export interface BattleRead {
   opponentParty?: DecodedMon[] | null
   kind?: 'wild' | 'trainer' | null
   location?: number | null
+  /** Gen 5: the start of the battle's settings, which has the zone it's in */
+  settings?: Uint8Array | null
 }
 
 /** Finds and follows battles for one game's layout */

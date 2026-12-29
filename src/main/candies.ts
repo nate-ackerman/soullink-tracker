@@ -3,8 +3,8 @@
  * candies in the save file and opens the game again. The save as it was is
  * kept in the tracker's save-backups folder.
  */
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
-import { basename, extname, join } from 'path'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { basename, dirname, extname, join } from 'path'
 import { app } from 'electron'
 import { closeEmulator } from './emulator'
 import { launchGame, programPath, type LaunchConfig } from './launch'
@@ -35,13 +35,36 @@ export function saveStatus(config: LaunchConfig, gameId: string): SaveStatus {
   return last.status
 }
 
-function backUp(path: string, config: LaunchConfig): string {
+/** A place for a copy of a save */
+function backupPlace(name: string, ext = ''): string {
   const dir = join(app.getPath('userData'), 'save-backups')
   mkdirSync(dir, { recursive: true })
-  const game = basename(config.game.trim(), extname(config.game.trim()))
-  const file = join(dir, `${game} ${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}${extname(path)}`)
+  return join(dir, `${name} ${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}${ext}`)
+}
+
+function backUp(path: string, config: LaunchConfig): string {
+  const game = config.game.trim()
+  const file = backupPlace(basename(game, extname(game)), extname(path))
   copyFileSync(path, file)
   return file
+}
+
+/**
+ * Every copy of a 3DS game uses the same save, so a new one would open the
+ * last run's: moves that save, with everything in its folder, to the backups,
+ * as if the game had never been played. Resolves to where it is now, or null
+ * if there wasn't one. The emulator must be closed.
+ */
+export function setSaveAside(config: LaunchConfig, gameId: string): string | null {
+  const save = findSave({ ...config, save: undefined }, gameId)
+  if (!save) return null
+  const folder = dirname(save)
+  const place = backupPlace(`${gameId} save`)
+  const parts = [folder, `${folder}.metadata`].filter((p) => existsSync(p))
+  for (const p of parts) cpSync(p, join(place, basename(p)), { recursive: true })
+  if (!readFileSync(join(place, basename(folder), basename(save))).equals(readFileSync(save))) throw new Error('The old save couldn\'t be copied.')
+  for (const p of parts) rmSync(p, { recursive: true, force: true })
+  return place
 }
 
 /** Writes beside the file and swaps it in, so a failure can't leave half a save */

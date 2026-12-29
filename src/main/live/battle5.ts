@@ -4,7 +4,7 @@ import type { PartyCandidate } from './liveGame'
 import { B2W2_ZONE_PLACES } from './b2w2Zones'
 
 /**
- * Black 2 / White 2 battles, read through the game's own structures as the
+ * Gen 5 battles (Black / White's work the same way), read through the game's own structures as the
  * pokebw2 decompilation lays them out:
  *
  *   BattleMainModule (heap, one per battle)
@@ -39,7 +39,9 @@ const PARTY_BYTES = 0x1c
 const FOR_SERVER = 0xe4
 const MON_BYTES = 0x1f8
 const PKM_BYTES = GEN5.partyMonSize
-const SETUP_BYTES = 0x14
+const SETUP_BYTES = 0x40
+/** Where the settings have the zone (known from Black 2 / White 2) */
+export const ZONE_AT = 0x12
 
 const OFF = {
   src: 0x00,
@@ -145,17 +147,17 @@ export function decodeBattleMon5(b: Uint8Array, o = 0): MonFields | null {
 interface SetupInfo {
   battleType: number
   style: number
-  zone: number
+  bytes: Uint8Array
 }
 
-/** Location (met-location ID) of a zone, or null */
+/** Black 2 / White 2: location (met-location ID) of a zone, or null */
 export function placeOfZone(zone: number): number | null {
   const place = B2W2_ZONE_PLACES[zone]
   return place ? place : null
 }
 
 /**
- * Reads Black 2 / White 2 battles. Everything is read afresh each time: the
+ * Reads Gen 5 battles. Everything is read afresh each time: the
  * game puts every battle at the same heap addresses, so nothing found at an
  * address can be assumed to belong to the same battle later.
  */
@@ -195,6 +197,7 @@ export class Gen5BattleReader implements BattleReader {
       opponentParty: best?.result.opponentParty ?? null,
       kind: best?.result.kind ?? null,
       location: best?.result.location ?? null,
+      settings: best?.result.settings ?? null,
       debug,
     }
   }
@@ -254,7 +257,8 @@ export class Gen5BattleReader implements BattleReader {
       battlers,
       opponentParty,
       kind: !setup ? null : setup.battleType === 0 ? 'wild' : 'trainer',
-      location: setup ? placeOfZone(setup.zone) : null,
+      location: setup ? placeOfZone(u16(setup.bytes, ZONE_AT)) : null,
+      settings: setup?.bytes ?? null,
     }
   }
 
@@ -264,7 +268,7 @@ export class Gen5BattleReader implements BattleReader {
     const b = await read(ptr, SETUP_BYTES)
     const battleType = u32(b, 0)
     const style = u32(b, 4)
-    return battleType <= 4 && style <= 3 ? { battleType, style, zone: u16(b, 0x12) } : null
+    return battleType <= 4 && style <= 3 ? { battleType, style, bytes: b } : null
   }
 
   /** The Pokémon a BattleMon was made from (its PID, trainer, nickname…) */

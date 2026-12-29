@@ -30,6 +30,9 @@ function load(key: string): LaunchConfig | null {
   }
 }
 
+/** The run's game file on this computer, if it's set up */
+export const gameFileOf = (runId: string): string | undefined => load(runKey(runId))?.game || undefined
+
 export const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
 /** An error from the main process, without Electron's wrapping */
@@ -100,13 +103,17 @@ export function LaunchGame({ runId, runName, randomized, gameId, runCreatedAt, s
     setConfig(clean)
   }
 
+  /** How this run's games are launched, as far as it's known: as set up, or as another run's are, or with what's installed */
+  async function launcher(): Promise<LaunchConfig | null> {
+    const known = config ?? load(lastKey(system))
+    if (known) return known
+    const found = await window.api.game.defaults(system)
+    return found.emulator && (found.core || system === '3ds') ? { emulator: found.emulator, core: found.core, game: '' } : null
+  }
+
   /** Makes a new game this run's; false if the emulator isn't known yet, so that has to be set up first */
   async function adopt(game: string): Promise<boolean> {
-    let base = config ?? load(lastKey(system))
-    if (!base) {
-      const found = await window.api.game.defaults(system)
-      if (found.emulator && found.core) base = { emulator: found.emulator, core: found.core, game }
-    }
+    const base = await launcher()
     if (!base) return false
     // A save chosen by hand belongs to the game before this one
     store({ ...base, game, save: undefined })
@@ -160,7 +167,7 @@ export function LaunchGame({ runId, runName, randomized, gameId, runCreatedAt, s
         ) : (
           field('emulator', 'Emulator', 'Citra or Azahar (the app, or its .exe on Windows).')
         )}
-        {field('game', 'Game file', system === 'ds' ? 'Your .nds file for this run.' : 'Your .3ds or .cci file for this run.')}
+        {field('game', 'Game file', system === 'ds' ? 'Your .nds file for this run.' : 'Your .3ds, .cci or .cxi file for this run.')}
         {field('save', 'Save file', foundSave
           ? 'Found. Leave this empty to keep using it, or choose another.'
           : 'Leave this empty: it\'s found by itself once you\'ve saved in the game. Used to add Rare Candies.', foundSave ?? 'Found by itself')}
@@ -190,8 +197,8 @@ export function LaunchGame({ runId, runName, randomized, gameId, runCreatedAt, s
       </div>
       {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
       {config && <RareCandies key={runId} runId={runId} gameId={gameId} runCreatedAt={runCreatedAt} config={config} system={system} onReopened={onReopened} />}
-      {system === 'ds' && <RandomizeGame key={`randomize-${runId}`} runName={runName} marked={randomized} gameId={gameId} config={config} onRandomized={adopt} onSetUp={edit} />}
-      {config && system === 'ds' && <ReplaceMoves key={`moves-${runId}`} config={config} />}
+      <RandomizeGame key={`randomize-${runId}`} runName={runName} marked={randomized} gameId={gameId} system={system} config={config} launcher={launcher} onRandomized={adopt} onSetUp={edit} />
+      {config && <ReplaceMoves key={`moves-${runId}`} config={config} />}
     </div>
   )
 }

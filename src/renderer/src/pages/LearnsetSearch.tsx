@@ -16,6 +16,7 @@ import { PartyMatchups } from '../components/pokemon/PartyMatchups'
 import { MoveDetailModal } from '../components/pokemon/MoveDetailModal'
 import { abilityText } from '../components/pokemon/AbilityDetailModal'
 import { recentLevelUpMoves } from '../utils/moveUtils'
+import { statsAsOf } from '../data/pastStats'
 import { getTypeMatchups } from '../data/typeColors'
 import { CatchCalculator } from '../components/pokemon/CatchCalculator'
 
@@ -197,7 +198,7 @@ function MoveRow({ move, moveData, tmNumber, showTmColumn, highlight, onClick }:
 // tabs). The page renders one, or two side by side in Compare mode.
 
 const STAT_LABELS: Record<string, string> = {
-  hp: 'HP', attack: 'Atk', defense: 'Def', 'special-attack': 'SpA', 'special-defense': 'SpD', speed: 'Spe',
+  hp: 'HP', attack: 'Atk', defense: 'Def', 'special-attack': 'SpA', 'special-defense': 'SpD', special: 'Spc', speed: 'Spe',
 }
 
 function statColor(value: number, other: number | undefined): string {
@@ -337,9 +338,9 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
     onSelect(name)
   }
 
-  const stats = pokemonData?.stats.slice(0, 6) ?? []
+  const stats = pokemonData ? statsAsOf(pokemonData, generation) : []
   const bst = stats.reduce((sum, s) => sum + s.base_stat, 0)
-  const compareStats = compareData?.stats.slice(0, 6)
+  const compareStats = compareData && statsAsOf(compareData, generation)
   const compareBst = compareStats?.reduce((sum, s) => sum + s.base_stat, 0)
 
   return (

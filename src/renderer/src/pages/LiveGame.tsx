@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveState, useLiveSuggestions, useLiveCollapsed, useLiveStatView } from '../hooks/useLive'
 import { CollapseToggle } from '../components/live/CollapseToggle'
-import { LaunchGame } from '../components/live/LaunchGame'
+import { LaunchGame, gameFileOf } from '../components/live/LaunchGame'
 import { LiveSuggestions } from '../components/live/LiveSuggestions'
 import { locationName } from '../data/gen4Locations'
-import { getGameById } from '../data/games'
+import { getGameById, liveSupported } from '../data/games'
 import { MoveLink } from '../components/pokemon/MoveDetailModal'
 import { Radio, RefreshCw, Copy, Check, Plug, Unplug, Egg, Link2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -225,6 +225,22 @@ export function LiveGame() {
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
 
   if (!state) return null
+  // Its tab isn't shown then, but Back can still lead here
+  if (activeRun && !liveSupported(activeRun)) {
+    return (
+      <div className="p-4 max-w-5xl">
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Radio className="w-4 h-4 text-text-muted" /> Live Game</CardTitle></CardHeader>
+          <CardContent>
+            <p className="text-sm text-text-secondary">
+              Live Game can't read {getGameById(activeRun.game)?.name ?? 'this game'}. It works with the DS games (Diamond to White 2) and
+              with X, Y, Omega Ruby and Alpha Sapphire.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
   const on = state.status !== 'off'
   const overCap = levelCap === null ? 0 : state.party.filter((m) => !m.isEgg && (m.level ?? 0) > levelCap).length
   const badge = STATUS_BADGE[state.status]
@@ -232,7 +248,7 @@ export function LiveGame() {
   function connect() {
     localStorage.setItem('live_host', host)
     localStorage.setItem(portKey, port)
-    window.api.live.start(host.trim() || '127.0.0.1', Number(port) || Number(defaultPort), is3ds ? '3ds' : 'ds')
+    window.api.live.start(host.trim() || '127.0.0.1', Number(port) || Number(defaultPort), is3ds ? '3ds' : 'ds', activeRun ? gameFileOf(activeRun.id) : undefined)
   }
 
   async function copyDebug() {
@@ -310,7 +326,7 @@ export function LiveGame() {
             <ol className="text-xs text-text-secondary list-decimal pl-5 space-y-0.5">
               <li>In RetroArch, install the core <b>Nintendo - DS (melonDS DS)</b> (Online Updater → Core Downloader).</li>
               <li>Turn on <b>Settings → Network → Network Commands</b> (port 55355).</li>
-              <li>Load your game (Diamond, Pearl, Platinum, Black, White, Black 2 or White 2) and continue your save, then press Connect.</li>
+              <li>Load your game (Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2) and continue your save, then press Connect.</li>
             </ol>
           )}
         </CardContent>}

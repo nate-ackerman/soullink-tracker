@@ -133,10 +133,11 @@ export function registerIpcHandlers(): void {
   })
   let live: LiveGameService | Gen6LiveService = liveDs
   ipcMain.handle('live:getState', () => live.getState())
-  ipcMain.handle('live:start', (_e, host?: string, port?: number, system?: 'ds' | '3ds') => {
+  ipcMain.handle('live:start', (_e, host?: string, port?: number, system?: 'ds' | '3ds', gameFile?: string) => {
     const next = system === '3ds' ? live3ds : liveDs
     if (next !== live) { live.stop(); live = next }
-    live.start(host, port)
+    if (live === liveDs) liveDs.start(host, port, gameFile)
+    else live.start(host, port)
   })
   ipcMain.handle('live:stop', () => live.stop())
   ipcMain.handle('live:forget', () => { liveDs.forget(); live3ds.forget() })

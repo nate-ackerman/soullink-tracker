@@ -27,7 +27,7 @@ function groups(changes: MoveChange[]) {
   return [...out.values()].sort((a, b) => (a.change.species ?? 9999) - (b.change.species ?? 9999))
 }
 
-/** Takes Dragon Rage and Sonic Boom out of the run's DS game file, after showing what changes */
+/** Takes Dragon Rage and Sonic Boom out of the run's game file, after showing what changes */
 export function ReplaceMoves({ config }: { config: LaunchConfig }) {
   const [open, setOpen] = useState(false)
   const [scan, setScan] = useState<MoveScan | null>(null)

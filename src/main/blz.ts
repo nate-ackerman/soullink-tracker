@@ -15,9 +15,10 @@ type Token = { byte: number } | { length: number; back: number }
 const u24 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)
 const u32 = (b: Uint8Array, o: number) => (u24(b, o) | (b[o + 3] << 24)) >>> 0
 
-interface Unpacked { data: Uint8Array; tokens: Token[]; /** How much at the start is stored as is */ plain: number }
+interface Unpacked { data: Uint8Array; /** How much at the start is stored as is */ plain: number }
 
-function unpack(b: Uint8Array): Unpacked {
+/** `each` is called with every step, for packing it again */
+function unpack(b: Uint8Array, each?: (t: Token) => void): Unpacked {
   const bad = () => new Error('Part of the game file couldn\'t be unpacked.')
   const n = b.length
   if (n < 8) throw bad()
@@ -28,7 +29,6 @@ function unpack(b: Uint8Array): Unpacked {
   const plain = n - packed
   const data = new Uint8Array(n + longer)
   data.set(b.subarray(0, plain))
-  const tokens: Token[] = []
   let from = n - header
   let to = data.length
   while (to > plain) {
@@ -39,7 +39,7 @@ function unpack(b: Uint8Array): Unpacked {
         if (from <= plain) throw bad()
         const byte = b[--from]
         data[--to] = byte
-        tokens.push({ byte })
+        each?.({ byte })
       } else {
         if (from - 2 < plain) throw bad()
         const v = (b[from - 1] << 8) | b[from - 2]
@@ -48,18 +48,19 @@ function unpack(b: Uint8Array): Unpacked {
         const back = (v & 0xfff) + 3
         if (to + back > data.length || to - length < plain) throw bad()
         for (let i = 0; i < length; i++) { to--; data[to] = data[to + back] }
-        tokens.push({ length, back })
+        each?.({ length, back })
       }
     }
   }
-  return { data, tokens, plain }
+  return { data, plain }
 }
 
 export const blzUnpack = (b: Uint8Array): Uint8Array => unpack(b).data
 
 /** The compressed form of `b` with changes made to its unpacked data (which stays the same length) */
 export function blzEdit(b: Uint8Array, change: (data: Uint8Array) => void, minPlain = 0): Uint8Array {
-  const { data: was, tokens, plain } = unpack(b)
+  const tokens: Token[] = []
+  const { data: was, plain } = unpack(b, (t) => tokens.push(t))
   const data = Uint8Array.from(was)
   change(data)
 
