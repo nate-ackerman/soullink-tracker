@@ -6,6 +6,7 @@ import { PokemonSprite } from '../components/pokemon/PokemonSprite'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { usePokemonById, getPokemonTypes } from '../api/pokeapi'
+import { useUpdatedTypeChart } from '../hooks/useMoveGeneration'
 import { getTypeMatchups, getTypesForGeneration } from '../data/typeColors'
 import type { Catch, SoulLink, Player } from '../types'
 
@@ -146,6 +147,7 @@ function TypeCoverageTable({
 }
 
 function TeamTypeCell({ type, team, generation }: { type: string; team: Catch[]; generation: number }) {
+  const updatedChart = useUpdatedTypeChart()
   // Compute coverage/weakness by fetching types for each pokemon
   // We use a simplified display based on what's loaded
   const results = team.map((c) => {
@@ -158,11 +160,11 @@ function TeamTypeCell({ type, team, generation }: { type: string; team: Catch[];
   let isWeak = false
   for (const types of results) {
     if (types.length === 0) continue
-    const matchup = getTypeMatchups(types, generation)
+    const matchup = getTypeMatchups(types, generation, updatedChart)
     if ((matchup[type] ?? 1) >= 2) isWeak = true
     // Check if any of this pokemon's types hits the query type super effectively
     for (const ownType of types) {
-      const atkMatchup = getTypeMatchups([ownType], generation)
+      const atkMatchup = getTypeMatchups([ownType], generation, updatedChart)
       if ((atkMatchup[type] ?? 1) >= 2) isCovered = true
     }
   }

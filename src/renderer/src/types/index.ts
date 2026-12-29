@@ -42,6 +42,10 @@ export interface Ruleset {
   // use, for games or randomizers that update moves; unset = the game's own.
   moveGeneration?: number | null
 
+  // A randomizer updated the game's type chart to Gen 6's (without Fairy): Steel
+  // no longer resists Ghost and Dark. Only means something before Gen 6.
+  updatedTypeChart?: boolean
+
   // Black 2/White 2 Normal or Challenge Mode: picks which gym leader, Elite
   // Four and Champion teams the battle list uses. Unset = Normal.
   difficulty?: 'normal' | 'challenge' | null

@@ -8,6 +8,7 @@ import { Tabs, TabContent } from '../components/ui/Tabs'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import { useUpdatedTypeChart } from '../hooks/useMoveGeneration'
 import { useSessionState } from '../hooks/useSessionState'
 import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, getPokemonAbilities, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM } from '../api/pokeapi'
 import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData } from '../api/pokeapi'
@@ -69,7 +70,8 @@ const MATCHUP_TIERS = [
 ]
 
 function TypeMatchupMatrix({ types, generation }: { types: string[]; generation: number }) {
-  const matchups = useMemo(() => getTypeMatchups(types, generation), [types, generation])
+  const updatedChart = useUpdatedTypeChart()
+  const matchups = useMemo(() => getTypeMatchups(types, generation, updatedChart), [types, generation, updatedChart])
 
   return (
     <div className="p-4 space-y-2">

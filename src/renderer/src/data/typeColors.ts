@@ -96,7 +96,8 @@ const TYPE_CHART_GEN1: Record<string, Record<string, number>> = {
   dragon:   { dragon: 2 }
 }
 
-function getChart(generation: number): Record<string, Record<string, number>> {
+function getChart(generation: number, updated: boolean): Record<string, Record<string, number>> {
+  if (updated) return TYPE_CHART_MODERN
   if (generation <= 1) return TYPE_CHART_GEN1
   if (generation <= 5) return TYPE_CHART_GEN2
   return TYPE_CHART_MODERN
@@ -105,11 +106,12 @@ function getChart(generation: number): Record<string, Record<string, number>> {
 /**
  * How each attacking type hits a Pokémon of these types. `generation` is always
  * the game's, never the run's move generation: updating moves (moveAsOf) changes
- * a move's own type, not the type chart.
+ * a move's own type, not the type chart. `updated`: the run's game has Gen 6's
+ * chart instead of its own (useUpdatedTypeChart); it still has only its own types.
  */
-export function getTypeMatchups(defenderTypes: string[], generation = 6): Record<string, number> {
+export function getTypeMatchups(defenderTypes: string[], generation: number, updated: boolean): Record<string, number> {
   const attackTypes = getTypesForGeneration(generation)
-  const chart = getChart(generation)
+  const chart = getChart(generation, updated)
   const result: Record<string, number> = {}
 
   for (const attackType of attackTypes) {
