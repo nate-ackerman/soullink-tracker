@@ -1,3 +1,4 @@
+import { moveAsOf, type MoveData } from '../api/pokeapi'
 import type { StatSpread } from '../types'
 
 /**
@@ -29,7 +30,11 @@ export interface ShowdownSet {
 }
 
 /** Showdown's format for a generation's custom games: any level, item or move */
-export const customGameFormat = (generation: number) => `gen${generation}customgame`
+export const customGameFormat = (generation: number, doubles = false) =>
+  `gen${generation}${doubles && hasDoubles(generation) ? 'doubles' : ''}customgame`
+
+/** Double battles came with Gen 3 */
+export const hasDoubles = (generation: number) => generation >= 3
 
 // PokéAPI Pokémon names for a species' default form
 const DEFAULT_FORMS: Record<string, string> = {
@@ -96,6 +101,55 @@ const STAT_LABELS: [keyof StatSpread, string][] = [
   ['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['spAttack', 'SpA'], ['spDefense', 'SpD'], ['speed', 'Spe'],
 ]
 
+/**
+ * EVs and IVs that give a Pokémon the stats it has in the game when Showdown
+ * works them out from other base stats (a randomizer updated the game's). A
+ * base stat point is worth 2 IVs, or 8 EVs, at any level. EVs are used first,
+ * and IVs only for what doesn't fit in 252, as they also decide Hidden Power.
+ * `short` has the stats that still come out different.
+ */
+export function matchBaseStats(set: ShowdownSet, game: StatSpread, showdown: StatSpread): { evs?: StatSpread; ivs?: StatSpread; short: string[] } {
+  const none = { hp: 0, attack: 0, defense: 0, spAttack: 0, spDefense: 0, speed: 0 }
+  const evs = { ...(set.evs ?? none) }
+  // (Showdown takes 31 for IVs it isn't given)
+  let ivs = set.ivs
+  const short: string[] = []
+  for (const [k, label] of STAT_LABELS) {
+    if (game[k] === showdown[k]) continue
+    const points = Math.floor(evs[k] / 4) + 2 * (game[k] - showdown[k])
+    const fromEvs = Math.max(0, Math.min(63, points))
+    evs[k] = fromEvs * 4
+    let rest = points - fromEvs
+    if (rest && !set.moves.includes('hidden-power')) {
+      const had = ivs?.[k] ?? 31
+      const iv = Math.max(0, Math.min(31, had + rest))
+      rest -= iv - had
+      ivs = { ...(ivs ?? { hp: 31, attack: 31, defense: 31, spAttack: 31, spDefense: 31, speed: 31 }), [k]: iv }
+    }
+    if (rest) short.push(label)
+  }
+  return { evs, ivs, short }
+}
+
+/**
+ * How a move of the run (as of its move generation) differs from the one
+ * Showdown uses, its game's generation's: 'power 90, not 95'. Null if it doesn't.
+ */
+export function moveDifference(move: MoveData, generation: number): string | null {
+  // Its power comes from IVs before Gen 6, which updating moves doesn't change
+  if (move.name === 'hidden-power') return null
+  const theirs = moveAsOf(move, generation, generation)
+  const out: string[] = []
+  if (move.type.name !== theirs.type.name) out.push(`${titleWords(move.type.name)} type, not ${titleWords(theirs.type.name)}`)
+  if (move.power !== theirs.power) out.push(`power ${move.power ?? 'varies'}, not ${theirs.power ?? 'varying'}`)
+  if (move.accuracy !== theirs.accuracy) {
+    out.push(move.accuracy === null ? `never misses, not ${theirs.accuracy}% accurate` : `accuracy ${move.accuracy}%, not ${theirs.accuracy === null ? 'unmissable' : `${theirs.accuracy}%`}`)
+  }
+  if (move.pp !== theirs.pp) out.push(`PP ${move.pp}, not ${theirs.pp}`)
+  if (move.effect_chance !== theirs.effect_chance && move.effect_chance && theirs.effect_chance) out.push(`effect chance ${move.effect_chance}%, not ${theirs.effect_chance}%`)
+  return out.length ? out.join('; ') : null
+}
+
 /** A nickname Showdown will take: no brackets or @ (they'd be read as the species, gender or item), at most 18 characters */
 export function cleanNickname(nickname: string | null | undefined): string {
   return (nickname ?? '').replace(/[()[\]@|,]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim()
@@ -113,9 +167,10 @@ export function showdownSetText(set: ShowdownSet, generation: number): string {
   if (set.level !== 100) lines.push(`Level: ${set.level}`)
   if (set.shiny) lines.push('Shiny: Yes')
   if (set.happiness !== undefined && set.happiness < 255) lines.push(`Happiness: ${set.happiness}`)
-  if (set.evs) {
-    const evs = STAT_LABELS.filter(([k]) => set.evs![k] > 0).map(([k, l]) => `${set.evs![k]} ${l}`)
-    if (evs.length) lines.push(`EVs: ${evs.join(' / ')}`)
+  if (set.evs || generation >= 3) {
+    const evs = STAT_LABELS.filter(([k]) => (set.evs?.[k] ?? 0) > 0).map(([k, l]) => `${set.evs![k]} ${l}`)
+    // Without any, Showdown's custom games give it 252 in every stat. One EV adds nothing (a stat point takes 4 or more)
+    lines.push(`EVs: ${evs.length ? evs.join(' / ') : '1 HP'}`)
   }
   if (set.nature && generation >= 3) lines.push(`${set.nature.charAt(0).toUpperCase()}${set.nature.slice(1)} Nature`)
   if (set.ivs) {

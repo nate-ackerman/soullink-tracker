@@ -10,7 +10,7 @@ import { MoveLink } from '../pokemon/MoveDetailModal'
 import { fetchPokemon, getPokemonTypes, getPokemonAbilities, getVersionGroups, useMoveDetailsBatch, type MoveData, type PokemonData } from '../../api/pokeapi'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
-import { useUpdatedTypeChart } from '../../hooks/useMoveGeneration'
+import { useStatGeneration, useUpdatedTypeChart } from '../../hooks/useMoveGeneration'
 import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/moveUtils'
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { opponentSeen, useLivePlayer } from '../../hooks/useLive'
@@ -44,8 +44,7 @@ const baseStatColor = (v: number) => v < 50 ? 'bg-red-400/80' : v < 80 ? 'bg-ora
 
 /** The species' base stats: what anyone can look up, unlike the opponent's actual stats */
 export function BaseStats({ data }: { data: PokemonData }) {
-  const { gen } = useLiveGen()
-  const stats = statsAsOf(data, gen)
+  const stats = statsAsOf(data, useStatGeneration())
   const value = (k: string) => stats.find((s) => s.stat.name === k)?.base_stat ?? 0
   const total = BASE_STAT_ROWS.reduce((sum, [k]) => sum + value(k), 0)
   return (

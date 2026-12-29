@@ -46,6 +46,9 @@ export interface Ruleset {
   // no longer resists Ghost and Dark. Only means something before Gen 6.
   updatedTypeChart?: boolean
 
+  // A randomizer updated the game's base stats to a later generation's; unset = the game's own.
+  baseStatGeneration?: number | null
+
   // Black 2/White 2 Normal or Challenge Mode: picks which gym leader, Elite
   // Four and Champion teams the battle list uses. Unset = Normal.
   difficulty?: 'normal' | 'challenge' | null

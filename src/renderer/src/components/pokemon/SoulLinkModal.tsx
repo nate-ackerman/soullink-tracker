@@ -10,6 +10,7 @@ import { AbilityLink, abilityLabel, useAbility } from './AbilityDetailModal'
 import { StatGrid, NatureLine } from './StatBars'
 import { useAppStore } from '../../store/appStore'
 import { liveSupported } from '../../data/games'
+import { useStatGeneration } from '../../hooks/useMoveGeneration'
 import { useCatchEvolution, useCatchMeta } from '../../hooks/useCatchEvolution'
 import { usePokemonById, useMoveDetailsBatch, getPokemonTypes, getVersionGroups, getPokemonAbilities } from '../../api/pokeapi'
 import { runRoutes } from '../../data/gen4Locations'
@@ -39,6 +40,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
   const navigate = useNavigate()
   const { levelCap, activeRun } = useAppStore(useShallow((s) => ({ levelCap: s.levelCap, activeRun: s.activeRun })))
   const generation = activeRun?.generation ?? 4
+  const statGen = useStatGeneration()
   const versionGroups = useMemo(() => getVersionGroups(activeRun?.game ?? '', generation), [activeRun?.game, generation])
   const meta = useCatchMeta(c.id)
   const synced = !!meta?.syncedAt
@@ -52,7 +54,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
   const dead = c.status === 'dead'
   // Not read from the game: what its stats would be at the level cap with average IVs and no EVs
   const estLevel = levelCap ?? c.level
-  const estimated = useMemo(() => (!synced && species && estLevel ? catchStats(species, meta, estLevel, generation) : null), [synced, species, meta, estLevel, generation])
+  const estimated = useMemo(() => (!synced && species && estLevel ? catchStats(species, meta, estLevel, statGen) : null), [synced, species, meta, estLevel, statGen])
   const possible = useMemo(() => (!synced && species ? getPokemonAbilities(species, generation) : []), [synced, species, generation])
   const linkCls = 'px-1 -mx-0.5 font-semibold text-text-primary underline decoration-dotted decoration-text-muted underline-offset-2'
 

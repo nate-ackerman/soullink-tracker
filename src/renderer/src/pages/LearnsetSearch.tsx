@@ -8,7 +8,7 @@ import { Tabs, TabContent } from '../components/ui/Tabs'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
-import { useUpdatedTypeChart } from '../hooks/useMoveGeneration'
+import { useStatGeneration, useUpdatedTypeChart } from '../hooks/useMoveGeneration'
 import { useSessionState } from '../hooks/useSessionState'
 import { usePokemonByName, useMoveDetailsBatch, useMachineBatch, usePokemonSearch, usePokemonSpecies, usePokemonSpeciesBatch, useEvolutionChain, useAbilityBatch, getPokemonTypes, getPokemonAbilities, extractMovesForGeneration, getVersionGroups, GEN_NAME_TO_NUM } from '../api/pokeapi'
 import type { LearnsetMove, MoveData, AbilityData, ChainLink, PokemonData } from '../api/pokeapi'
@@ -240,6 +240,7 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
   useEffect(() => { setSearchQuery(pokemon) }, [pokemon])
 
   const generation = activeRun?.generation ?? 3
+  const statGen = useStatGeneration()
   const gameId = activeRun?.game ?? ''
 
   const { data: searchResults } = usePokemonSearch(searchQuery)
@@ -338,9 +339,9 @@ function PokemonDataPanel({ pokemon, onSelect, storagePrefix, compact, compareDa
     onSelect(name)
   }
 
-  const stats = pokemonData ? statsAsOf(pokemonData, generation) : []
+  const stats = pokemonData ? statsAsOf(pokemonData, statGen) : []
   const bst = stats.reduce((sum, s) => sum + s.base_stat, 0)
-  const compareStats = compareData && statsAsOf(compareData, generation)
+  const compareStats = compareData && statsAsOf(compareData, statGen)
   const compareBst = compareStats?.reduce((sum, s) => sum + s.base_stat, 0)
 
   return (

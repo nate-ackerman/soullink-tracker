@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../store/appStore'
+import { statGenerationOf } from './useMoveGeneration'
 import type { Catch, CatchMeta, Player, SoulLink, StatSpread } from '../types'
 import { useMoveDetailsBatch, useAbilityBatch, fetchPokemon, type PokemonData } from '../api/pokeapi'
 import { NATURE_NAMES } from '../data/natures'
@@ -253,6 +254,7 @@ export function useLiveCatchSync(state: LiveState | null) {
     activeRun: s.activeRun, players: s.players, catches: s.catches, updateCatchMeta: s.updateCatchMeta,
   })))
   const [player] = useLivePlayer(activeRun?.id ?? null, players)
+  const statGen = statGenerationOf(activeRun)
   const party = useMemo(() => (state?.status === 'tracking'
     ? state.party
       .filter((m) => !m.isEgg && m.stats && m.maxHp !== undefined && m.level !== undefined)
@@ -268,11 +270,11 @@ export function useLiveCatchSync(state: LiveState | null) {
     ...party.map((p) => ({ ...p, firstOnly: false })),
     ...pcCatches.map(({ mon, level }) => {
       const data = pcData[pcSpecies.indexOf(mon.species)]?.data as PokemonData | undefined
-      const stats = data ? calcStats(baseStats(data, activeRun?.generation ?? 4), level, mon.ivs, mon.evs, NATURE_NAMES[mon.nature], data.name) : null
+      const stats = data ? calcStats(baseStats(data, statGen), level, mon.ivs, mon.evs, NATURE_NAMES[mon.nature], data.name) : null
       return { mon, level, stats, firstOnly: true }
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [party, pcCatches, pcSpecies, pcStamp, activeRun?.generation])
+  ], [party, pcCatches, pcSpecies, pcStamp, statGen])
   const moveIds = useMemo(() => [...new Set(sources.flatMap((s) => s.mon.moves.map(String)))], [sources])
   const abilityIds = useMemo(() => [...new Set(sources.map((s) => s.mon.ability).filter(Boolean).map(String))], [sources])
   const moves = useMoveDetailsBatch(moveIds)
