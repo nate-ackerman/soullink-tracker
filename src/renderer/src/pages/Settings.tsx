@@ -87,6 +87,7 @@ export function Settings() {
   const [randomized, setRandomized] = useState(activeRun?.ruleset.randomized ?? false)
   const [moveGeneration, setMoveGeneration] = useState<number | null>(activeRun?.ruleset.moveGeneration ?? null)
   const [updatedTypeChart, setUpdatedTypeChart] = useState(activeRun?.ruleset.updatedTypeChart ?? false)
+  const [baseStatGeneration, setBaseStatGeneration] = useState<number | null>(activeRun?.ruleset.baseStatGeneration ?? null)
   const [difficulty, setDifficulty] = useState<Difficulty>(activeRun?.ruleset.difficulty ?? 'normal')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -95,6 +96,8 @@ export function Settings() {
 
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
 
+  // What randomizers can update base stats to. Not Gen 1's: with one Special stat, they only get some of the changes
+  const statGenerations = activeRun.generation === 1 ? [] : [6, 7, 8, 9].filter((g) => g > activeRun.generation)
   const hasDifficulty = !!getGameById(activeRun.game)?.hasDifficulty
   const currentGuaranteed = guaranteedEvoEnabled ? guaranteedEvoLevel : null
   const isDirty =
@@ -109,6 +112,7 @@ export function Settings() {
     randomized !== (activeRun.ruleset.randomized ?? false) ||
     moveGeneration !== (activeRun.ruleset.moveGeneration ?? null) ||
     updatedTypeChart !== (activeRun.ruleset.updatedTypeChart ?? false) ||
+    baseStatGeneration !== (activeRun.ruleset.baseStatGeneration ?? null) ||
     difficulty !== (activeRun.ruleset.difficulty ?? 'normal')
 
   // When cross-team limit decreases, clamp per-team limit so it never exceeds it
@@ -129,7 +133,7 @@ export function Settings() {
       // per-Pokémon data (catchMeta) and other players' edits are kept.
       await updateRuleset((r) => ({
         ...r, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed,
-        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration, updatedTypeChart,
+        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration, updatedTypeChart, baseStatGeneration,
         difficulty: hasDifficulty ? difficulty : (r.difficulty ?? null),
       }))
       setSaved(true)
@@ -304,6 +308,24 @@ export function Settings() {
               Gen 6 Fairy moves count as Normal, and before Gen 4 a move is physical or special by its type.
             </p>
           </div>
+          {statGenerations.length > 0 && (
+            <div className="mt-4 space-y-1">
+              <label htmlFor="stat-generation" className="text-sm font-medium text-text-primary">Base stats as in</label>
+              <select
+                id="stat-generation"
+                value={baseStatGeneration ?? ''}
+                onChange={(e) => setBaseStatGeneration(e.target.value ? Number(e.target.value) : null)}
+                className="block h-8 rounded-md border border-border bg-elevated px-2 text-sm text-text-primary"
+              >
+                <option value="">Generation {activeRun.generation} (this game)</option>
+                {statGenerations.map((g) => <option key={g} value={g}>Generation {g}</option>)}
+              </select>
+              <p className="text-xs text-text-muted">
+                For games randomized with "Update Base Stats to Generation" on: choose the same generation. Used for the base stats
+                shown, estimated stats and stat scores. Stats read from your game are always the game's own.
+              </p>
+            </div>
+          )}
           {activeRun.generation < 6 && (
             <div className="mt-4">
               <Switch

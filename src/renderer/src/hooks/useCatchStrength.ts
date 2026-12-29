@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { fetchMove, useMoveAsOf, type MoveData, type ResolvedPokemon } from '../api/pokeapi'
-import { useUpdatedTypeChart } from './useMoveGeneration'
+import { useStatGeneration, useUpdatedTypeChart } from './useMoveGeneration'
 import { getTypesForGeneration } from '../data/typeColors'
 import { recentLevelUpMovesFor, moveMultiplier, givesTypeCoverage } from '../utils/moveUtils'
 import { catchStats, statScore } from '../utils/stats'
@@ -38,6 +38,7 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
   const { catchMeta, levelCap, gameId, generation } = opts
   const scoreLevel = levelCap ?? 50
   const updatedChart = useUpdatedTypeChart()
+  const statGen = useStatGeneration()
   const types = useMemo(() => getTypesForGeneration(generation), [generation])
 
   const movesByCatch = useMemo(() => {
@@ -74,7 +75,7 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
       const meta = catchMeta?.[c.id]
       const data = moves.map((m) => moveData.get(m))
       // At the level cap, or its real level if it's already past it
-      const stats = catchStats(r.display, meta, Math.max(scoreLevel, meta?.syncedAt ? meta.level ?? 0 : 0), generation)
+      const stats = catchStats(r.display, meta, Math.max(scoreLevel, meta?.syncedAt ? meta.level ?? 0 : 0), statGen)
       let coverage = 0
       for (const m of data) {
         if (!givesTypeCoverage(m)) continue
@@ -85,7 +86,7 @@ export function useCatchStrength(catches: Catch[], resolved: Map<string, Resolve
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catches, resolved, movesByCatch, catchMeta, scoreLevel, types, generation, updatedChart, moveStamp])
+  }, [catches, resolved, movesByCatch, catchMeta, scoreLevel, types, generation, statGen, updatedChart, moveStamp])
 
   return { strength, movesLoaded, types, scoreLevel }
 }

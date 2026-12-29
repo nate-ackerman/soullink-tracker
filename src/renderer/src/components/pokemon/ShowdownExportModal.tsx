@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { useAppStore } from '../../store/appStore'
 import { liveSupported } from '../../data/games'
+import { statGenerationOf } from '../../hooks/useMoveGeneration'
 import { useLivePlayer } from '../../hooks/useLive'
 import { PokemonSprite } from './PokemonSprite'
 import { getPokemonAbilities, type ResolvedPokemon } from '../../api/pokeapi'
@@ -407,11 +408,13 @@ function TeambuilderLink() {
 }
 
 function HowTo({ format }: { format: string }) {
+  const updated = useAppStore((s) => statGenerationOf(s.activeRun) > (s.activeRun?.generation ?? 9))
   return (
     <p className="text-[11px] text-text-muted leading-relaxed">
       In Showdown's Teambuilder, choose <b className="text-text-secondary">New Team</b> and paste the team or its PokéPaste link
       into <b className="text-text-secondary">Import from text or URL</b>. The link also names the team and sets its format
       to {format}, which allows any level. Anyone with a PokéPaste link can see the team.
+      {updated && ' Showdown uses the original game\'s base stats, not your game\'s updated ones.'}
     </p>
   )
 }
