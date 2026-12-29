@@ -18,8 +18,9 @@
 export const WINDOW_BEFORE = 0x200
 export const WINDOW_AFTER = 0x400
 const MAX_WINDOWS = 8
-/** Gen 4 (DPPt) location names run 0–125; 0 is "Mystery Zone" */
+/** Location names run 0–125 in Diamond, Pearl and Platinum, and to 234 in HeartGold and SoulSilver; 0 is "Mystery Zone" */
 const MAX_LOCATION = 125
+export const MAX_LOCATION_JOHTO = 234
 
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8)
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
@@ -132,6 +133,12 @@ function labelColumn(ram: Uint8Array, start: number, count: number): { labelOffs
 export const DEFAULT_LOCATION_FIELDS: LocationField[] = ['-4,0|label:2:336']
 
 /**
+ * HeartGold / SoulSilver: the same settings without Platinum's journal, as the
+ * pokeheartgold decompilation has them (party[1] at 0x8, mapSection at 0x154)
+ */
+export const JOHTO_LOCATION_FIELDS: LocationField[] = ['-4,0|label:2:332']
+
+/**
  * "<shape>|label:<size>:<d>" (holds the location) or "<shape>|map:<size>:<d>"
  * (holds the map number); d is relative to the pointer, shape as in PointerWindow
  */
@@ -157,20 +164,20 @@ function sameShape(learned: string, actual: string): boolean {
   return want.every((o) => have.has(o)) && !have.has(Math.min(...want) - 4)
 }
 
-function locationFrom(field: LocationField, w: PointerWindow, table: MapTable | null): number | null {
+function locationFrom(field: LocationField, w: PointerWindow, table: MapTable | null, max: number): number | null {
   const [shape, spec] = field.split('|')
   if (!sameShape(shape, w.shape)) return null
   const [kind, size, d] = spec.split(':')
   const v = read(w, Number(d), Number(size))
   if (v === null) return null
-  if (kind === 'label') return v >= 1 && v <= MAX_LOCATION ? v : null
+  if (kind === 'label') return v >= 1 && v <= max ? v : null
   if (!table || v >= table.length) return null
   const loc = table.labels[v]
   return loc >= 1 ? loc : null
 }
 
 /** Every field, in any of the windows, that gives `location`. */
-export function fieldsMatching(windows: PointerWindow[], location: number, table: MapTable | null): LocationField[] {
+export function fieldsMatching(windows: PointerWindow[], location: number, table: MapTable | null, max = MAX_LOCATION): LocationField[] {
   const out = new Set<LocationField>()
   for (const w of windows) {
     for (let d = -WINDOW_BEFORE; d < WINDOW_AFTER; d += 2) {
@@ -178,7 +185,7 @@ export function fieldsMatching(windows: PointerWindow[], location: number, table
       // field holding one reads the same through its low half
       for (const kind of table ? ['label', 'map'] : ['label']) {
         const field = `${w.shape}|${kind}:2:${d}`
-        if (locationFrom(field, w, table) === location) out.add(field)
+        if (locationFrom(field, w, table, max) === location) out.add(field)
       }
     }
   }
@@ -186,16 +193,16 @@ export function fieldsMatching(windows: PointerWindow[], location: number, table
 }
 
 /** Whether `field` gives `location` in any of the windows (structures shaped like the one it was learned in). */
-export function fieldGives(field: LocationField, windows: PointerWindow[], location: number, table: MapTable | null): boolean {
-  return windows.some((w) => locationFrom(field, w, table) === location)
+export function fieldGives(field: LocationField, windows: PointerWindow[], location: number, table: MapTable | null, max = MAX_LOCATION): boolean {
+  return windows.some((w) => locationFrom(field, w, table, max) === location)
 }
 
 /** The location the learned fields agree on, or null if they don't (yet). */
-export function locationOf(fields: LocationField[], windows: PointerWindow[], table: MapTable | null): number | null {
+export function locationOf(fields: LocationField[], windows: PointerWindow[], table: MapTable | null, max = MAX_LOCATION): number | null {
   const found = new Set<number>()
   for (const f of fields) {
     for (const w of windows) {
-      const loc = locationFrom(f, w, table)
+      const loc = locationFrom(f, w, table, max)
       if (loc !== null) found.add(loc)
     }
   }

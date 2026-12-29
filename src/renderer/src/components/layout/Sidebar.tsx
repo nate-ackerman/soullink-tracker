@@ -4,6 +4,7 @@ import {
   Settings, ChevronLeft, ChevronRight, Home, Radio
 } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { liveSupported } from '../../data/games'
 import { useAppStore } from '../../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useLiveState, useLiveSuggestions, useLiveCatchSync } from '../../hooks/useLive'
@@ -22,7 +23,7 @@ export function Sidebar() {
     { to: '/soul-links', icon: isSolo ? Disc : Link2, label: isSolo ? 'Pokémon' : 'Soul Links' },
     { to: '/party', icon: Users, label: 'Party' },
     { to: '/learnset', icon: BookOpen, label: 'Pokemon Data' },
-    { to: '/live', icon: Radio, label: 'Live Game' },
+    ...(liveSupported(activeRun) ? [{ to: '/live', icon: Radio, label: 'Live Game' }] : []),
     { to: '/settings', icon: Settings, label: 'Settings' }
   ]
   const navigate = useNavigate()

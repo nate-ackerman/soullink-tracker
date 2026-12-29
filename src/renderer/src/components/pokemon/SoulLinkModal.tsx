@@ -9,6 +9,7 @@ import { MoveLink } from './MoveDetailModal'
 import { AbilityLink, abilityLabel, useAbility } from './AbilityDetailModal'
 import { StatGrid, NatureLine } from './StatBars'
 import { useAppStore } from '../../store/appStore'
+import { liveSupported } from '../../data/games'
 import { useCatchEvolution, useCatchMeta } from '../../hooks/useCatchEvolution'
 import { usePokemonById, useMoveDetailsBatch, getPokemonTypes, getVersionGroups, getPokemonAbilities } from '../../api/pokeapi'
 import { runRoutes } from '../../data/gen4Locations'
@@ -127,7 +128,7 @@ export function SoulLinkMember({ c, player, statTop, onEdit, onNavigate }: {
           {estimated && <StatGrid stats={estimated} top={statTop} estimated />}
           <p className="text-[10px] text-text-muted">
             Not read from the game yet{estimated ? `, so these stats are estimated at Lv. ${estLevel} with average IVs` : ''}.
-            {' '}To sync it, put it in {player ? `${player.name}'s` : 'its player\'s'} party while the Live Game page is connected.
+            {liveSupported(activeRun) && ` To sync it, put it in ${player ? `${player.name}'s` : 'its player\'s'} party while the Live Game page is connected.`}
           </p>
         </div>
       )}

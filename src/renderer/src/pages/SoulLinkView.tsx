@@ -10,7 +10,7 @@ import { EditPokemonModal } from '../components/pokemon/EditPokemonModal'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById } from '../data/games'
+import { getGameById, liveSupported } from '../data/games'
 import { fetchSpecies, fetchPokemon } from '../api/pokeapi'
 import { resolveCatchEvolution } from '../utils/evolutionUtils'
 import { useCatchEvolution, gameSpeciesOf } from '../hooks/useCatchEvolution'
@@ -136,6 +136,7 @@ function LinkRow({ link, catches, players, routeName, levelCap, view, onMarkDeat
   const [showDetails, setShowDetails] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const catchMeta = useAppStore((s) => s.activeRun?.ruleset.catchMeta)
+  const canSync = useAppStore((s) => liveSupported(s.activeRun))
   const statTop = useMemo(() => linkStatTop(linkedCatches, catchMeta), [linkedCatches, catchMeta])
 
   const api = useApi()
@@ -165,7 +166,7 @@ function LinkRow({ link, catches, players, routeName, levelCap, view, onMarkDeat
             ) : (
               <Badge variant="success">Active</Badge>
             )}
-            {!isBroken && <SyncChip catches={linkedCatches.filter((c) => c.status === 'alive')} players={players} catchMeta={catchMeta} />}
+            {!isBroken && canSync && <SyncChip catches={linkedCatches.filter((c) => c.status === 'alive')} players={players} catchMeta={catchMeta} />}
             {view === 'compact' && (
               <button
                 onClick={() => setShowDetails(true)}
@@ -524,7 +525,7 @@ export function SoulLinkView() {
           <span className="text-sm font-medium text-text-primary">{stats.broken}</span>
           <span className="text-xs text-text-muted">{players.length === 1 ? 'Lost' : 'Broken'}</span>
         </div>
-        {activeMembers.length > 0 && (
+        {activeMembers.length > 0 && liveSupported(activeRun) && (
           <div
             className="bg-card border border-border rounded-lg px-4 py-2 flex items-center gap-2"
             title={`Pokémon in active links whose moves, ability, nature and stats have been read from the game. ${SYNC_HOW}`}

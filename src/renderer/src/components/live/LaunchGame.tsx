@@ -30,6 +30,9 @@ function load(key: string): LaunchConfig | null {
   }
 }
 
+/** The run's game file on this computer, if it's set up */
+export const gameFileOf = (runId: string): string | undefined => load(runKey(runId))?.game || undefined
+
 export const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
 /** An error from the main process, without Electron's wrapping */

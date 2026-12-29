@@ -2032,6 +2032,11 @@ export const GAMES_BY_GEN: Record<number, GameInfo[]> = {
   9: MERGED_GAMES.filter((g) => g.generation === 9),
 }
 
+/** Whether Live Game can read a run's game: the DS games, and X/Y to Alpha Sapphire on 3DS */
+export function liveSupported(run: { generation: number } | null | undefined): boolean {
+  return !!run && run.generation >= 4 && run.generation <= 6
+}
+
 export function getGameById(id: string): GameInfo | undefined {
   return MERGED_GAMES.find((g) => g.id === id)
 }

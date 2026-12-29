@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Swords, ShieldAlert } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/appStore'
+import { liveSupported } from '../../data/games'
 import { useUpdatedTypeChart } from '../../hooks/useMoveGeneration'
 import { gameSpeciesOf } from '../../hooks/useCatchEvolution'
 import { useResolvedPokemon, useMoveDetailsBatch, type MoveData, type ResolvedPokemon } from '../../api/pokeapi'
@@ -158,7 +159,7 @@ export function PartyMatchups({ targetName, targetTypes, targetMoves, targetLeve
             <span>Your party's super-effective moves vs <span className="capitalize">{formatName(targetName)}</span></span>
           </h3>
           <p className="text-[11px] text-text-muted">
-            Uses the moves read from the game on the Live Game page; for other Pokémon, their 4 most recent level-up moves at {lvLabel}
+            Uses {liveSupported(activeRun) ? 'the moves read from the game on the Live Game page; for other Pokémon, their' : 'each Pokémon\'s'} 4 most recent level-up moves at {lvLabel}
             {randomized ? ', plus moves you added on the Soul Links page' : ''}.
           </p>
         </div>

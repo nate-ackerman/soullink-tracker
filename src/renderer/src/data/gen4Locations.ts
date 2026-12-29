@@ -2,8 +2,8 @@ import { getGameById, type RouteInfo } from './games'
 import type { Run } from '../types'
 
 /**
- * Gen 4 location IDs as stored in a Pokémon's "met location" (Diamond, Pearl
- * and Platinum; 112–125 are Platinum additions). Used to work out which
+ * Gen 4 location IDs as stored in a Pokémon's "met location" (one list for all
+ * five games; 112–125 are Platinum additions, HeartGold and SoulSilver add the rest). Used to work out which
  * encounter route a Pokémon read from the game was caught on. Written from the
  * games' location-name table; every match is shown to the player and can be
  * changed before anything is logged.
@@ -28,6 +28,20 @@ export const GEN4_LOCATIONS: string[] = [
   'Battle Frontier', 'Battle Factory', 'Battle Castle', 'Battle Arcade', 'Battle Hall', 'Distortion World',
   'Global Terminal', 'Villa', 'Battleground', "Rotom's Room", 'T.G. Eterna Bldg', 'Iron Ruins',
   'Iceberg Ruins', 'Rock Peak Ruins',
+  // 126–234: HeartGold and SoulSilver
+  'New Bark Town', 'Cherrygrove City', 'Violet City', 'Azalea Town', 'Cianwood City', 'Goldenrod City',
+  'Olivine City', 'Ecruteak City', 'Mahogany Town', 'Lake of Rage', 'Blackthorn City', 'Mt. Silver',
+  'Pallet Town', 'Viridian City', 'Pewter City', 'Cerulean City', 'Lavender Town', 'Vermilion City',
+  'Celadon City', 'Fuchsia City', 'Cinnabar Island', 'Indigo Plateau', 'Saffron City',
+  // 149–196: Route 1–48
+  ...Array.from({ length: 48 }, (_, i) => `Route ${1 + i}`),
+  "Diglett's Cave", 'Mt. Moon', 'Cerulean Cave', 'Rock Tunnel', 'Power Plant', 'Safari Zone',
+  'Seafoam Islands', 'Sprout Tower', 'Bell Tower', 'Burned Tower', 'National Park', 'Radio Tower',
+  'Ruins of Alph', 'Union Cave', 'Slowpoke Well', 'Lighthouse', 'Team Rocket HQ', 'Ilex Forest',
+  'Goldenrod Tunnel', 'Mt. Mortar', 'Ice Path', 'Whirl Islands', 'Mt. Silver Cave', 'Dark Cave',
+  'Victory Road', "Dragon's Den", 'Tohjo Falls', 'Viridian Forest', 'Pokéathlon Dome', 'S.S. Aqua',
+  'Safari Zone Gate', 'Cliff Cave', 'Frontier Access', 'Bellchime Trail', 'Sinjoh Ruins', 'Embedded Tower',
+  'Pokéwalker', 'Cliff Edge Gate',
 ]
 
 const SPECIAL: Record<number, string> = {
@@ -129,13 +143,6 @@ export function locationName(id: number, generation: number | undefined): string
   return generation === 5 ? gen5LocationName(id) : gen4LocationName(id)
 }
 
-/** Games whose met locations can be matched to the run's routes */
-const ROUTE_MATCH_GAMES = new Set(['diamond', 'pearl', 'platinum', 'black', 'white', 'black2', 'white2', 'x', 'y', 'omega-ruby', 'alpha-sapphire'])
-
-export function routeMatchingSupported(gameId: string): boolean {
-  return ROUTE_MATCH_GAMES.has(gameId)
-}
-
 /** The generation of a run's game (for location names) */
 export function runGeneration(run: Run): number | undefined {
   return getGameById(run.game)?.generation
@@ -145,6 +152,8 @@ export function runGeneration(run: Run): number | undefined {
 const ALIASES: Record<string, string[]> = {
   'Ruin Maniac Cave': ['ruin-maniac-tunnel'],
   'Maniac Tunnel': ['ruin-maniac-tunnel'],
+  'Mt. Silver': ['mount-silver'],
+  'Mt. Silver Cave': ['mount-silver'],
 }
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')

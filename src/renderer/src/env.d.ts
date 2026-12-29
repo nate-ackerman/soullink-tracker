@@ -72,8 +72,8 @@ interface API {
   }
   live: {
     getState(): Promise<LiveState>
-    /** system: 'ds' reads RetroArch (default), '3ds' reads Citra / Azahar */
-    start(host?: string, port?: number, system?: 'ds' | '3ds'): Promise<void>
+    /** system: 'ds' reads RetroArch (default), '3ds' reads Citra / Azahar. gameFile: Black / White's list of places is read from it */
+    start(host?: string, port?: number, system?: 'ds' | '3ds', gameFile?: string): Promise<void>
     stop(): Promise<void>
     /** Drops the faints and wild battles seen so far */
     forget(): Promise<void>

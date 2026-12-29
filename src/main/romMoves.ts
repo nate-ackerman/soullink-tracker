@@ -98,7 +98,7 @@ const spares = (move: number) => (move === DRAGON_RAGE ? [M.dragonBreath, M.twis
 
 export interface Region { at: number; size: number }
 
-class Rom {
+export class Rom {
   readonly header: Uint8Array
   readonly code: string
   readonly family: Family

@@ -68,7 +68,7 @@ const api = {
   },
   live: {
     getState: () => ipcRenderer.invoke('live:getState'),
-    start: (host?: string, port?: number, system?: 'ds' | '3ds') => ipcRenderer.invoke('live:start', host, port, system),
+    start: (host?: string, port?: number, system?: 'ds' | '3ds', gameFile?: string) => ipcRenderer.invoke('live:start', host, port, system, gameFile),
     stop: () => ipcRenderer.invoke('live:stop'),
     forget: () => ipcRenderer.invoke('live:forget'),
     rescan: () => ipcRenderer.invoke('live:rescan'),

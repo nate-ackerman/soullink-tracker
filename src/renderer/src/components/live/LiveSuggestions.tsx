@@ -7,7 +7,7 @@ import { PokemonSprite } from '../pokemon/PokemonSprite'
 import { useAppStore } from '../../store/appStore'
 import { useApi } from '../../lib/useApi'
 import { usePokemonById } from '../../api/pokeapi'
-import { runRoutes, routesForLocation, starterRoute, locationName, runGeneration, routeMatchingSupported } from '../../data/gen4Locations'
+import { runRoutes, routesForLocation, starterRoute, locationName, runGeneration } from '../../data/gen4Locations'
 import { CollapseToggle } from './CollapseToggle'
 import { faintKey, wildKey, nickKey, useLiveCollapsed, type LiveSuggestions as Suggestions, type DeathSuggestion, type FailedSuggestion, type NicknameSuggestion } from '../../hooks/useLive'
 import type { RouteInfo } from '../../data/games'
@@ -18,6 +18,7 @@ const formatName = (n: string) => n.replace(/-/g, ' ')
 /** Where each game's starter is received (met there at level 5) */
 const STARTER_LOCATION: Record<string, string> = {
   diamond: 'Route 201', pearl: 'Route 201', platinum: 'Route 201',
+  heartgold: 'New Bark Town', soulsilver: 'New Bark Town',
   black: 'Nuvema Town', white: 'Nuvema Town', black2: 'Aspertia City', white2: 'Aspertia City',
   x: 'Aquacorde Town', y: 'Aquacorde Town', 'omega-ruby': 'Route 101', 'alpha-sapphire': 'Route 101',
 }
@@ -351,7 +352,6 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
   }, [s.count, minimized, setMinimized])
 
   if (!activeRun) return null
-  const supported = routeMatchingSupported(activeRun.game)
 
   return (
     <Card>
@@ -372,9 +372,6 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
               {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
-        )}
-        {!supported && (
-          <p className="text-xs text-amber-400">This run's game isn't one whose locations can be read (Diamond, Pearl, Platinum, Black, White, Black 2, White 2), so routes won't be matched automatically.</p>
         )}
         {!s.player ? (
           <p className="text-xs text-text-muted">Choose who you're playing as to see catches and faints for your encounters.</p>

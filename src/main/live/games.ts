@@ -56,6 +56,16 @@ export function formatFor(game: GameInfo | null): PkmFormat {
   return game?.generation === 5 ? GEN5 : GEN4
 }
 
+/** HeartGold / SoulSilver, which have more places than the other Gen 4 games */
+export function isJohto(game: GameInfo | null): boolean {
+  return game?.id === 'heartgold' || game?.id === 'soulsilver'
+}
+
+/** Black / White */
+export function isBW(game: GameInfo | null): boolean {
+  return game?.id === 'black' || game?.id === 'white'
+}
+
 /** Black 2 / White 2, whose battle and zone layouts the Gen 5 reader knows */
 export function isB2W2(game: GameInfo | null): boolean {
   return game?.id === 'black2' || game?.id === 'white2'

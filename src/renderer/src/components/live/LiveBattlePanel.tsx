@@ -344,7 +344,7 @@ function useWildRoute(location: number | null) {
   const route = location === null ? undefined : routesForLocation(location, routes, activeRun?.generation)[0]
   const here = route ? catches.filter((c) => c.route_id === route.id) : []
   const mine = me ? here.find((c) => c.player_id === me.id) : undefined
-  return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine, generation: activeRun?.generation }
+  return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine, generation: activeRun?.generation, game: activeRun?.game }
 }
 
 /** Gen 6: the player says which route a wild battle is on; remembered for that map */
@@ -380,7 +380,7 @@ function RoutePicker() {
 
 /** Wild battle: which route it's on and whether it's the first encounter there */
 function WildRouteInfo({ location, learning }: { location: number | null; learning: LiveState['locationLearning'] }) {
-  const { players, catches, me, route, here, mine, generation } = useWildRoute(location)
+  const { players, catches, me, route, here, mine, generation, game } = useWildRoute(location)
 
   // Gen 6 reads it from the map: from the game's map list once found, else from catches on that map
   if (location === null && generation === 6) {
@@ -396,11 +396,18 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
       </div>
     )
   }
-  // Gen 5 reads the route from the battle itself: nothing to learn
+  // Black / White: the list of places is only in the game file
+  const bw = game === 'black' || game === 'white'
+  // Gen 5 reads the route from the battle itself: nothing to learn but, in Black / White, whether it's where it's thought to be
   if (location === null && (generation ?? 4) >= 5) {
     return (
       <p className="text-[11px] text-text-muted flex items-center gap-1.5">
-        <MapPin className="w-3.5 h-3.5 shrink-0" /> Couldn't read the route for this battle.
+        <MapPin className="w-3.5 h-3.5 shrink-0" />
+        {bw && !learning.mapTable
+          ? 'To see the route here, choose your game file under Launch game above, then disconnect and connect again.'
+          : bw && !learning.fields
+            ? 'Route detection is still learning: after your next catch or two it will show the route here as soon as a battle starts.'
+            : 'Couldn\'t read the route for this battle.'}
       </p>
     )
   }
