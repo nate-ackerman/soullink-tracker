@@ -3,14 +3,16 @@ import { useShallow } from 'zustand/react/shallow'
 import { Check, Copy, ExternalLink, Link2, AlertTriangle } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { Switch } from '../ui/Switch'
 import { useAppStore } from '../../store/appStore'
 import { liveSupported } from '../../data/games'
-import { statGenerationOf } from '../../hooks/useMoveGeneration'
+import { useStatGeneration } from '../../hooks/useMoveGeneration'
 import { useLivePlayer } from '../../hooks/useLive'
 import { PokemonSprite } from './PokemonSprite'
-import { getPokemonAbilities, type ResolvedPokemon } from '../../api/pokeapi'
+import { getPokemonAbilities, type PokemonData, type ResolvedPokemon } from '../../api/pokeapi'
 import { recentLevelUpMovesFor } from '../../utils/moveUtils'
-import { customGameFormat, hasDoubles, showdownTeamText, type ShowdownSet } from '../../utils/showdown'
+import { baseStats } from '../../utils/stats'
+import { customGameFormat, hasDoubles, matchBaseStats, showdownTeamText, type ShowdownSet } from '../../utils/showdown'
 import { formatPokemonName } from '../../utils/cn'
 import { cn } from '../../utils/cn'
 import type { Catch, PartySlot, Player, SoulLink } from '../../types'
@@ -23,6 +25,8 @@ interface Team {
   size: number
   /** Pokémon not read from the game, whose details are filled in */
   filledIn: string[]
+  /** Stats that couldn't be matched to the game's, e.g. 'Bob (Clefable): SpA' */
+  short: string[]
   /** Pokémon still loading */
   missing: number
 }
@@ -30,6 +34,7 @@ interface Team {
 type BuildTeam = (catches: (Catch | undefined)[]) => Team
 
 const MAX_LINKS = 3
+const label = (nickname: string | null | undefined, species: string) => (nickname ? `${nickname} (${formatPokemonName(species)})` : formatPokemonName(species))
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 const makePaste = (title: string, paste: string, format: string) =>
@@ -76,10 +81,21 @@ export function ShowdownExportModal({ open, onClose, players, partySlots, links,
   const canPair = players.length > 1 && links.length > 0
   const [mode, setMode] = useState<'party' | 'pairs'>(partySlots.length > 0 ? 'party' : 'pairs')
   const pairs = canPair && mode === 'pairs'
+  // A randomizer updated the game's base stats, which Showdown doesn't know
+  const statGen = useStatGeneration()
+  const updated = !!activeRun && statGen > generation
+  const [match, setMatch] = useState(true)
 
   const build = useCallback<BuildTeam>((catches) => {
     const sets: ShowdownSet[] = []
     const filledIn: string[] = []
+    const short: string[] = []
+    const add = (set: ShowdownSet, data: PokemonData) => {
+      if (!updated || !match) { sets.push(set); return }
+      const m = matchBaseStats(set, baseStats(data, statGen), baseStats(data, generation))
+      sets.push({ ...set, evs: m.evs, ivs: m.ivs })
+      if (m.short.length) short.push(`${label(set.nickname, data.name)}: ${m.short.join(', ')}`)
+    }
     let missing = 0
     const catchMeta = activeRun?.ruleset.catchMeta ?? {}
     for (const c of catches) {
@@ -88,11 +104,11 @@ export function ShowdownExportModal({ open, onClose, players, partySlots, links,
       const meta = catchMeta[c.id]
       const species = r.display.species?.name ?? r.display.name
       if (meta?.syncedAt) {
-        sets.push({
+        add({
           nickname: c.nickname, species, form: meta.form, gender: meta.gender, item: meta.item ?? null,
           ability: meta.ability ?? null, level: meta.level ?? c.level, shiny: meta.shiny, happiness: meta.happiness,
           nature: meta.nature ?? null, evs: meta.evs, ivs: meta.ivs, moves: meta.moves ?? [],
-        })
+        }, r.display)
         continue
       }
       const level = levelCap ?? c.level
@@ -101,14 +117,14 @@ export function ShowdownExportModal({ open, onClose, players, partySlots, links,
       const room = 4 - own.length
       const learned = recentLevelUpMovesFor(r.display, activeRun?.game ?? '', generation, level).filter((m) => !own.includes(m))
       const moves = [...(room > 0 ? learned.slice(-room) : []), ...own]
-      sets.push({
+      add({
         nickname: c.nickname, species, level, moves,
         ability: getPokemonAbilities(r.display, generation)[0]?.ability.name ?? null,
-      })
-      filledIn.push(c.nickname ? `${c.nickname} (${formatPokemonName(r.display.name)})` : formatPokemonName(r.display.name))
+      }, r.display)
+      filledIn.push(label(c.nickname, r.display.name))
     }
-    return { text: sets.length ? showdownTeamText(sets, generation) : '', size: sets.length, filledIn, missing }
-  }, [activeRun, resolved, generation, levelCap])
+    return { text: sets.length ? showdownTeamText(sets, generation) : '', size: sets.length, filledIn, short, missing }
+  }, [activeRun, resolved, generation, levelCap, updated, match, statGen])
 
   return (
     <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} title="Export to Showdown" size={pairs ? 'xl' : 'lg'}
@@ -123,6 +139,12 @@ export function ShowdownExportModal({ open, onClose, players, partySlots, links,
               </button>
             ))}
           </div>
+        )}
+        {updated && (
+          <Switch id="showdown-match-stats" checked={match} onCheckedChange={setMatch} label="Match your game's base stats"
+            description={`Showdown uses the original Gen ${generation} base stats. ${match
+              ? 'Extra EVs make up the difference, so each stat comes out as in your game.'
+              : 'Pokémon whose base stats your randomizer updated will have different stats there.'}`} />
         )}
         {pairs
           ? <PairTeams players={players} links={links} catchById={catchById} resolved={resolved} generation={generation} build={build} />
@@ -184,7 +206,7 @@ function PartyTeam({ players, partySlots, catchById, generation, build }: {
       )}
       {!player && <p className="text-xs text-text-muted">No one has a party yet. Add soul links to it on the Party page.</p>}
 
-      <TeamNotes filledIn={team.filledIn} missing={team.missing} />
+      <TeamNotes filledIn={team.filledIn} short={team.short} missing={team.missing} />
       <TeamText text={text} rows={14} />
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -256,6 +278,7 @@ function PairTeams({ players, links, catchById, resolved, generation, build }: {
     team: build(chosen.flatMap((l) => [a, b].flatMap((p) => { const c = memberOf(l, p.id); return c ? [c] : [] }))),
   }))), [players, chosen, memberOf, build])
   const filledIn = useMemo(() => [...new Set(teams.flatMap((t) => t.team.filledIn))], [teams])
+  const short = useMemo(() => [...new Set(teams.flatMap((t) => t.team.short))], [teams])
   const missing = Math.max(0, ...teams.map((t) => t.team.missing))
 
   const { copied, copy } = useCopy()
@@ -328,7 +351,7 @@ function PairTeams({ players, links, catchById, resolved, generation, build }: {
         ? <p className="text-xs text-text-muted">Pick up to {MAX_LINKS} soul links. Each pair of players gets a team with both their Pokémon from every one.</p>
         : (
           <>
-            <TeamNotes filledIn={filledIn} missing={missing} />
+            <TeamNotes filledIn={filledIn} short={short} missing={missing} />
             <div className="space-y-1.5">
               {teams.map((t) => {
                 const url = linkOf(t)
@@ -371,7 +394,7 @@ function PairTeams({ players, links, catchById, resolved, generation, build }: {
   )
 }
 
-function TeamNotes({ filledIn, missing }: { filledIn: string[]; missing: number }) {
+function TeamNotes({ filledIn, short, missing }: { filledIn: string[]; short: string[]; missing: number }) {
   const { activeRun, levelCap } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, levelCap: s.levelCap })))
   return (
     <>
@@ -383,6 +406,11 @@ function TeamNotes({ filledIn, missing }: { filledIn: string[]; missing: number 
             {levelCap ? ` (Lv. ${levelCap})` : ''}, the latest level-up moves and the first ability, with no item, nature, IVs or EVs.
             {liveSupported(activeRun) && ` Connect the game on the Live Game page to export ${filledIn.length === 1 ? 'it' : 'them'} exactly.`}
           </span>
+        </p>
+      )}
+      {short.length > 0 && (
+        <p className="text-xs text-amber-300/90">
+          These stats will still be different in Showdown, as EVs can't make up all of the difference: {short.join('; ')}.
         </p>
       )}
       {missing > 0 && <p className="text-xs text-text-muted">Still loading {missing} Pokémon…</p>}
@@ -408,13 +436,11 @@ function TeambuilderLink() {
 }
 
 function HowTo({ format }: { format: string }) {
-  const updated = useAppStore((s) => statGenerationOf(s.activeRun) > (s.activeRun?.generation ?? 9))
   return (
     <p className="text-[11px] text-text-muted leading-relaxed">
       In Showdown's Teambuilder, choose <b className="text-text-secondary">New Team</b> and paste the team or its PokéPaste link
       into <b className="text-text-secondary">Import from text or URL</b>. The link also names the team and sets its format
       to {format}, which allows any level. Anyone with a PokéPaste link can see the team.
-      {updated && ' Showdown uses the original game\'s base stats, not your game\'s updated ones.'}
     </p>
   )
 }
