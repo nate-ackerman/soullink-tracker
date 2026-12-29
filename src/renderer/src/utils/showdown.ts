@@ -29,7 +29,11 @@ export interface ShowdownSet {
 }
 
 /** Showdown's format for a generation's custom games: any level, item or move */
-export const customGameFormat = (generation: number) => `gen${generation}customgame`
+export const customGameFormat = (generation: number, doubles = false) =>
+  `gen${generation}${doubles && hasDoubles(generation) ? 'doubles' : ''}customgame`
+
+/** Double battles came with Gen 3 */
+export const hasDoubles = (generation: number) => generation >= 3
 
 // PokéAPI Pokémon names for a species' default form
 const DEFAULT_FORMS: Record<string, string> = {

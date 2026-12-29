@@ -1418,8 +1418,8 @@ export function PartyTracker() {
                     <>
                       <button
                         onClick={() => setShowdownOpen(true)}
-                        disabled={partySlots.length === 0}
-                        title="Your party as a Pokémon Showdown team"
+                        disabled={partySlots.length === 0 && (players.length < 2 || activeLinks.length === 0)}
+                        title="Your party, or each pair of players' Pokémon for 2v2, as Pokémon Showdown teams"
                         className="text-xs px-2 py-1 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                       >
                         <Swords className="w-3.5 h-3.5" /> Export to Showdown
@@ -1521,6 +1521,7 @@ export function PartyTracker() {
           onClose={() => setShowdownOpen(false)}
           players={players}
           partySlots={partySlots}
+          links={[...inPartyLinks, ...availableLinks]}
           catchById={partyData.catchById}
           resolved={partyData.resolved}
           generation={partyData.generation}
