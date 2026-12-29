@@ -1,13 +1,13 @@
 /**
  * romMoves.ts — takes Dragon Rage and Sonic Boom out of a DS Pokémon game
- * (Diamond to White 2), putting another move wherever they're learned.
+ * (Diamond to White 2; romMoves6.ts has the 3DS ones), putting another move wherever they're learned.
  *
  * Covers level-up moves, egg moves, trainers' Pokémon with set moves, TMs and
  * the move tutors. Move numbers are swapped where they stand, so nothing in
  * the file moves; TMs and tutors can be in compressed program code, which may
  * change length a little and must still fit where it was.
  */
-import { closeSync, fstatSync, openSync, readSync } from 'fs'
+import { fstatSync, readSync } from 'fs'
 import { blzEdit, blzUnpack } from './blz'
 
 export const DRAGON_RAGE = 82
@@ -31,7 +31,7 @@ export interface MoveChange {
 }
 
 /** Bytes to write at a place in the file */
-interface Patch { at: number; bytes: Uint8Array }
+export interface Patch { at: number; bytes: Uint8Array }
 export interface RomPlan { changes: MoveChange[]; patches: Patch[]; /** What couldn't be looked through or changed */ notes: string[] }
 
 type Family = 'dp' | 'pt' | 'hgss' | 'bw' | 'b2w2'
@@ -58,7 +58,7 @@ const TUTORS: Partial<Record<Family, { overlay: number; count: number; stride: n
   },
 }
 
-const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8)
+export const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8)
 const u32 = (b: Uint8Array, o: number) => (u16(b, o) | (u16(b, o + 2) << 16)) >>> 0
 const w16 = (v: number) => Uint8Array.of(v & 0xff, v >> 8)
 const w32 = (v: number) => Uint8Array.of(v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24)
@@ -66,7 +66,7 @@ const put = (b: Uint8Array, at: number, bytes: Uint8Array) => b.set(bytes, at)
 const isBanned = (move: number) => move === DRAGON_RAGE || move === SONIC_BOOM
 
 const NOT_A_GAME = 'This isn\'t a DS Pokémon game (Diamond to White 2).'
-const ODD = 'The moves in this game file aren\'t stored the way the original game does it, so it can\'t be changed safely.'
+export const ODD = 'The moves in this game file aren\'t stored the way the original game does it, so it can\'t be changed safely.'
 
 // ── Replacements ─────────────────────────────────────────────────────────────
 
@@ -75,11 +75,11 @@ const ODD = 'The moves in this game file aren\'t stored the way the original gam
  * had Dragon Rage (mostly Dragon Breath). Sonic Boom: Tackle, or Quick Attack
  * if it learns Tackle anyway.
  */
-export function replacementFor(move: number, species: number, learns: Set<number>, gen5: boolean): number {
+export function replacementFor(move: number, species: number, learns: Set<number>, dragonTail: boolean): number {
   if (move === DRAGON_RAGE) {
     if (species === 130) return M.twister
     // Dratini's line and Druddigon: Dragon Tail, which Gen 4 doesn't have
-    if (([147, 148, 149].includes(species) || species === 621) && gen5) return M.dragonTail
+    if (([147, 148, 149].includes(species) || species === 621) && dragonTail) return M.dragonTail
     // Axew's line got no early Dragon move: Bite is what Gen 8 added there
     if (species >= 610 && species <= 612) return M.bite
     return M.dragonBreath
@@ -96,7 +96,7 @@ const spares = (move: number) => (move === DRAGON_RAGE ? [M.dragonBreath, M.twis
 
 // ── The file ─────────────────────────────────────────────────────────────────
 
-interface Region { at: number; size: number }
+export interface Region { at: number; size: number }
 
 class Rom {
   readonly header: Uint8Array
@@ -190,7 +190,7 @@ class Rom {
 }
 
 /** Program code that may be compressed: read it unpacked, and turn changes to it into changes to the file */
-interface Code { data: Uint8Array; edit: (edits: Patch[]) => Patch[] | null }
+export interface Code { data: Uint8Array; edit: (edits: Patch[]) => Patch[] | null }
 
 /** Cached, and each round of edits includes the ones before: Platinum has two lists in one overlay */
 function readOverlay(rom: Rom, number: number): Code {
@@ -276,14 +276,15 @@ function indexOf(b: Uint8Array, bytes: number[]): number {
   return -1
 }
 
-// ── Looking through it ───────────────────────────────────────────────────────
+// ── What's found ─────────────────────────────────────────────────────────────
 
-/** Everything to change in an open game file */
-export function planMoves(fd: number): RomPlan {
-  const rom = new Rom(fd)
-  const { family } = rom
-  const gen5 = family === 'bw' || family === 'b2w2'
-  const lastSpecies = gen5 ? 649 : 493
+/** A list of moves in program code: `places` is where each one is, `also` where the same list is again */
+interface MoveList { code: Code; places: number[]; also?: number[] }
+
+type Contents = Region & { data: Uint8Array }
+
+/** An empty plan, and the ways to add to it. `wide`: moves are a u16 each everywhere, as in Gen 5 and 6 */
+export function newPlan(lastSpecies: number, wide: boolean) {
   const plan: RomPlan = { changes: [], patches: [], notes: [] }
   const add = (at: number, bytes: Uint8Array, change: Omit<MoveChange, 'from' | 'to'>, from: number, to: number) => {
     plan.patches.push({ at, bytes })
@@ -299,36 +300,96 @@ export function planMoves(fd: number): RomPlan {
       plan.notes.push(`${what} couldn't be checked in this game file.`)
     }
   }
+  /** The TMs or tutors */
+  const list = (what: string, where: 'tm' | 'tutor', read: () => MoveList | null) => {
+    part(what, () => {
+      const got = read()
+      const moves = got?.places.map((o) => u16(got.code.data, o)) ?? []
+      // A list of different, possible moves is what should be there
+      if (!got || moves.some((m) => m < 1 || m > 1023) || new Set(moves).size < moves.length * 0.8) throw new Error(ODD)
+      const edits: Patch[] = []
+      const found: MoveChange[] = []
+      moves.forEach((move, i) => {
+        if (!isBanned(move)) return
+        const to = firstNew(spares(move), moves)
+        moves[i] = to
+        for (const places of [got.places, got.also]) if (places) edits.push({ at: places[i], bytes: w16(to) })
+        found.push({ where, ...(where === 'tm' && { tm: i + 1 }), from: MOVE_NAMES[move], to: MOVE_NAMES[to] })
+      })
+      if (!edits.length) return
+      const patches = got.code.edit(edits)
+      if (!patches) { plan.notes.push(`${what} couldn't be changed: there's no room left for them in the file.`); return }
+      plan.patches.push(...patches)
+      plan.changes.push(...found)
+    })
+  }
 
-  // Level-up moves. Gen 4: 9 bits of move and 7 of level; Gen 5: a u16 each. All ones ends the list
   const learns: Set<number>[] = []
-  const step = gen5 ? 4 : 2
-  const learnsets = rom.narc(FILES[family].learnsets)
-  if (learnsets.length <= lastSpecies) throw new Error(ODD)
-  learnsets.forEach((file, species) => {
-    // Slot 0 and those after the last species (eggs, other forms, filler) may hold anything
-    const real = species >= 1 && species <= lastSpecies
-    const entries: { o: number; move: number; level: number }[] = []
-    let ended = false
-    for (let o = 0; o + step <= file.size; o += step) {
-      const v = u16(file.data, o)
-      if (v === 0xffff) { ended = true; break }
-      const [move, level] = gen5 ? [v, u16(file.data, o + 2)] : [v & 0x1ff, v >> 9]
-      if (level > 100 || move > 1023) { if (real) throw new Error(ODD); return }
-      entries.push({ o, move, level })
-    }
-    if (!ended) { if (real) throw new Error(ODD); return }
-    const known = new Set(entries.map((e) => e.move))
-    learns[species] = known
-    for (const { o, move, level } of entries) {
+  const knownBy = (species: number) => learns[species] ?? new Set<number>()
+  /** Level-up moves. Gen 4: 9 bits of move and 7 of level; from Gen 5: a u16 each. All ones ends the list */
+  const levels = (files: (Contents | null)[]) => {
+    const step = wide ? 4 : 2
+    if (files.length <= lastSpecies) throw new Error(ODD)
+    files.forEach((file, species) => {
+      // Slot 0 and those after the last species (eggs, other forms, filler) may hold anything
+      const real = species >= 1 && species <= lastSpecies
+      const entries: { o: number; move: number; level: number }[] = []
+      let ended = false
+      for (let o = 0; file && o + step <= file.size; o += step) {
+        const v = u16(file.data, o)
+        if (v === 0xffff) { ended = true; break }
+        const [move, level] = wide ? [v, u16(file.data, o + 2)] : [v & 0x1ff, v >> 9]
+        if (level > 100 || move > 1023) { if (real) throw new Error(ODD); return }
+        entries.push({ o, move, level })
+      }
+      if (!file || !ended) { if (real) throw new Error(ODD); return }
+      const known = new Set(entries.map((e) => e.move))
+      learns[species] = known
+      for (const { o, move, level } of entries) {
+        if (!isBanned(move)) continue
+        const to = replacementFor(move, speciesOf(species), known, wide)
+        add(file.at + o, w16(wide ? to : to | (level << 9)), { where: 'level', species: speciesOf(species), level }, move, to)
+      }
+    })
+  }
+  /** Egg moves from Gen 5 on: a count, then the moves, per species */
+  const eggs = (files: (Contents | null)[]) => files.forEach((file, species) => {
+    if (!file || file.size < 2) return
+    const count = u16(file.data, 0)
+    if (2 + count * 2 > file.size) { if (species >= 1 && species <= lastSpecies) throw new Error(ODD); return }
+    for (let i = 0; i < count; i++) {
+      const move = u16(file.data, 2 + i * 2)
       if (!isBanned(move)) continue
-      const to = replacementFor(move, speciesOf(species), known, gen5)
-      add(file.at + o, w16(gen5 ? to : to | (level << 9)), { where: 'level', species: speciesOf(species), level }, move, to)
+      const to = replacementFor(move, speciesOf(species), knownBy(species), true)
+      add(file.at + 2 + i * 2, w16(to), { where: 'egg', species: speciesOf(species) }, move, to)
     }
   })
-  const knownBy = (species: number) => learns[species] ?? new Set<number>()
+  /** The four moves, at `o` in a file, of a trainer's Pokémon */
+  const setMoves = (file: Contents, o: number, species: number) => {
+    const moves = [0, 2, 4, 6].map((k) => u16(file.data, o + k))
+    moves.forEach((move, k) => {
+      if (!isBanned(move)) return
+      const to = firstNew([replacementFor(move, species, knownBy(species), wide), ...spares(move)], moves)
+      moves[k] = to
+      add(file.at + o + k * 2, w16(to), { where: 'trainer', species: speciesOf(species) }, move, to)
+    })
+  }
+  return { plan, add, part, list, levels, eggs, setMoves, knownBy }
+}
 
-  // Egg moves. Gen 5: a count, then the moves, per species; Gen 4: one list, with 20000 + species before each one's moves
+// ── Looking through it ───────────────────────────────────────────────────────
+
+/** Everything to change in an open game file */
+export function planMoves(fd: number): RomPlan {
+  const rom = new Rom(fd)
+  const { family } = rom
+  const gen5 = family === 'bw' || family === 'b2w2'
+  const lastSpecies = gen5 ? 649 : 493
+  const { plan, add, part, list, levels, eggs: eggFiles, setMoves, knownBy } = newPlan(lastSpecies, gen5)
+
+  levels(rom.narc(FILES[family].learnsets))
+
+  // Egg moves. Gen 4: one list, with 20000 + species before each one's moves
   const eggList = (b: Uint8Array, start: number, found: (o: number, species: number, move: number) => void) => {
     let species = 0
     let count = 0
@@ -362,19 +423,8 @@ export function planMoves(fd: number): RomPlan {
         plan.patches.push(...patches)
         for (const [species, from, to] of found) plan.changes.push({ where: 'egg', species, from: MOVE_NAMES[from], to: MOVE_NAMES[to] })
       }
-    } else if (gen5) {
-      rom.narc(eggs).forEach((file, species) => {
-        if (file.size < 2) return
-        const count = u16(file.data, 0)
-        if (2 + count * 2 > file.size) { if (species >= 1 && species <= lastSpecies) throw new Error(ODD); return }
-        for (let i = 0; i < count; i++) {
-          const move = u16(file.data, 2 + i * 2)
-          if (!isBanned(move)) continue
-          const to = replacementFor(move, speciesOf(species), knownBy(species), true)
-          add(file.at + 2 + i * 2, w16(to), { where: 'egg', species: speciesOf(species) }, move, to)
-        }
-      })
-    } else {
+    } else if (gen5) eggFiles(rom.narc(eggs))
+    else {
       const file = rom.narc(eggs)[0]
       if (!file) throw new Error(ODD)
       eggList(file.data, 0, (o, species, move) => {
@@ -385,15 +435,6 @@ export function planMoves(fd: number): RomPlan {
   })
 
   // Trainers' Pokémon with set moves
-  const setMoves = (b: Uint8Array, at: number, o: number, species: number) => {
-    const moves = [0, 2, 4, 6].map((k) => u16(b, o + k))
-    moves.forEach((move, k) => {
-      if (!isBanned(move)) return
-      const to = firstNew([replacementFor(move, species, knownBy(species), gen5), ...spares(move)], moves)
-      moves[k] = to
-      add(at + o + k * 2, w16(to), { where: 'trainer', species: speciesOf(species) }, move, to)
-    })
-  }
   part('Trainers\' set moves', () => {
     const trainers = rom.narc(FILES[family].trainers)
     const teams = rom.narc(FILES[family].trainerMons)
@@ -407,39 +448,17 @@ export function planMoves(fd: number): RomPlan {
       if (count * size > team.size) throw new Error(ODD)
       for (let n = 0; n < count; n++) {
         const o = n * size
-        setMoves(team.data, team.at, o + base + item, gen5 ? u16(team.data, o + 4) : u16(team.data, o + 4) & 0x3ff)
+        setMoves(team, o + base + item, gen5 ? u16(team.data, o + 4) : u16(team.data, o + 4) & 0x3ff)
       }
     })
     const driftveil = FILES[family].driftveil
     // The Driftveil Tournament's 17 teams (Black 2 / White 2): one Pokémon a file, from the second
-    if (driftveil) for (const file of rom.narc(driftveil).slice(1, 97)) if (file.size >= 14 && u16(file.data, 0) <= lastSpecies) setMoves(file.data, file.at, 2, u16(file.data, 0))
+    if (driftveil) for (const file of rom.narc(driftveil).slice(1, 97)) if (file.size >= 14 && u16(file.data, 0) <= lastSpecies) setMoves(file, 2, u16(file.data, 0))
   })
 
   // TMs and tutors: neither has these moves in the original games, but a randomized one can.
   // TMs first: changing them can move the list of overlays, which the tutors' change is noted in
-  const inCode = (what: string, where: 'tm' | 'tutor', read: () => { code: Code; places: number[] } | null) => {
-    part(what, () => {
-      const got = read()
-      const moves = got?.places.map((o) => u16(got.code.data, o)) ?? []
-      // A list of different, possible moves is what should be there
-      if (!got || moves.some((m) => m < 1 || m > 1023) || new Set(moves).size < moves.length * 0.8) throw new Error(ODD)
-      const edits: Patch[] = []
-      const found: MoveChange[] = []
-      moves.forEach((move, i) => {
-        if (!isBanned(move)) return
-        const to = firstNew(spares(move), moves)
-        moves[i] = to
-        edits.push({ at: got.places[i], bytes: w16(to) })
-        found.push({ where, ...(where === 'tm' && { tm: i + 1 }), from: MOVE_NAMES[move], to: MOVE_NAMES[to] })
-      })
-      if (!edits.length) return
-      const patches = got.code.edit(edits)
-      if (!patches) { plan.notes.push(`${what} couldn't be changed: there's no room left for them in the file.`); return }
-      plan.patches.push(...patches)
-      plan.changes.push(...found)
-    })
-  }
-  inCode('TMs', 'tm', () => {
+  list('TMs', 'tm', () => {
     const code = readArm9(rom)
     const before = gen5 ? [0x87, 0x03, 0x88, 0x03] : family === 'hgss' ? [0x1e, 0x00, 0x32, 0x00] : [0xd1, 0x00, 0xd2, 0x00, 0xd3, 0x00, 0xd4, 0x00]
     const start = indexOf(code.data, before)
@@ -450,7 +469,7 @@ export function planMoves(fd: number): RomPlan {
   })
   const tutors = TUTORS[family]
   if (tutors) {
-    inCode('Move tutors', 'tutor', () => {
+    list('Move tutors', 'tutor', () => {
       const start = tutors.at(rom.code)
       if (start === undefined) return null
       const code = readOverlay(rom, tutors.overlay)
@@ -459,9 +478,4 @@ export function planMoves(fd: number): RomPlan {
     })
   }
   return plan
-}
-
-export function planMovesIn(path: string): RomPlan {
-  const fd = openSync(path, 'r')
-  try { return planMoves(fd) } finally { closeSync(fd) }
 }

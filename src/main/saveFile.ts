@@ -109,17 +109,28 @@ function sdCards(emulator: string): string[] {
   })
 }
 
-function find3dsSave(config: LaunchConfig, gameId: string): string | null {
+export const is3dsGame = (gameId: string) => gameId in TITLE_LOW
+
+/** What each virtual SD card may have of this game: 0004000e has the official updates, in place of 00040000 */
+function titleFolders(config: LaunchConfig, gameId: string, kind?: '0004000e'): string[] {
   const title = titleOf(config.game.trim()) ?? (TITLE_LOW[gameId] ? ['00040000', TITLE_LOW[gameId]] : null)
-  if (!title) return null
+  if (!title) return []
   const zeros = '0'.repeat(32)
-  return newest(sdCards(config.emulator.trim()).map((sd) =>
-    join(sd, 'Nintendo 3DS', zeros, zeros, 'title', title[0], title[1], 'data', '00000001', 'main')))
+  return sdCards(config.emulator.trim()).map((sd) => join(sd, 'Nintendo 3DS', zeros, zeros, 'title', kind ?? title[0], title[1]))
+}
+
+const find3dsSave = (config: LaunchConfig, gameId: string) => newest(titleFolders(config, gameId).map((d) => join(d, 'data', '00000001', 'main')))
+
+/** The folder of an official update for this game, if one is installed in the emulator */
+export function find3dsUpdate(config: LaunchConfig, gameId: string): string | null {
+  return titleFolders(config, gameId, '0004000e').find((d) => {
+    try { return readdirSync(join(d, 'content')).some((f) => /\.(tmd|app)$/i.test(f)) } catch { return false }
+  }) ?? null
 }
 
 /** The save file of this launch's game, or null if there isn't one yet */
 export function findSave(config: LaunchConfig, gameId: string): string | null {
   const chosen = config.save?.trim()
   if (chosen) return modified(chosen) ? chosen : null
-  return gameId in TITLE_LOW ? find3dsSave(config, gameId) : findDsSave(config)
+  return is3dsGame(gameId) ? find3dsSave(config, gameId) : findDsSave(config)
 }

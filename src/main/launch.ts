@@ -118,7 +118,7 @@ export async function pickLaunchFile(win: BrowserWindow | null, kind: PickKind, 
     save: [],
     randomizer: [{ name: 'Randomizer', extensions: ['jar'] }],
     settings: [{ name: 'Randomizer settings', extensions: ['rnqs'] }],
-    clean: [{ name: 'DS games', extensions: ['nds'] }],
+    clean: [{ name: 'Games', extensions: ['nds', '3ds', 'cci', 'cxi', 'cia', 'app'] }],
     folder: [],
   }[kind]
   const titles = { emulator: 'Choose your emulator', core: 'Choose the RetroArch core', game: 'Choose your game file', save: 'Choose the save file', randomizer: 'Choose the randomizer (UPR-FVX.jar or PokeRandoZX.jar)', settings: 'Choose your randomizer settings', clean: 'Choose a clean game file', folder: 'Choose where to save the new game' }
