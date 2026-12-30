@@ -32,8 +32,8 @@ export interface GymLeader {
   /** Routes accessible before this checkpoint (gates this fight). Optional — only set for games with full checkpoint data. */
   locations?: RouteInfo[]
   team?: TrainerPokemon[]
-  /** Path portion of trainer image URL from nuzlocke.data, e.g. '/leaders/frlg-brock'. Full URL: https://img.nuzlocke.app{imageUrl}.webp */
-  imageUrl?: string
+  /** Path portion of trainer image URL from nuzlocke.data, e.g. '/leaders/frlg-brock'. Full URL: https://img.nuzlocke.app{imageUrl}.webp. A full URL is used as it is, and a list is several trainers side by side. */
+  imageUrl?: string | string[]
   /** Only fought on this difficulty (Black 2/White 2 Challenge Mode teams differ). Unset = every difficulty. */
   mode?: Difficulty
 }
@@ -65,7 +65,7 @@ interface LeagueBattle {
   kind: GymLeader['kind']
   name: string
   specialty: string
-  imageUrl?: string
+  imageUrl?: string | string[]
   team: TrainerPokemon[]
   mode?: Difficulty
   /** Only in these game versions (version-exclusive fights); unset = every version. */

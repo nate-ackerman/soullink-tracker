@@ -38,6 +38,9 @@ const GAME_FILES = {
   sv:   ['scarlet', 'violet'],
 }
 
+// Optional fights left out of the app's battle lists
+const SKIP = new Set(['Morimoto', 'Nishino'])
+
 // ── ID → kind mapping ────────────────────────────────────────────────────────
 
 function classifyId(id) {
@@ -161,7 +164,7 @@ async function main() {
       continue
     }
 
-    const battles = parseLeagueFile(text)
+    const battles = parseLeagueFile(text).filter((b) => !SKIP.has(b.name))
     output[key] = battles
 
     const teamedCount = battles.filter(b => b.team.length > 0).length
