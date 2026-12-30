@@ -7,6 +7,7 @@ import { useSessionState } from '../hooks/useSessionState'
 import { useEncounters } from '../hooks/useEncounters'
 import { choosableRoutes, withRouteShown } from '../data/gen4Locations'
 import { gameMap, type GameMap, type MapArea, type MapScenery, type Point } from '../data/maps'
+import { hiddenItemsAt } from '../data/hiddenItems'
 import type { RouteInfo } from '../data/games'
 import { Button } from '../components/ui/Button'
 
@@ -190,6 +191,8 @@ function AreaDetails({ area, map, enc, onOpen }: { area: MapArea; map: GameMap; 
   const ways = (area.wild ?? []).map((w) => (w === 'Surf' && surfAfter && area.wild!.length > 1 ? `Surf (after ${surfAfter})` : w))
   if (rules.postgameEncounters && area.wild?.includes('Surf')) ways.push('Fishing (after the Champion)')
 
+  const items = hiddenItemsAt(activeRun.game, area.name, !!rules.postgameEncounters)
+
   const gate = area.opensWith ?? area.routes?.[0]
   const after = gate ? enc.opener(gate) : null
   const heading = 'text-[10px] uppercase tracking-wider font-semibold text-text-secondary'
@@ -230,6 +233,24 @@ function AreaDetails({ area, map, enc, onOpen }: { area: MapArea; map: GameMap; 
                 </div>
               ))}
             </div>
+          </div>
+        )}
+        {items.length > 0 && (
+          <div>
+            <p className={heading}>Hidden items</p>
+            <ul className="divide-y divide-border">
+              {items.map((h, i) => {
+                const extra = [h.needs && `Needs ${h.needs}`, h.season, h.returns && 'Can come back'].filter(Boolean)
+                return (
+                  <li key={i} className="py-2">
+                    <p className="text-sm text-text-primary">{h.item}</p>
+                    <p className="text-xs text-text-secondary">{h.where}</p>
+                    {extra.length > 0 && <p className="text-xs text-yellow-400/80">{extra.join('. ')}</p>}
+                  </li>
+                )
+              })}
+            </ul>
+            {rules.randomized && <p className="text-xs text-text-secondary mt-1">Items as in the original game. If items are randomized too, the spots are the same but the items can be different.</p>}
           </div>
         )}
         {(area.notes || area.disguised || fights.length > 0) && (
