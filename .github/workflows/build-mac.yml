@@ -4,6 +4,11 @@ name: Build Mac installers
 # cross-compiled for the other one. Each DMG ships a better-sqlite3 binary built
 # for its own CPU, checked inside the packaged app before anything is uploaded.
 # Used by the Release workflow.
+#
+# Making a DMG sometimes fails with "couldn't eject ... Resource busy": something on
+# the Mac still has the disk image open. That passes, so packaging is tried up to four
+# times. Each installer is attached as soon as it's checked, so one failing doesn't
+# lose the other.
 
 on:
   workflow_call:
@@ -46,7 +51,12 @@ jobs:
       - name: Package macOS DMG (Apple Silicon)
         run: |
           npx electron-rebuild -f -w better-sqlite3 --arch arm64
-          npx electron-builder --mac dmg --arm64 --publish never
+          for try in 1 2 3 4; do
+            if npx electron-builder --mac dmg --arm64 --publish never; then exit 0; fi
+            echo "::warning::Making the Apple Silicon DMG failed (try $try of 4)"
+            sleep 20
+          done
+          exit 1
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
@@ -57,10 +67,25 @@ jobs:
           # Apple Silicon refuses to run code that isn't signed (this is the ad hoc signature the linker makes)
           codesign --verify --verbose "$f"
 
+      - name: Upload the Apple Silicon installer
+        if: inputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          files: release/*-arm64.dmg
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Package macOS DMG (Intel)
         run: |
           npx electron-rebuild -f -w better-sqlite3 --arch x64
-          npx electron-builder --mac dmg --x64 --publish never
+          for try in 1 2 3 4; do
+            if npx electron-builder --mac dmg --x64 --publish never; then exit 0; fi
+            echo "::warning::Making the Intel DMG failed (try $try of 4)"
+            sleep 20
+          done
+          exit 1
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
@@ -69,14 +94,12 @@ jobs:
           f="$(find release/mac -name better_sqlite3.node -path '*app.asar.unpacked*' | head -n 1)"
           test -n "$f" && file "$f" | tee /dev/stderr | grep -q x86_64
 
-      - name: Upload macOS installers
+      - name: Upload the Intel installer
         if: inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
-          files: |
-            release/*-arm64.dmg
-            release/*-x64.dmg
+          files: release/*-x64.dmg
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

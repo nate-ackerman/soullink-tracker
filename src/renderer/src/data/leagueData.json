@@ -17592,83 +17592,6 @@
       ]
     },
     {
-      "nzId": "--morimoto",
-      "kind": "boss",
-      "name": "Morimoto",
-      "specialty": "",
-      "team": [
-        {
-          "species": "liepard",
-          "level": 75,
-          "moves": [
-            "fake-out",
-            "grass-knot",
-            "night-slash",
-            "sucker-punch"
-          ],
-          "ability": "limber"
-        },
-        {
-          "species": "simisear",
-          "level": 75,
-          "moves": [
-            "flamethrower",
-            "acrobatics",
-            "crunch",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "petaya-berry"
-        },
-        {
-          "species": "simipour",
-          "level": 75,
-          "moves": [
-            "surf",
-            "acrobatics",
-            "crunch",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "petaya-berry"
-        },
-        {
-          "species": "simisage",
-          "level": 75,
-          "moves": [
-            "energy-ball",
-            "acrobatics",
-            "crunch",
-            "payback"
-          ],
-          "ability": "gluttony",
-          "heldItem": "petaya-berry"
-        },
-        {
-          "species": "swoobat",
-          "level": 75,
-          "moves": [
-            "air-slash",
-            "endeavor",
-            "psychic",
-            "psyshock"
-          ],
-          "ability": "unaware"
-        },
-        {
-          "species": "zebstrika",
-          "level": 77,
-          "moves": [
-            "pursuit",
-            "giga-impact",
-            "flame-charge",
-            "wild-charge"
-          ],
-          "ability": "lightning-rod"
-        }
-      ]
-    },
-    {
       "nzId": "--cc",
       "kind": "boss",
       "name": "Cynthia",
@@ -17974,67 +17897,6 @@
       "mode": "challenge"
     },
     {
-      "nzId": "--gf1",
-      "kind": "other",
-      "name": "Morimoto",
-      "specialty": "",
-      "team": [
-        {
-          "species": "pansage",
-          "level": 14,
-          "moves": [
-            "vine-whip",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "oran-berry"
-        },
-        {
-          "species": "pansear",
-          "level": 14,
-          "moves": [
-            "incinerate",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "oran-berry"
-        },
-        {
-          "species": "panpour",
-          "level": 14,
-          "moves": [
-            "water-gun",
-            "lick",
-            "fury-swipes"
-          ],
-          "ability": "gluttony",
-          "heldItem": "oran-berry"
-        }
-      ]
-    },
-    {
-      "nzId": "--gf2",
-      "kind": "other",
-      "name": "Nishino",
-      "specialty": "",
-      "team": [
-        {
-          "species": "clefairy",
-          "level": 16,
-          "moves": [
-            "growl",
-            "double-slap",
-            "follow-me",
-            "encore"
-          ],
-          "ability": "cute-charm",
-          "heldItem": "leftovers"
-        }
-      ]
-    },
-    {
       "nzId": "--3n",
       "kind": "gym",
       "name": "Burgh",
@@ -18234,6 +18096,10 @@
           ],
           "ability": "sturdy"
         }
+      ],
+      "imageUrl": [
+        "https://play.pokemonshowdown.com/sprites/trainers/ingo.png",
+        "https://play.pokemonshowdown.com/sprites/trainers/emmet.png"
       ]
     },
     {
