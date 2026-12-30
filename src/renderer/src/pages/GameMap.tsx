@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { Lock, MapPinned, Plus, Star } from 'lucide-react'
@@ -5,17 +6,39 @@ import { useAppStore } from '../store/appStore'
 import { useSessionState } from '../hooks/useSessionState'
 import { useEncounters } from '../hooks/useEncounters'
 import { choosableRoutes, withRouteShown } from '../data/gen4Locations'
-import { gameMap, type GameMap, type MapArea } from '../data/maps'
+import { gameMap, type GameMap, type MapArea, type MapScenery, type Point } from '../data/maps'
 import type { RouteInfo } from '../data/games'
 import { Button } from '../components/ui/Button'
 
-// The map's grid, in SVG units
-const COL = 114
-const ROW = 52
-const W = 104
-const H = 38
-const x = (a: MapArea) => 66 + a.at[0] * COL
-const y = (a: MapArea) => 34 + a.at[1] * ROW
+/** SVG units per town map pixel */
+const SCALE = 4
+const TOWN = 22
+const SMALL_TOWN = 14
+const SQUARE = 9
+
+const px = ([x, y]: Point): Point => [x * SCALE, y * SCALE]
+const linePath = (points: Point[]) => 'M' + points.map((p) => px(p).join(' ')).join('L')
+
+/** A smooth closed outline through the middles of its sides */
+function blob(points: Point[]) {
+  const p = points.map(px)
+  const mid = (i: number) => { const [a, b] = [p[i % p.length], p[(i + 1) % p.length]]; return `${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}` }
+  return `M${mid(0)}` + p.map((_, i) => `Q${p[(i + 1) % p.length].join(' ')} ${mid(i + 1)}`).join('') + 'Z'
+}
+
+/** Halfway along a road */
+function middle(points: Point[]): Point {
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]))
+  let left = lengths.reduce((a, b) => a + b, 0) / 2
+  for (let i = 0; i < lengths.length; i++) {
+    if (left <= lengths[i]) {
+      const t = left / lengths[i]
+      return [points[i][0] + (points[i + 1][0] - points[i][0]) * t, points[i][1] + (points[i + 1][1] - points[i][1]) * t]
+    }
+    left -= lengths[i]
+  }
+  return points[0]
+}
 
 type AreaState = 'pending' | 'open' | 'upcoming' | 'linked' | 'failed' | 'none'
 
@@ -24,18 +47,45 @@ const STATES: Record<Exclude<AreaState, 'none'>, { label: string; fill: string; 
   pending: { label: 'Waiting for the others', fill: '#5a4a14', stroke: '#facc15', text: '#f0f4ff' },
   linked: { label: 'Done', fill: '#1c4a30', stroke: '#22c55e', text: '#d1fae5' },
   failed: { label: 'Failed', fill: '#4a1f2a', stroke: '#ef4444', text: '#fecaca' },
-  upcoming: { label: 'Not open yet', fill: '#242748', stroke: '#424a7a', text: '#a3acc9' },
+  upcoming: { label: 'Not open yet', fill: '#242748', stroke: '#6670a3', text: '#b4bcd8' },
 }
-const PLAIN = { fill: '#1a1d35', stroke: '#5b6594', text: '#c3cae0' }
+/** Nothing to catch there */
+const PLAIN = { fill: '#1a1d35', stroke: '#c3cae0', text: '#e2e6f5' }
+const OUTLINE = '#0b1020'
 
 /** A name on one line, or two of about the same length */
 function lines(name: string): string[] {
   const words = name.split(' ')
-  if (name.length <= 12 || words.length < 2) return [name]
+  if (name.length <= 11 || words.length < 2) return [name]
   let best = 1
   const longest = (i: number) => Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length)
   for (let i = 2; i < words.length; i++) if (longest(i) < longest(best)) best = i
   return [words.slice(0, best).join(' '), words.slice(best).join(' ')]
+}
+
+/** Where a place is drawn, and how far its marker reaches */
+function spot(area: MapArea) {
+  const radius = area.path ? 4 : area.kind === 'town' ? (area.small ? SMALL_TOWN : TOWN) : SQUARE
+  return { radius, at: px(area.at ?? middle(area.path!)) }
+}
+
+/** A place's name. Drawn after every place, so none covers it; the place itself is what's focused and read out. */
+function MapLabel({ area, state, onSelect }: { area: MapArea; state: AreaState; onSelect: () => void }) {
+  const text = lines(area.name)
+  const { radius, at } = spot(area)
+  const [cx, cy] = area.label ? px(area.label) : at
+  const { side } = area
+  const big = area.kind === 'town' && !area.small
+  const size = big ? 12 : 11
+  const lineHeight = size + 1
+  const gap = radius + 5
+  const tx = side === 'e' ? cx + gap : side === 'w' ? cx - gap : cx
+  const ty = side === 'n' ? cy - gap - 1 - (text.length - 1) * lineHeight : side === 's' ? cy + gap + size - 3 : cy + size * 0.36 - ((text.length - 1) * lineHeight) / 2
+  return (
+    <text aria-hidden onClick={onSelect} className="cursor-pointer" textAnchor={side === 'e' ? 'start' : side === 'w' ? 'end' : 'middle'} fill={(state === 'none' ? PLAIN : STATES[state]).text} fontSize={size} fontWeight={area.kind === 'town' ? 700 : 600} stroke={OUTLINE} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
+      {text.map((t, i) => <tspan key={i} x={tx} y={ty + i * lineHeight}>{t}</tspan>)}
+    </text>
+  )
 }
 
 function MapNode({ area, state, extras, selected, title, onSelect }: {
@@ -48,8 +98,9 @@ function MapNode({ area, state, extras, selected, title, onSelect }: {
   onSelect: () => void
 }) {
   const c = state === 'none' ? PLAIN : STATES[state]
-  const text = lines(area.name)
-  const r = area.kind === 'town' ? 4 : area.kind === 'wild' ? 12 : H / 2
+  const town = area.kind === 'town'
+  const { radius, at: [cx, cy] } = spot(area)
+  const star = area.path ? 0 : radius * 0.75
   return (
     <g
       role="button"
@@ -58,15 +109,37 @@ function MapNode({ area, state, extras, selected, title, onSelect }: {
       aria-pressed={selected}
       onClick={onSelect}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect() } }}
-      className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-white [&:hover>rect]:brightness-125"
-      transform={`translate(${x(area)} ${y(area)})`}
+      className="cursor-pointer outline-none [&:focus-visible>.shape]:stroke-white [&:hover>.shape]:brightness-125"
     >
       <title>{title}</title>
-      <rect x={-W / 2} y={-H / 2} width={W} height={H} rx={r} fill={c.fill} stroke={selected ? '#ffffff' : c.stroke} strokeWidth={selected ? 3 : 1.5} strokeDasharray={state === 'upcoming' && !selected ? '5 3' : undefined} />
-      <text textAnchor="middle" fill={c.text} fontSize={13.5} fontWeight={area.kind === 'town' ? 700 : 500}>
-        {text.map((t, i) => <tspan key={i} x={0} y={(i - (text.length - 1) / 2) * 14.5 + 4.6}>{t}</tspan>)}
-      </text>
-      {extras && <text x={W / 2 - 3} y={-H / 2 + 6} textAnchor="middle" fontSize={17} fill="#facc15" stroke="#0d0f1a" strokeWidth={3} paintOrder="stroke" opacity={extras === 'open' ? 1 : 0.45}>★</text>}
+      {area.path ? (
+        <>
+          <path d={linePath(area.path)} fill="none" stroke={selected ? '#ffffff' : OUTLINE} strokeWidth={selected ? 15 : 13} strokeLinejoin="round" />
+          <path className="shape" d={linePath(area.path)} fill="none" stroke={c.stroke} strokeWidth={8} strokeLinejoin="round" />
+        </>
+      ) : town ? (
+        <>
+          <circle cx={cx} cy={cy} r={radius + 2} fill={selected ? '#ffffff' : OUTLINE} />
+          <circle className="shape" cx={cx} cy={cy} r={radius - 3} fill={c.fill} stroke={c.stroke} strokeWidth={6} />
+        </>
+      ) : (
+        <>
+          <rect x={cx - radius - 2} y={cy - radius - 2} width={radius * 2 + 4} height={radius * 2 + 4} rx={4} fill={selected ? '#ffffff' : OUTLINE} />
+          <rect className="shape" x={cx - radius + 2} y={cy - radius + 2} width={radius * 2 - 4} height={radius * 2 - 4} rx={1.5} fill={c.fill} stroke={c.stroke} strokeWidth={4} />
+        </>
+      )}
+      {extras && <text x={cx + star} y={cy - star + 6} textAnchor="middle" fontSize={16} fill="#facc15" stroke={OUTLINE} strokeWidth={3} paintOrder="stroke" opacity={extras === 'open' ? 1 : 0.55}>★</text>}
+    </g>
+  )
+}
+
+function Scenery({ scenery }: { scenery: MapScenery }) {
+  return (
+    <g aria-hidden>
+      {scenery.land.map((l, i) => <path key={i} d={blob(l)} fill="#1d3530" stroke="#2b5a7d" strokeWidth={14} paintOrder="stroke" strokeLinejoin="round" />)}
+      {scenery.desert.map((l, i) => <path key={i} d={blob(l)} fill="#4a4331" />)}
+      {scenery.mountains.map((l, i) => <path key={i} d={blob(l)} fill="#323d4c" />)}
+      {scenery.rivers.map((r, i) => <path key={i} d={linePath(r.path)} fill="none" stroke="#2b5a7d" strokeWidth={r.width * SCALE} strokeLinejoin="round" strokeLinecap="round" />)}
     </g>
   )
 }
@@ -181,6 +254,13 @@ export function GameMapPage() {
   const navigate = useNavigate()
   const [selected, setSelected] = useSessionState<string | null>('map_selected', null)
   const map = gameMap(activeRun?.game)
+  // The details can be below the map: bring them into view when a place is chosen, not when coming back to the page
+  const details = useRef<HTMLDivElement>(null)
+  const seen = useRef(selected)
+  useEffect(() => {
+    if (selected && selected !== seen.current) details.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    seen.current = selected
+  }, [selected])
 
   if (!activeRun) return <div className="p-6 text-text-muted">No active run</div>
   if (!map) return <div className="p-6 text-text-secondary">There's no map for {enc.game?.name ?? 'this game'} yet.</div>
@@ -210,14 +290,10 @@ export function GameMapPage() {
     navigate('/routes')
   }
 
-  const width = 66 * 2 + Math.max(...areas.map((a) => a.at[0])) * COL
-  const height = 34 * 2 + Math.max(...areas.map((a) => a.at[1])) * ROW
-  const links = map.links.flatMap(([from, to, kind]) => {
-    const a = byName.get(from)
-    const b = byName.get(to)
-    return a && b ? [{ a, b, kind }] : []
-  })
-  const land = (a: MapArea) => a.kind !== 'sea'
+  const links = map.links.filter((l) => l.with.every((n) => byName.has(n)))
+  const select = (name: string) => setSelected(selected === name ? null : name)
+  // Roads first, so the markers at their ends are on top
+  const drawn = [...areas.filter((a) => a.path), ...areas.filter((a) => !a.path)]
 
   return (
     <div className="p-4 space-y-3">
@@ -230,39 +306,44 @@ export function GameMapPage() {
         <span className="flex items-center gap-1.5"><Star className="w-3 h-3 text-yellow-400 fill-yellow-400" /> Gift or static to get (faded: later)</span>
       </div>
 
-      <div className="rounded-lg border border-border overflow-x-auto" style={{ backgroundColor: '#0f1a33' }}>
-        <svg viewBox={`0 0 ${width} ${height}`} className="block w-full min-w-[820px]" style={{ maxHeight: 'max(70vh, 440px)' }} aria-label={`Map of ${enc.game?.region ?? 'the region'}`}>
-          {/* Land: a wide outline around everything that isn't at sea */}
-          <g fill="#1f2d3f" stroke="#1f2d3f" strokeWidth={62} strokeLinejoin="round" strokeLinecap="round">
-            {areas.filter(land).map((a) => <rect key={a.name} x={x(a) - W / 2 + 12} y={y(a) - 6} width={W - 24} height={12} />)}
-            {links.filter((l) => !l.kind && land(l.a) && land(l.b)).map((l) => <line key={`${l.a.name}-${l.b.name}`} x1={x(l.a)} y1={y(l.a)} x2={x(l.b)} y2={y(l.b)} />)}
-          </g>
-          {links.map((l) => (
-            <line key={`${l.a.name}-${l.b.name}`} x1={x(l.a)} y1={y(l.a)} x2={x(l.b)} y2={y(l.b)} stroke={l.kind ? '#5b7bb5' : '#6b7699'} strokeWidth={l.kind ? 2 : 4} strokeDasharray={l.kind ? '3 6' : undefined} />
-          ))}
-          {areas.map((a) => {
-            const state = stateOf(a)
-            const gate = a.opensWith ?? a.routes?.[0]
-            const after = gate ? enc.opener(gate) : null
-            const special = enc.routes.filter((r) => r.place === a.name && enc.status(r.id) === 'empty')
-            return (
-              <MapNode
-                key={a.name}
-                area={a}
-                state={state}
-                extras={special.length === 0 ? null : special.some((r) => enc.access(r.id) !== 'inaccessible') ? 'open' : 'later'}
-                selected={selected === a.name}
-                title={`${a.name}: ${after ? `opens after ${after}` : 'open from the start'}${state === 'none' ? '' : `, ${STATES[state].label.toLowerCase()}`}`}
-                onSelect={() => setSelected(selected === a.name ? null : a.name)}
-              />
-            )
-          })}
-        </svg>
-      </div>
+      <div className="flex flex-col 2xl:flex-row 2xl:items-start gap-3">
+        {/* As wide as it can be without being taller than the window */}
+        <div className="w-full 2xl:flex-1 min-w-0 rounded-lg border border-border overflow-x-auto" style={{ backgroundColor: '#173a5c', maxWidth: `max(900px, calc((100vh - 120px) * ${map.size[0] / map.size[1]}))` }}>
+          <svg viewBox={`0 0 ${map.size[0] * SCALE} ${map.size[1] * SCALE}`} className="block w-full min-w-[900px]" aria-label={`Map of ${enc.game?.region ?? 'the region'}`}>
+            <Scenery scenery={map.scenery} />
+            {links.map((l) => (
+              <g key={l.with.join()} fill="none" strokeLinejoin="round" aria-hidden>
+                {!l.tunnel && <path d={linePath(l.path)} stroke={OUTLINE} strokeWidth={11} />}
+                <path d={linePath(l.path)} stroke="#7480ab" strokeWidth={l.tunnel ? 4 : 5} strokeDasharray={l.tunnel ? '5 6' : undefined} />
+              </g>
+            ))}
+            {drawn.map((a) => {
+              const state = stateOf(a)
+              const gate = a.opensWith ?? a.routes?.[0]
+              const after = gate ? enc.opener(gate) : null
+              const special = enc.routes.filter((r) => r.place === a.name && enc.status(r.id) === 'empty')
+              return (
+                <MapNode
+                  key={a.name}
+                  area={a}
+                  state={state}
+                  extras={special.length === 0 ? null : special.some((r) => enc.access(r.id) !== 'inaccessible') ? 'open' : 'later'}
+                  selected={selected === a.name}
+                  title={`${a.name}: ${after ? `opens after ${after}` : 'open from the start'}${state === 'none' ? '' : `, ${STATES[state].label.toLowerCase()}`}`}
+                  onSelect={() => select(a.name)}
+                />
+              )
+            })}
+            {drawn.map((a) => <MapLabel key={a.name} area={a} state={stateOf(a)} onSelect={() => select(a.name)} />)}
+          </svg>
+        </div>
 
-      {area
-        ? <AreaDetails area={area} map={map} enc={enc} onOpen={openEncounter} />
-        : <p className="flex items-center gap-2 text-sm text-text-secondary px-1"><MapPinned className="w-4 h-4" /> Choose a place to see when it opens and what you can get there.</p>}
+        <div ref={details} className="scroll-m-4 2xl:w-[340px] shrink-0">
+          {area
+            ? <AreaDetails area={area} map={map} enc={enc} onOpen={openEncounter} />
+            : <p className="flex items-center gap-2 text-sm text-text-secondary px-1"><MapPinned className="w-4 h-4" /> Choose a place to see when it opens and what you can get there.</p>}
+        </div>
+      </div>
     </div>
   )
 }
