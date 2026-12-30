@@ -188,8 +188,8 @@ export function SoulLinkModal({ link, onClose }: { link: SoulLink | null; onClos
   }, [link, catches, players])
   const routeName = useMemo(() => {
     if (!link || !activeRun) return ''
-    return runRoutes(activeRun).find((r) => r.id === link.route_id)?.name ?? formatName(link.route_id)
-  }, [link, activeRun])
+    return runRoutes(activeRun, catches).find((r) => r.id === link.route_id)?.name ?? formatName(link.route_id)
+  }, [link, activeRun, catches])
   // One bar scale for the whole link, so the Pokémon compare at a glance
   const statTop = useMemo(() => linkStatTop(members, activeRun?.ruleset.catchMeta), [members, activeRun])
 

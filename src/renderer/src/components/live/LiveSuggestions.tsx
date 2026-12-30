@@ -338,7 +338,7 @@ function NicknameCard({ s, routes, onDismiss }: { s: NicknameSuggestion; routes:
 /** Run updates suggested from the live game: new catches to log or link, and faints to confirm. */
 export function LiveSuggestions({ s }: { s: Suggestions }) {
   const { activeRun, players, catches } = useAppStore(useShallow((st) => ({ activeRun: st.activeRun, players: st.players, catches: st.catches })))
-  const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
+  const routes = useMemo(() => (activeRun ? runRoutes(activeRun, catches) : []), [activeRun, catches])
   const mine = useMemo(() => catches.filter((c) => c.player_id === s.player?.id), [catches, s.player])
 
   // Once you've chosen who you're playing as, the card can be minimized to its

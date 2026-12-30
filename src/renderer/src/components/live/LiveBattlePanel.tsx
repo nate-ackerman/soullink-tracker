@@ -15,7 +15,7 @@ import { isDamagingMove, moveMultiplier, formatMultiplier } from '../../utils/mo
 import type { LiveBattle, LiveBattleMon, LiveMon, LiveState } from '../../types/live'
 import { opponentSeen, useLivePlayer } from '../../hooks/useLive'
 import { useLineCaught } from '../../hooks/useLineCaught'
-import { runRoutes, routesForLocation, locationName, gen6LocationsForRoutes } from '../../data/gen4Locations'
+import { runRoutes, wildRoute, locationName, gen6LocationsForRoutes } from '../../data/gen4Locations'
 import { statsAsOf } from '../../data/pastStats'
 import { MapPin, Target } from 'lucide-react'
 import { Modal } from '../ui/Modal'
@@ -342,8 +342,8 @@ function WildDupeInfo({ species, name }: { species: number; name: string }) {
 function useWildRoute(location: number | null) {
   const { activeRun, players, catches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches })))
   const [me] = useLivePlayer(activeRun?.id ?? null, players)
-  const routes = useMemo(() => (activeRun ? runRoutes(activeRun) : []), [activeRun])
-  const route = location === null ? undefined : routesForLocation(location, routes, activeRun?.generation)[0]
+  const routes = useMemo(() => (activeRun ? runRoutes(activeRun, catches) : []), [activeRun, catches])
+  const route = location === null ? undefined : wildRoute(location, routes, activeRun?.generation)
   const here = route ? catches.filter((c) => c.route_id === route.id) : []
   const mine = me ? here.find((c) => c.player_id === me.id) : undefined
   return { players, catches, me, route, here, mine, firstEncounter: !!route && !!me && !mine, generation: activeRun?.generation, game: activeRun?.game }
@@ -351,12 +351,13 @@ function useWildRoute(location: number | null) {
 
 /** Gen 6: the player says which route a wild battle is on; remembered for that map */
 function RoutePicker() {
-  const activeRun = useAppStore((s) => s.activeRun)
+  const { activeRun, catches } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, catches: s.catches })))
   const options = useMemo(() => {
     if (!activeRun) return []
-    const ids = gen6LocationsForRoutes(runRoutes(activeRun))
-    return runRoutes(activeRun).flatMap((r) => (ids.has(r.id) ? [{ route: r, location: ids.get(r.id)! }] : []))
-  }, [activeRun])
+    const routes = runRoutes(activeRun, catches)
+    const ids = gen6LocationsForRoutes(routes)
+    return routes.flatMap((r) => (ids.has(r.id) ? [{ route: r, location: ids.get(r.id)! }] : []))
+  }, [activeRun, catches])
   const [failed, setFailed] = useState(false)
   if (!options.length) return null
   return (

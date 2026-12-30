@@ -1,5 +1,5 @@
 import { getGameById, type RouteInfo } from './games'
-import type { Run } from '../types'
+import type { Ruleset, Run } from '../types'
 
 /**
  * Gen 4 location IDs as stored in a Pokémon's "met location" (one list for all
@@ -158,20 +158,60 @@ const ALIASES: Record<string, string[]> = {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')
 
-/** The run's encounter list as the Encounters page shows it (hidden removed, custom added, renames applied). */
-export function runRoutes(run: Run): RouteInfo[] {
-  const game = getGameById(run.game)
+/** Places in some games' lists that have no encounter of their own */
+const NON_ENCOUNTER_IDS = new Set([
+  'ss-anne', 'silph-co',
+  'indigo-plateau', 'indigo-plateau-johto',
+  'pokemon-league-hoenn', 'pokemon-league-sinnoh', 'pokemon-league-unova',
+  'team-rocket-hq',
+  'join-avenue',
+  'floaroma-meadow',
+  'mt-chimney',
+])
+
+/** The game's encounters a run can turn on or off: all but retired ones, and postgame ones only with that setting on */
+export function choosableRoutes(run: Run): RouteInfo[] {
+  return [...(getGameById(run.game)?.routes ?? [])]
+    .sort((a, b) => a.order - b.order)
+    .filter((r) => !NON_ENCOUNTER_IDS.has(r.id) && r.only !== 'retired' && (r.only !== 'postgame' || !!run.ruleset.postgameEncounters))
+}
+
+type Shown = Pick<Ruleset, 'hiddenEncounters' | 'enabledEncounters'>
+
+/** Whether a choosable encounter is ticked: optional ones are off until turned on, the rest on until turned off */
+export const routeShown = (rules: Shown, r: RouteInfo): boolean =>
+  !rules.hiddenEncounters?.includes(r.id) && (r.only !== 'optional' || !!rules.enabledEncounters?.includes(r.id))
+
+/** The ruleset fields after ticking or unticking an encounter */
+export function withRouteShown(rules: Shown, r: RouteInfo, show: boolean) {
+  const without = (ids?: string[]) => (ids ?? []).filter((id) => id !== r.id)
+  const optional = r.only === 'optional'
+  return {
+    hiddenEncounters: show || optional ? without(rules.hiddenEncounters) : [...without(rules.hiddenEncounters), r.id],
+    enabledEncounters: show && optional ? [...without(rules.enabledEncounters), r.id] : without(rules.enabledEncounters),
+  }
+}
+
+/**
+ * The run's encounter list, the same everywhere in the app: the game's own (without those turned off,
+ * and those off by default unless turned on), then custom ones, with renames applied. An encounter that
+ * isn't in the list by default is still there once something is logged on it (`catches`).
+ */
+export function runRoutes(run: Run, catches: { route_id: string }[]): RouteInfo[] {
+  const { addedEncounters, renamedEncounters } = run.ruleset
+  const listed = new Set(choosableRoutes(run).filter((r) => routeShown(run.ruleset, r)).map((r) => r.id))
   const hidden = new Set(run.ruleset.hiddenEncounters ?? [])
-  const renamed = run.ruleset.renamedEncounters ?? {}
+  const logged = new Set(catches.map((c) => c.route_id))
   return [
-    ...[...(game?.routes ?? [])].sort((a, b) => a.order - b.order).filter((r) => !hidden.has(r.id)),
-    ...(run.ruleset.addedEncounters ?? []).map((r) => ({ ...r, order: 9999 })),
-  ].map((r) => ({ ...r, name: renamed[r.id] ?? r.name }))
+    ...[...(getGameById(run.game)?.routes ?? [])].sort((a, b) => a.order - b.order)
+      .filter((r) => !hidden.has(r.id) && (listed.has(r.id) || logged.has(r.id))),
+    ...(addedEncounters ?? []).map((r) => ({ ...r, order: 9999 })),
+  ].map((r) => ({ ...r, name: renamedEncounters?.[r.id] ?? r.name }))
 }
 
 /**
  * Encounter routes matching a met location, best first: an exact name match,
- * then variants such as "Route 218 (Old Rod)" or "Lake Verity (Mesprit)".
+ * then variants such as "Route 218 (Old Rod)" or "Lake Verity (Mesprit)", and gifts and statics found there.
  */
 export function routesForLocation(locationId: number, routes: RouteInfo[], generation?: number): RouteInfo[] {
   const name = locationName(locationId, generation)
@@ -179,8 +219,13 @@ export function routesForLocation(locationId: number, routes: RouteInfo[], gener
   const aliased = (ALIASES[name] ?? []).map((id) => routes.find((r) => r.id === id)).filter((r): r is RouteInfo => !!r)
   const n = norm(name)
   const exact = routes.filter((r) => norm(r.name) === n)
-  const variants = routes.filter((r) => r.name.startsWith(name + ' ('))
+  const variants = routes.filter((r) => r.name.startsWith(name + ' (') || r.place === name)
   return [...new Set([...aliased, ...exact, ...variants])]
+}
+
+/** The route a wild battle at a location counts for: the place's own entry, not a gift's or static's */
+export function wildRoute(locationId: number, routes: RouteInfo[], generation?: number): RouteInfo | undefined {
+  return routesForLocation(locationId, routes, generation).find((r) => !r.place)
 }
 
 /**

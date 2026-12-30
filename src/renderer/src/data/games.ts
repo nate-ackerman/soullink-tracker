@@ -4,6 +4,13 @@ export interface RouteInfo {
   id: string
   name: string
   order: number
+  /**
+   * Not in the list by default: 'postgame' = only with the run's postgame setting on; 'optional' = off until
+   * ticked in Manage Encounters; 'retired' = no longer an encounter, kept so ones already logged still show.
+   */
+  only?: 'postgame' | 'optional' | 'retired'
+  /** Where a gift or static is, as the game names the place (matches a Pokémon's met location) */
+  place?: string
 }
 
 export interface TrainerPokemon {
@@ -1215,196 +1222,172 @@ const gen5BWCheckpoints: GymLeader[] = [
 const gen5BWRoutes: RouteInfo[] = gen5BWCheckpoints.flatMap((cp) => cp.locations ?? [])
 
 // ── Gen 5 (B2W2) ──────────────────────────────────────────────────────────────
-// Checkpoints with gated locations. locations[] = routes accessible BEFORE this checkpoint.
+// locations[] = what opens once that fight is won (the first fight's are open from the start).
 
-// Battles and levels checked against the Black 2/White 2 decompilation (Normal Mode).
+// Fights and levels checked against the Black 2/White 2 decompilation (Normal Mode).
 // The battle list the app shows comes from leagueData.json ('b2w2', in story order);
-// these checkpoints supply the route list and its order.
+// these checkpoints supply the encounter list and what opens it. When each place opens
+// was researched from the story, not from wild levels, and checked by a player:
+// Surf comes after Clay and the Plasma Frigate, Waterfall at Victory Road, and the
+// Super Rod only after the Champion, so water-only places are listed from Surf on.
+// "A|B" in a name is Black 2's version|White 2's.
+
+type Extra = Pick<RouteInfo, 'only' | 'place'>
+const enc = (id: string, name: string, extra: Extra = {}): RouteInfo => ({ id, name, order: 0, ...extra })
+const OPTIONAL: Extra = { only: 'optional' }
+const RETIRED: Extra = { only: 'retired' }
+const fight = (name: string, city: string, badge: string, levelCap: number, kind: GymLeader['kind'], types: string[], locations: RouteInfo[] = []): GymLeader =>
+  ({ name, city, badge, levelCap, types, kind, locations })
+
 const gen5B2W2Checkpoints: GymLeader[] = [
-  {
-    name: 'Hugh', city: 'Aspertia City', badge: 'Rival', levelCap: 5, types: [], kind: 'rival',
-    locations: [
-      { id: 'gift-starter-juniper-b2w2', name: 'Starter (Gift — Prof. Juniper)', order: 0 },
-      { id: 'aspertia-city', name: 'Aspertia City', order: 1 },
-      { id: 'route-19-unova', name: 'Route 19', order: 2 },
-      { id: 'floccesy-town', name: 'Floccesy Town', order: 3 },
-      { id: 'route-20-unova', name: 'Route 20', order: 4 },
-      { id: 'floccesy-ranch', name: 'Floccesy Ranch', order: 5 },
-      { id: 'gift-riolu-floccesy', name: "Riolu Egg (Gift — Alder's student, Floccesy Ranch)", order: 6 },
-    ],
-  },
-  {
-    name: 'Hugh', city: 'Floccesy Ranch', badge: 'Rival', levelCap: 8, types: [], kind: 'rival',
-    locations: [],
-  },
-  {
-    name: 'Cheren', city: 'Aspertia City', badge: 'Basic Badge', levelCap: 13, types: ['normal'], kind: 'gym',
-    locations: [
-      { id: 'virbank-city', name: 'Virbank City', order: 7 },
-      { id: 'virbank-complex', name: 'Virbank Complex', order: 8 },
-    ],
-  },
-  {
-    name: 'Roxie', city: 'Virbank City', badge: 'Toxic Badge', levelCap: 18, types: ['poison'], kind: 'gym',
-    locations: [
-      { id: 'castelia-city-b2w2', name: 'Castelia City', order: 9 },
-      { id: 'castelia-sewers', name: 'Castelia Sewers', order: 10 },
-      { id: 'gift-eevee-castelia-b2w2', name: 'Eevee (Gift — Pokémon Breeder, Castelia City)', order: 11 },
-      { id: 'relic-passage', name: 'Relic Passage', order: 12 },
-    ],
-  },
-  {
-    name: 'Burgh', city: 'Castelia City', badge: 'Insect Badge', levelCap: 24, types: ['bug'], kind: 'gym',
-    locations: [
-      { id: 'route-4-b2w2', name: 'Route 4', order: 13 },
-    ],
-  },
-  {
-    name: 'Colress', city: 'Route 4', badge: 'Team Plasma', levelCap: 23, types: [], kind: 'boss',
-    locations: [
-      { id: 'desert-resort-b2w2', name: 'Desert Resort', order: 14 },
-      { id: 'relic-castle-b2w2', name: 'Relic Castle', order: 15 },
-      { id: 'nimbasa-city', name: 'Nimbasa City', order: 16 },
-    ],
-  },
-  {
-    name: 'Elesa', city: 'Nimbasa City', badge: 'Bolt Badge', levelCap: 30, types: ['electric'], kind: 'gym',
-    locations: [
-      { id: 'route-5-b2w2', name: 'Route 5', order: 17 },
-      { id: 'lostlorn-forest-b2w2', name: 'Lostlorn Forest', order: 18 },
-      { id: 'driftveil-drawbridge', name: 'Driftveil Drawbridge', order: 19 },
-      { id: 'driftveil-city-b2w2', name: 'Driftveil City', order: 20 },
-      { id: 'clay-tunnel', name: 'Clay Tunnel', order: 21 },
-    ],
-  },
-  {
-    name: 'Clay', city: 'Driftveil City', badge: 'Quake Badge', levelCap: 33, types: ['ground'], kind: 'gym',
-    locations: [
-      { id: 'route-6-b2w2', name: 'Route 6', order: 22 },
-      { id: 'chargestone-cave-b2w2', name: 'Chargestone Cave', order: 23 },
-      { id: 'mistralton-cave-b2w2', name: 'Mistralton Cave', order: 24 },
-      { id: 'mistralton-city-b2w2', name: 'Mistralton City', order: 25 },
-    ],
-  },
-  {
-    name: 'Skyla', city: 'Mistralton City', badge: 'Jet Badge', levelCap: 39, types: ['flying'], kind: 'gym',
-    locations: [
-      { id: 'route-7-b2w2', name: 'Route 7', order: 26 },
-      { id: 'celestial-tower', name: 'Celestial Tower', order: 27 },
-      { id: 'twist-mountain-b2w2', name: 'Twist Mountain', order: 28 },
-      { id: 'icirrus-city-b2w2', name: 'Icirrus City', order: 29 },
-      { id: 'dragonspiral-tower-b2w2', name: 'Dragonspiral Tower', order: 30 },
-      { id: 'route-8-b2w2', name: 'Route 8', order: 31 },
-      { id: 'moor-of-icirrus-b2w2', name: 'Moor of Icirrus', order: 32 },
-      { id: 'strange-house', name: 'Strange House', order: 33 },
-      { id: 'reversal-mountain', name: 'Reversal Mountain', order: 34 },
-      { id: 'undella-town-b2w2', name: 'Undella Town', order: 35 },
-    ],
-  },
-  {
-    name: 'Hugh', city: 'Undella Town', badge: 'Rival', levelCap: 41, types: [], kind: 'rival',
-    locations: [
-      { id: 'route-13-b2w2', name: 'Route 13', order: 36 },
-    ],
-  },
-  {
-    name: 'Zinzolin', city: 'Lacunosa Town', badge: 'Team Plasma', levelCap: 44, types: [], kind: 'boss',
-    locations: [
-      { id: 'route-12-b2w2', name: 'Route 12', order: 37 },
-      { id: 'village-bridge-b2w2', name: 'Village Bridge', order: 38 },
-      { id: 'route-11-b2w2', name: 'Route 11', order: 39 },
-      { id: 'opelucid-city-b2w2', name: 'Opelucid City', order: 40 },
-      { id: 'route-9-b2w2', name: 'Route 9', order: 41 },
-    ],
-  },
-  {
-    name: 'Drayden', city: 'Opelucid City', badge: 'Legend Badge', levelCap: 48, types: ['dragon'], kind: 'gym',
-    locations: [],
-  },
-  {
-    name: 'Zinzolin', city: 'Opelucid City', badge: 'Team Plasma', levelCap: 48, types: [], kind: 'boss',
-    locations: [],
-  },
-  {
-    name: 'Shadow Triad', city: 'Opelucid City', badge: 'Team Plasma', levelCap: 48, types: [], kind: 'boss',
-    locations: [
-      { id: 'undella-bay-b2w2', name: 'Undella Bay', order: 42 },
-      { id: 'route-14-b2w2', name: 'Route 14', order: 43 },
-      { id: 'route-15-b2w2', name: 'Route 15', order: 44 },
-      { id: 'route-21-unova', name: 'Route 21', order: 45 },
-      { id: 'humilau-city', name: 'Humilau City', order: 46 },
-      { id: 'route-22-b2w2', name: 'Route 22', order: 47 },
-    ],
-  },
-  {
-    name: 'Marlon', city: 'Humilau City', badge: 'Wave Badge', levelCap: 51, types: ['water'], kind: 'gym',
-    locations: [
-      { id: 'seaside-cave', name: 'Seaside Cave', order: 48 },
-      { id: 'route-22-b2w2-2', name: 'Route 22 (sea)', order: 49 },
-      { id: 'route-23-b2w2', name: 'Route 23', order: 50 },
-      { id: 'giant-chasm-b2w2', name: 'Giant Chasm', order: 51 },
-      { id: 'victory-road-b2w2', name: 'Victory Road', order: 52 },
-    ],
-  },
-  {
-    name: 'Zinzolin', city: 'Plasma Frigate', badge: 'Team Plasma', levelCap: 50, types: [], kind: 'boss',
-    locations: [],
-  },
-  {
-    name: 'Shadow Triad', city: 'Plasma Frigate', badge: 'Team Plasma', levelCap: 51, types: [], kind: 'boss',
-    locations: [],
-  },
-  {
-    name: 'Zinzolin', city: 'Plasma Frigate', badge: 'Team Plasma', levelCap: 51, types: [], kind: 'boss',
-    locations: [],
-  },
-  {
-    name: 'Colress', city: 'Plasma Frigate', badge: 'Team Plasma', levelCap: 52, types: [], kind: 'boss',
-    locations: [],
-  },
-  {
-    name: 'Ghetsis', city: 'Giant Chasm', badge: 'Team Plasma', levelCap: 52, types: [], kind: 'boss',
-    locations: [
-      { id: 'pokemon-league-b2w2', name: 'Pokémon League', order: 53 },
-    ],
-  },
-  {
-    name: 'Hugh', city: 'Victory Road', badge: 'Rival', levelCap: 57, types: [], kind: 'rival',
-    locations: [],
-  },
-  { name: 'Shauntal', city: 'Pokémon League', badge: 'Elite Four', levelCap: 58, types: ['ghost'], kind: 'elite4', locations: [] },
-  { name: 'Grimsley', city: 'Pokémon League', badge: 'Elite Four', levelCap: 58, types: ['dark'], kind: 'elite4', locations: [] },
-  { name: 'Caitlin', city: 'Pokémon League', badge: 'Elite Four', levelCap: 58, types: ['psychic'], kind: 'elite4', locations: [] },
-  { name: 'Marshal', city: 'Pokémon League', badge: 'Elite Four', levelCap: 58, types: ['fighting'], kind: 'elite4', locations: [] },
-  {
-    name: 'Iris', city: 'Pokémon League', badge: 'Champion', levelCap: 59, types: ['dragon'], kind: 'champion',
-    locations: [
-      { id: 'route-16-b2w2', name: 'Route 16', order: 54 },
-      { id: 'route-17-b2w2', name: 'Route 17', order: 55 },
-      { id: 'route-18-b2w2', name: 'Route 18', order: 56 },
-      { id: 'abundant-shrine-b2w2', name: 'Abundant Shrine', order: 57 },
-      { id: 'marvelous-bridge-b2w2', name: 'Marvelous Bridge', order: 58 },
-      { id: 'gift-magikarp-marvelous', name: 'Magikarp (Gift — Fisherman, Marvelous Bridge)', order: 59 },
-      { id: 'p2-laboratory-b2w2', name: 'P2 Laboratory', order: 60 },
-      { id: 'route-1-b2w2', name: 'Route 1', order: 61 },
-      { id: 'route-2-b2w2', name: 'Route 2', order: 62 },
-      { id: 'route-3-b2w2', name: 'Route 3', order: 63 },
-      { id: 'dreamyard-b2w2', name: 'Dreamyard', order: 64 },
-      { id: 'striaton-city-b2w2', name: 'Striaton City', order: 65 },
-      { id: 'wellspring-cave-b2w2', name: 'Wellspring Cave', order: 66 },
-      { id: 'nacrene-city-b2w2', name: 'Nacrene City', order: 67 },
-      { id: 'pinwheel-forest-b2w2', name: 'Pinwheel Forest', order: 68 },
-      { id: 'nature-preserve', name: 'Nature Preserve', order: 69 },
-      { id: 'guidance-chamber', name: 'Guidance Chamber', order: 70 },
-      { id: 'underground-ruins', name: 'Underground Ruins', order: 71 },
-      { id: 'rock-peak-chamber', name: 'Rock Peak Chamber', order: 72 },
-      { id: 'iceberg-chamber', name: 'Iceberg Chamber', order: 73 },
-      { id: 'iron-chamber', name: 'Iron Chamber', order: 74 },
-    ],
-  },
+  fight('Hugh', 'Aspertia City', 'Rival', 5, 'rival', [], [
+    enc('gift-starter-juniper-b2w2', 'Starter (Gift — Aspertia City)', { place: 'Aspertia City' }),
+    enc('route-19-unova', 'Route 19'),
+    enc('route-20-unova', 'Route 20'),
+    enc('floccesy-ranch', 'Floccesy Ranch'),
+    enc('floccesy-town', 'Floccesy Town', RETIRED),
+    enc('gift-riolu-floccesy', 'Riolu Egg (Gift — Floccesy Ranch)', RETIRED),
+  ]),
+  fight('Hugh', 'Floccesy Ranch', 'Rival', 8, 'rival', []),
+  fight('Cheren', 'Aspertia City', 'Basic Badge', 13, 'gym', ['normal'], [
+    enc('virbank-complex', 'Virbank Complex'),
+  ]),
+  fight('Roxie', 'Virbank City', 'Toxic Badge', 18, 'gym', ['poison'], [
+    enc('route-4-b2w2', 'Route 4'),
+    enc('castelia-sewers', 'Castelia Sewers'),
+    enc('castelia-city-b2w2', 'Castelia City'),
+    enc('relic-passage', 'Relic Passage'),
+  ]),
+  fight('Burgh', 'Castelia City', 'Insect Badge', 24, 'gym', ['bug']),
+  fight('Colress', 'Route 4', 'Team Plasma', 23, 'boss', [], [
+    enc('desert-resort-b2w2', 'Desert Resort'),
+    enc('relic-castle-b2w2', 'Relic Castle'),
+    enc('static-route-4-b2w2', 'Mandibuzz|Braviary (Static — Route 4)', { ...OPTIONAL, place: 'Route 4' }),
+    enc('route-16-b2w2', 'Route 16'),
+    enc('lostlorn-forest-b2w2', 'Lostlorn Forest'),
+    enc('route-5-b2w2', 'Route 5'),
+    enc('hidden-grotto-b2w2', 'Hidden Grotto'),
+    enc('nimbasa-city', 'Nimbasa City', RETIRED),
+  ]),
+  fight('Elesa', 'Nimbasa City', 'Bolt Badge', 30, 'gym', ['electric']),
+  fight('Charles', 'Route 5', 'Heartbreaker', 26, 'other', [], [
+    enc('driftveil-drawbridge', 'Driftveil Drawbridge'),
+    enc('route-6-b2w2', 'Route 6'),
+    enc('gift-deerling-b2w2', 'Deerling (Gift — Route 6)', { place: 'Route 6' }),
+    enc('chargestone-cave-b2w2', 'Chargestone Cave'),
+  ]),
+  fight('Rood', 'Driftveil City', 'Former Team Plasma', 27, 'other', [], [
+    // The id of the old "Driftveil City" entry: the Zorua is all there is to get there
+    enc('driftveil-city-b2w2', "N's Zorua (Gift — Driftveil City)", { place: 'Driftveil City' }),
+  ]),
+  fight('Clay', 'Driftveil City', 'Quake Badge', 33, 'gym', ['ground'], [
+    enc('static-volcarona-b2w2', 'Volcarona (Static — Relic Castle)', { ...OPTIONAL, place: 'Relic Castle' }),
+    enc('aspertia-city', 'Aspertia City'),
+    enc('virbank-city', 'Virbank City'),
+    enc('mistralton-cave-b2w2', 'Mistralton Cave'),
+    enc('guidance-chamber', 'Guidance Chamber'),
+    enc('route-7-b2w2', 'Route 7'),
+    enc('celestial-tower', 'Celestial Tower'),
+    enc('mistralton-city-b2w2', 'Mistralton City', RETIRED),
+  ]),
+  fight('Skyla', 'Mistralton City', 'Jet Badge', 39, 'gym', ['flying'], [
+    enc('strange-house', 'Strange House'),
+    enc('reversal-mountain', 'Reversal Mountain'),
+    enc('undella-town-b2w2', 'Undella Town'),
+    enc('undella-bay-b2w2', 'Undella Bay'),
+    enc('static-jellicent-b2w2', 'Jellicent (Static — Undella Bay)', { ...OPTIONAL, place: 'Undella Bay' }),
+    enc('seaside-cave', 'Seaside Cave'),
+    enc('route-14-b2w2', 'Route 14'),
+  ]),
+  fight('Hugh', 'Undella Town', 'Rival', 41, 'rival', [], [
+    enc('route-13-b2w2', 'Route 13'),
+    enc('static-cobalion-b2w2', 'Cobalion (Static — Route 13)', { place: 'Route 13' }),
+  ]),
+  fight('Zinzolin', 'Lacunosa Town', 'Team Plasma', 44, 'boss', [], [
+    enc('route-12-b2w2', 'Route 12'),
+    enc('village-bridge-b2w2', 'Village Bridge'),
+    enc('route-11-b2w2', 'Route 11'),
+    enc('static-virizion-b2w2', 'Virizion (Static — Route 11)', { place: 'Route 11' }),
+    enc('route-9-b2w2', 'Route 9'),
+    enc('opelucid-city-b2w2', 'Opelucid City', RETIRED),
+  ]),
+  fight('Drayden', 'Opelucid City', 'Legend Badge', 48, 'gym', ['dragon']),
+  fight('Zinzolin', 'Opelucid City', 'Team Plasma', 48, 'boss', []),
+  fight('Shadow Triad', 'Opelucid City', 'Team Plasma', 48, 'boss', [], [
+    enc('humilau-city', 'Humilau City'),
+    enc('route-21-unova', 'Route 21'),
+    enc('route-22-b2w2', 'Route 22'),
+    enc('giant-chasm-b2w2', 'Giant Chasm'),
+    enc('route-22-b2w2-2', 'Route 22 (sea)', RETIRED),
+  ]),
+  fight('Marlon', 'Humilau City', 'Wave Badge', 51, 'gym', ['water'], [
+    enc('static-terrakion-b2w2', 'Terrakion (Static — Route 22)', { place: 'Route 22' }),
+    enc('static-crustle-b2w2', 'Crustle (Static — Seaside Cave)', { ...OPTIONAL, place: 'Seaside Cave' }),
+  ]),
+  fight('Zinzolin', 'Plasma Frigate', 'Team Plasma', 50, 'boss', []),
+  fight('Shadow Triad', 'Plasma Frigate', 'Team Plasma', 51, 'boss', []),
+  fight('Zinzolin', 'Plasma Frigate', 'Team Plasma', 51, 'boss', []),
+  fight('Colress', 'Plasma Frigate', 'Team Plasma', 52, 'boss', []),
+  fight('Ghetsis', 'Giant Chasm', 'Team Plasma', 52, 'boss', [], [
+    enc('route-23-b2w2', 'Route 23'),
+    enc('victory-road-b2w2', 'Victory Road'),
+    enc('abundant-shrine-b2w2', 'Abundant Shrine'),
+    enc('pokemon-league-b2w2', 'Pokémon League', RETIRED),
+  ]),
+  fight('Hugh', 'Victory Road', 'Rival', 57, 'rival', []),
+  fight('Shauntal', 'Pokémon League', 'Elite Four', 58, 'elite4', ['ghost']),
+  fight('Grimsley', 'Pokémon League', 'Elite Four', 58, 'elite4', ['dark']),
+  fight('Caitlin', 'Pokémon League', 'Elite Four', 58, 'elite4', ['psychic']),
+  fight('Marshal', 'Pokémon League', 'Elite Four', 58, 'elite4', ['fighting']),
+  fight('Iris', 'Pokémon League', 'Champion', 59, 'champion', ['dragon'], ([
+    ['gift-eevee-castelia-b2w2', 'Eevee (Gift — Castelia City)', 'Castelia City'],
+    ['gift-floccesy-b2w2', 'Gible|Dratini (Gift — Floccesy Town)', 'Floccesy Town'],
+    ['pinwheel-forest-b2w2', 'Pinwheel Forest'],
+    ['nacrene-city-b2w2', 'Happiny Egg (Gift — Nacrene City)', 'Nacrene City'],
+    ['gift-fossil-b2w2', 'Fossil (Gift — Nacrene City)', 'Nacrene City'],
+    ['route-3-b2w2', 'Route 3'],
+    ['wellspring-cave-b2w2', 'Wellspring Cave'],
+    ['striaton-city-b2w2', 'Striaton City'],
+    ['dreamyard-b2w2', 'Dreamyard'],
+    ['static-lati-b2w2', 'Latios|Latias (Static — Dreamyard)', 'Dreamyard'],
+    ['route-2-b2w2', 'Route 2'],
+    ['route-1-b2w2', 'Route 1'],
+    ['route-17-b2w2', 'Route 17'],
+    ['route-18-b2w2', 'Route 18'],
+    ['p2-laboratory-b2w2', 'P2 Laboratory'],
+    ['marvelous-bridge-b2w2', 'Marvelous Bridge'],
+    ['gift-magikarp-marvelous', 'Magikarp (Bought — Marvelous Bridge)', 'Marvelous Bridge'],
+    ['static-cresselia-b2w2', 'Cresselia (Static — Marvelous Bridge)', 'Marvelous Bridge'],
+    ['route-15-b2w2', 'Route 15'],
+    ['static-heatran-b2w2', 'Heatran (Static — Reversal Mountain)', 'Reversal Mountain'],
+    ['clay-tunnel', 'Clay Tunnel'],
+    ['underground-ruins', 'Underground Ruins'],
+    ['rock-peak-chamber', 'Rock Peak Chamber'],
+    ['iceberg-chamber', 'Iceberg Chamber'],
+    ['iron-chamber', 'Iron Chamber'],
+    ['static-regirock-b2w2', 'Regirock (Static — Underground Ruins)', 'Underground Ruins'],
+    ['static-regice-b2w2', 'Regice (Static — Underground Ruins)', 'Underground Ruins'],
+    ['static-registeel-b2w2', 'Registeel (Static — Underground Ruins)', 'Underground Ruins'],
+    ['twist-mountain-b2w2', 'Twist Mountain'],
+    ['static-regigigas-b2w2', 'Regigigas (Static — Twist Mountain)', 'Twist Mountain'],
+    ['icirrus-city-b2w2', 'Icirrus City'],
+    ['dragonspiral-tower-b2w2', 'Dragonspiral Tower'],
+    ['static-dragon-b2w2', 'Zekrom|Reshiram (Static — Dragonspiral Tower)', 'Dragonspiral Tower'],
+    ['route-8-b2w2', 'Route 8'],
+    ['moor-of-icirrus-b2w2', 'Moor of Icirrus'],
+    ['static-uxie-b2w2', 'Uxie (Static — Nacrene City)', 'Nacrene City'],
+    ['static-mesprit-b2w2', 'Mesprit (Static — Celestial Tower)', 'Celestial Tower'],
+    ['static-azelf-b2w2', 'Azelf (Static — Route 23)', 'Route 23'],
+    ['static-kyurem-b2w2', 'Kyurem (Static — Giant Chasm)', 'Giant Chasm'],
+    ['nature-preserve', 'Nature Preserve'],
+    ['static-haxorus-b2w2', 'Haxorus (Static — Nature Preserve)', 'Nature Preserve'],
+  ] as [string, string, string?][]).map(([id, name, place]) => enc(id, name, { only: 'postgame', ...(place ? { place } : {}) }))),
 ]
 
-const gen5B2W2Routes: RouteInfo[] = gen5B2W2Checkpoints.flatMap((cp) => cp.locations ?? [])
+/** The encounter list in story order, with version-specific names for Black 2 (0) or White 2 (1) */
+const gen5B2W2Routes = (version: 0 | 1): RouteInfo[] => gen5B2W2Checkpoints
+  .flatMap((cp) => cp.locations ?? [])
+  .map((r, order) => ({ ...r, order, name: r.name.replace(/(\w+)\|(\w+)/, `$${version + 1}`) }))
 
 // ── Gen 6 ─────────────────────────────────────────────────────────────────────
 
@@ -1919,8 +1902,8 @@ export const GAMES: GameInfo[] = [
   { id: 'black', name: 'Pokémon Black', generation: 5, region: 'Unova', routes: gen5BWRoutes, gymLeaders: gen5BWCheckpoints, storyOrder: true },
   { id: 'white', name: 'Pokémon White', generation: 5, region: 'Unova', routes: gen5BWRoutes, gymLeaders: gen5BWCheckpoints, storyOrder: true },
   // Gen 5 B2W2
-  { id: 'black2', name: 'Pokémon Black 2', generation: 5, region: 'Unova', routes: gen5B2W2Routes, gymLeaders: gen5B2W2Checkpoints, storyOrder: true, hasDifficulty: true },
-  { id: 'white2', name: 'Pokémon White 2', generation: 5, region: 'Unova', routes: gen5B2W2Routes, gymLeaders: gen5B2W2Checkpoints, storyOrder: true, hasDifficulty: true },
+  { id: 'black2', name: 'Pokémon Black 2', generation: 5, region: 'Unova', routes: gen5B2W2Routes(0), gymLeaders: gen5B2W2Checkpoints, storyOrder: true, hasDifficulty: true },
+  { id: 'white2', name: 'Pokémon White 2', generation: 5, region: 'Unova', routes: gen5B2W2Routes(1), gymLeaders: gen5B2W2Checkpoints, storyOrder: true, hasDifficulty: true },
   // Gen 6 XY
   { id: 'x', name: 'Pokémon X', generation: 6, region: 'Kalos', routes: gen6XYRoutes, gymLeaders: gen6XYCheckpoints },
   { id: 'y', name: 'Pokémon Y', generation: 6, region: 'Kalos', routes: gen6XYRoutes, gymLeaders: gen6XYCheckpoints },
@@ -1960,11 +1943,9 @@ const MERGED_GAMES: GameInfo[] = GAMES.map((game) => {
 const NAME_STOP = new Set(['or', 'and', 'the', 'team', 'grunt', 'grunts', 'with', 's', 'trial', 'optional'])
 const nameTokens = (n: string) => new Set(n.toLowerCase().split(/[^a-z]+/).filter((t) => t && !NAME_STOP.has(t)))
 
-/**
- * Which fight opens each route: route id → index in `battles` (the run's list from battlesForRun) of the
- * fight that must be won first, or -1 when the route is open from the start. Empty when the game has no
- * route gating. Checkpoints are matched to battles by name, then the nearest level cap.
- */
+/** Gyms, Elite Four and Champion: what's left when the run hides non-important battles */
+export const isImportantBattle = (b: { kind?: string }) => !b.kind || ['gym', 'elite4', 'champion'].includes(b.kind)
+
 /**
  * How far a run has got through `battles` (in order), from which battles it
  * logged as won, not how many: each win counts for the first battle of that
@@ -1989,7 +1970,14 @@ export function battleProgress(
   return { won, next, passed: next ?? battles.length }
 }
 
-export function routeUnlocks(game: GameInfo | undefined, battles: GymLeader[]): Map<string, number> {
+/**
+ * Which fight opens each route: route id → index in `battles` (the run's list from battlesForRun) of the
+ * fight that must be won first, or -1 when the route is open from the start. Empty when the game has no
+ * route gating. Checkpoints are matched to battles by name, then the nearest level cap. With
+ * `importantOnly` (the run hides other battles, so they can't be logged), a route opened by a hidden
+ * fight opens with the important one before it.
+ */
+export function routeUnlocks(game: GameInfo | undefined, battles: GymLeader[], importantOnly = false): Map<string, number> {
   const unlocks = new Map<string, number>()
   const cps = game?.checkpoints ?? game?.gymLeaders ?? []
   if (!cps.some((c) => c.locations?.length)) return unlocks
@@ -2007,10 +1995,22 @@ export function routeUnlocks(game: GameInfo | undefined, battles: GymLeader[]): 
     return best
   })
   cps.forEach((c, k) => {
-    const unlock = k === 0 ? -1 : game?.gating === 'before' ? matched[k - 1] : matched[k]
+    let unlock = k === 0 ? -1 : game?.gating === 'before' ? matched[k - 1] : matched[k]
+    while (importantOnly && unlock >= 0 && !isImportantBattle(battles[unlock])) unlock--
     for (const l of c.locations ?? []) if (!unlocks.has(l.id)) unlocks.set(l.id, unlock)
   })
   return unlocks
+}
+
+/** A fight's name for "After …": with where it is when the run has several of that name (Hugh, Zinzolin) */
+export function battleLabel(game: GameInfo | undefined, battles: GymLeader[], index: number): string {
+  const b = battles[index]
+  if (!b) return ''
+  const [first] = nameTokens(b.name)
+  if (battles.filter((o) => nameTokens(o.name).has(first)).length < 2) return b.name
+  const gap = (c: GymLeader) => Math.abs(c.levelCap - b.levelCap)
+  const at = (game?.checkpoints ?? []).filter((c) => c.city && nameTokens(c.name).has(first)).sort((x, y) => gap(x) - gap(y))[0]
+  return at ? `${b.name} (${at.city})` : b.name
 }
 
 export function battlesForRun(game: GameInfo | undefined, difficulty?: Difficulty | null): GymLeader[] {

@@ -9,7 +9,7 @@ import { NATURE_NAMES } from '../data/natures'
 import { STAT_KEYS, baseStats, calcStats } from '../utils/stats'
 import type { LiveFaint, LiveMon, LiveState, LiveWildEnd } from '../types/live'
 import type { RouteInfo } from '../data/games'
-import { runRoutes, routesForLocation } from '../data/gen4Locations'
+import { runRoutes, wildRoute } from '../data/gen4Locations'
 import { sameNickname } from '../utils/nicknames'
 import HELD_ITEMS from '../data/heldItems.json'
 
@@ -164,12 +164,12 @@ export function useLiveSuggestions(state: LiveState | null): LiveSuggestions {
 
     // A wild Pokémon that wasn't caught, on a route where this player has no
     // encounter yet: one suggestion per route (the first battle there)
-    const routes = runRoutes(activeRun)
+    const routes = runRoutes(activeRun, catches)
     const logged = new Set(catches.filter((c) => c.player_id === player.id).map((c) => c.route_id))
     const failed: FailedSuggestion[] = []
     for (const end of state.wildEnds) {
       if ((end.outcome !== 'not-caught' && end.outcome !== 'pending') || end.location === null || dismissed.has(wildKey(end))) continue
-      const route = routesForLocation(end.location, routes, activeRun.generation)[0]
+      const route = wildRoute(end.location, routes, activeRun.generation)
       if (!route || logged.has(route.id) || failed.some((f) => f.route.id === route.id)) continue
       failed.push({ end, route, pending: end.outcome === 'pending' })
     }

@@ -1,10 +1,11 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  LayoutDashboard, Map, Link2, Disc, Users, BookOpen,
+  LayoutDashboard, Map, MapPinned, Link2, Disc, Users, BookOpen,
   Settings, ChevronLeft, ChevronRight, Home, Radio
 } from 'lucide-react'
 import { cn } from '../../utils/cn'
 import { liveSupported } from '../../data/games'
+import { gameMap } from '../../data/maps'
 import { useAppStore } from '../../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useLiveState, useLiveSuggestions, useLiveCatchSync } from '../../hooks/useLive'
@@ -20,6 +21,7 @@ export function Sidebar() {
   const NAV_ITEMS = [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/routes', icon: Map, label: 'Encounters' },
+    ...(gameMap(activeRun?.game) ? [{ to: '/map', icon: MapPinned, label: 'Map' }] : []),
     { to: '/soul-links', icon: isSolo ? Disc : Link2, label: isSolo ? 'Pokémon' : 'Soul Links' },
     { to: '/party', icon: Users, label: 'Party' },
     { to: '/learnset', icon: BookOpen, label: 'Pokemon Data' },
