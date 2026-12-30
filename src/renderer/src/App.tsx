@@ -4,6 +4,7 @@ import { Layout } from './components/layout/Layout'
 import { Home } from './pages/Home'
 import { RunDashboard } from './pages/RunDashboard'
 import { RouteTracker } from './pages/RouteTracker'
+import { GameMapPage } from './pages/GameMap'
 import { SoulLinkView } from './pages/SoulLinkView'
 import { PartyTracker } from './pages/PartyTracker'
 import { LearnsetSearch } from './pages/LearnsetSearch'
@@ -88,6 +89,7 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/dashboard" element={<ErrorBoundary><RunDashboard /></ErrorBoundary>} />
               <Route path="/routes" element={<ErrorBoundary><RouteTracker /></ErrorBoundary>} />
+              <Route path="/map" element={<ErrorBoundary><GameMapPage /></ErrorBoundary>} />
               <Route path="/soul-links" element={<ErrorBoundary><SoulLinkView /></ErrorBoundary>} />
               <Route path="/party" element={<ErrorBoundary><PartyTracker /></ErrorBoundary>} />
               <Route path="/learnset" element={<ErrorBoundary><LearnsetSearch /></ErrorBoundary>} />

@@ -31,6 +31,8 @@ export interface Ruleset {
 
   // Encounter customization (stored per-run, applied when rendering the route list)
   hiddenEncounters?: string[]                        // Route IDs to hide from the encounter list
+  enabledEncounters?: string[]                       // Off-by-default route IDs (RouteInfo.only = 'optional') turned on
+  postgameEncounters?: boolean                       // List what only opens after the Champion
   addedEncounters?: { id: string; name: string }[]  // User-defined extra encounter slots
   renamedEncounters?: Record<string, string>         // Display name overrides keyed by route ID
 

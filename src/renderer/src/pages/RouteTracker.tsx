@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { useSessionState } from '../hooks/useSessionState'
 import { Search, Plus, Link2, Skull, XCircle, CheckCircle, Clock, Pencil, RotateCcw, X, Settings2, Lock } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -12,34 +12,16 @@ import { StatusBadge } from '../components/pokemon/StatusBadge'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById, battlesForRun, routeUnlocks, battleProgress } from '../data/games'
 import type { RouteInfo } from '../data/games'
+import { choosableRoutes, routeShown, withRouteShown } from '../data/gen4Locations'
 import { usePokemonByName } from '../api/pokeapi'
 import { PokemonAutocomplete } from '../components/pokemon/PokemonAutocomplete'
 import { EditPokemonModal } from '../components/pokemon/EditPokemonModal'
+import { useEncounters, type RouteStatus } from '../hooks/useEncounters'
 import { useLineCaught } from '../hooks/useLineCaught'
 import type { Catch, Player, Ruleset } from '../types'
 
-// ── Encounter filter ──────────────────────────────────────────────────────────
-
-const NON_ENCOUNTER_IDS = new Set([
-  'ss-anne', 'silph-co',
-  'indigo-plateau', 'indigo-plateau-johto',
-  'pokemon-league-hoenn', 'pokemon-league-sinnoh', 'pokemon-league-unova', 'pokemon-league-b2w2',
-  'team-rocket-hq',
-  'join-avenue',
-  'floaroma-meadow',
-  'mt-chimney',
-])
-
-function isDefaultEncounter(id: string): boolean {
-  if (NON_ENCOUNTER_IDS.has(id)) return false
-  return true
-}
-
 // ── Route status helpers ──────────────────────────────────────────────────────
-
-type RouteStatus = 'empty' | 'pending' | 'linked' | 'failed'
 
 function playerHasLogged(playerId: string, routeId: string, catches: Catch[]): boolean {
   return catches.some((c) => c.player_id === playerId && c.route_id === routeId)
@@ -235,6 +217,7 @@ function ManageEncountersModal({
   onSave: (updates: Partial<Ruleset>) => Promise<void>
 }) {
   const [localHidden, setLocalHidden] = useState<string[]>([])
+  const [localEnabled, setLocalEnabled] = useState<string[]>([])
   const [localAdded, setLocalAdded] = useState<{ id: string; name: string }[]>([])
   const [localRenamed, setLocalRenamed] = useState<Record<string, string>>({})
   const [newEncounterName, setNewEncounterName] = useState('')
@@ -246,6 +229,7 @@ function ManageEncountersModal({
   useEffect(() => {
     if (open) {
       setLocalHidden(ruleset.hiddenEncounters ?? [])
+      setLocalEnabled(ruleset.enabledEncounters ?? [])
       setLocalAdded(ruleset.addedEncounters ?? [])
       setLocalRenamed(ruleset.renamedEncounters ?? {})
       setNewEncounterName('')
@@ -254,13 +238,16 @@ function ManageEncountersModal({
     }
   }, [open])
 
-  const defaultEncounterRoutes = gameRoutes.filter((r) => isDefaultEncounter(r.id))
-  const filtered = defaultEncounterRoutes.filter((r) =>
+  const filtered = gameRoutes.filter((r) =>
     (localRenamed[r.id] ?? r.name).toLowerCase().includes(search.toLowerCase())
   )
 
-  function toggleHide(id: string) {
-    setLocalHidden((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])
+  const shown = (r: RouteInfo) => routeShown({ hiddenEncounters: localHidden, enabledEncounters: localEnabled }, r)
+
+  function toggleShown(r: RouteInfo) {
+    const next = withRouteShown({ hiddenEncounters: localHidden, enabledEncounters: localEnabled }, r, !shown(r))
+    setLocalHidden(next.hiddenEncounters)
+    setLocalEnabled(next.enabledEncounters)
   }
 
   function startRename(id: string, currentName: string) {
@@ -295,6 +282,7 @@ function ManageEncountersModal({
     setSaving(true)
     await onSave({
       hiddenEncounters: localHidden,
+      enabledEncounters: localEnabled,
       addedEncounters: localAdded,
       renamedEncounters: localRenamed,
     })
@@ -317,7 +305,7 @@ function ManageEncountersModal({
 
         <div className="flex-1 min-h-0 overflow-y-auto border border-border rounded divide-y divide-border">
           {filtered.map((route) => {
-            const isHidden = localHidden.includes(route.id)
+            const isHidden = !shown(route)
             const displayName = localRenamed[route.id] ?? route.name
             const isEditing = editingId === route.id
 
@@ -326,7 +314,8 @@ function ManageEncountersModal({
                 <input
                   type="checkbox"
                   checked={!isHidden}
-                  onChange={() => toggleHide(route.id)}
+                  onChange={() => toggleShown(route)}
+                  aria-label={displayName}
                   className="w-3.5 h-3.5 rounded shrink-0"
                 />
                 {isEditing ? (
@@ -430,7 +419,8 @@ function RouteStatusBadge({ status }: { status: RouteStatus }) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function RouteTracker() {
-  const { activeRun, players, catches, soulLinks, activeRunId, levelCap, battleRecords, updateRuleset, refreshCatches, refreshSoulLinks, refreshParty, optimisticAddCatch, optimisticUpdateCatch, optimisticUpdateNickname } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks, activeRunId: s.activeRunId, levelCap: s.levelCap, battleRecords: s.battleRecords, updateRuleset: s.updateRuleset, refreshCatches: s.refreshCatches, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, optimisticAddCatch: s.optimisticAddCatch, optimisticUpdateCatch: s.optimisticUpdateCatch, optimisticUpdateNickname: s.optimisticUpdateNickname })))
+  const { activeRun, players, catches, soulLinks, activeRunId, levelCap, updateRuleset, refreshCatches, refreshSoulLinks, refreshParty, optimisticAddCatch, optimisticUpdateCatch, optimisticUpdateNickname } = useAppStore(useShallow((s) => ({ activeRun: s.activeRun, players: s.players, catches: s.catches, soulLinks: s.soulLinks, activeRunId: s.activeRunId, levelCap: s.levelCap, updateRuleset: s.updateRuleset, refreshCatches: s.refreshCatches, refreshSoulLinks: s.refreshSoulLinks, refreshParty: s.refreshParty, optimisticAddCatch: s.optimisticAddCatch, optimisticUpdateCatch: s.optimisticUpdateCatch, optimisticUpdateNickname: s.optimisticUpdateNickname })))
+  const { routes, hasGating, status: getRouteStatus, access: getAccess, opener } = useEncounters()
   const api = useApi()
   const [selectedRoute, setSelectedRoute] = useSessionState<string | null>('routes_selectedRoute', null)
   const [searchQuery, setSearchQuery] = useSessionState('routes_search', '')
@@ -457,20 +447,6 @@ export function RouteTracker() {
 
   const defaultLevel = levelCap ?? 5
 
-  const gameInfo = getGameById(activeRun.game)
-  const gameRoutes = gameInfo?.routes.sort((a, b) => a.order - b.order) ?? []
-  const hiddenEncounters = activeRun.ruleset.hiddenEncounters ?? []
-  const addedEncounters = activeRun.ruleset.addedEncounters ?? []
-  const renamedEncounters = activeRun.ruleset.renamedEncounters ?? {}
-
-  // Build the displayed route list: filtered defaults + custom encounters
-  const routes: RouteInfo[] = [
-    ...gameRoutes
-      .filter((r) => isDefaultEncounter(r.id) && !hiddenEncounters.includes(r.id))
-      .map((r) => ({ ...r, name: renamedEncounters[r.id] ?? r.name })),
-    ...addedEncounters.map((r) => ({ ...r, order: 9999, name: renamedEncounters[r.id] ?? r.name })),
-  ]
-
   const filteredRoutes = routes.filter((r) => {
     const q = searchQuery.toLowerCase()
     if (!q) return true
@@ -482,20 +458,6 @@ export function RouteTracker() {
         (c.nickname ?? '').toLowerCase().includes(q)
       )
   })
-
-  // Checkpoint-gated accessibility (only for games with locations data on gymLeaders)
-  const runBattles = battlesForRun(gameInfo, activeRun.ruleset.difficulty)
-  const unlocks = routeUnlocks(gameInfo, runBattles)
-  const hasGating = unlocks.size > 0
-  // How far the run has got, from which battles were won (a fight that was never logged doesn't hold it back)
-  const completedCount = battleProgress(runBattles, battleRecords).passed
-
-  // A route is reachable once the fight that opens it is passed
-  function getAccess(routeId: string): 'accessible' | 'inaccessible' | 'ungated' {
-    const unlock = unlocks.get(routeId)
-    if (unlock === undefined) return 'ungated' // no gating, a custom encounter, or not in any checkpoint
-    return unlock < completedCount ? 'accessible' : 'inaccessible'
-  }
 
   // Accessible = not upcoming AND no catch logged yet
   // Complete = a catch (or fail) has been logged
@@ -542,15 +504,6 @@ export function RouteTracker() {
         </div>
       </button>
     )
-  }
-
-  function getRouteStatus(routeId: string): RouteStatus {
-    const rc = catches.filter((c) => c.route_id === routeId)
-    if (rc.length === 0) return 'empty'
-    if (rc.some((c) => c.status === 'failed')) return 'failed'
-    const caughtIds = new Set(rc.map((c) => c.player_id))
-    if (players.every((p) => caughtIds.has(p.id))) return 'linked'
-    return 'pending'
   }
 
   const selectedRouteStatus = selectedRoute ? getRouteStatus(selectedRoute) : 'empty'
@@ -648,7 +601,17 @@ export function RouteTracker() {
                   <div className="px-3 py-1 text-[9px] uppercase tracking-wider font-semibold text-text-muted border-b border-border flex items-center gap-1">
                     <Lock className="w-2.5 h-2.5" /> Upcoming
                   </div>
-                  {inaccessibleRoutes.map((r) => renderRouteBtn(r, true))}
+                  {inaccessibleRoutes.map((r, i) => {
+                    const after = opener(r.id)
+                    return (
+                      <Fragment key={r.id}>
+                        {after && (i === 0 || opener(inaccessibleRoutes[i - 1].id) !== after) && (
+                          <p className="px-3 pt-2 pb-0.5 text-[10px] text-text-secondary">After {after}</p>
+                        )}
+                        {renderRouteBtn(r, true)}
+                      </Fragment>
+                    )
+                  })}
                 </>
               )}
               {ungatedRoutes.map((r) => renderRouteBtn(r))}
@@ -916,7 +879,7 @@ export function RouteTracker() {
       <ManageEncountersModal
         open={manageModal}
         onClose={() => setManageModal(false)}
-        gameRoutes={gameRoutes}
+        gameRoutes={choosableRoutes(activeRun)}
         ruleset={activeRun.ruleset}
         onSave={saveRuleset}
       />

@@ -24,6 +24,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/': 'Home',
   '/dashboard': 'Run Dashboard',
   '/routes': 'Encounter Tracker',
+  '/map': 'Map',
   '/soul-links': 'Soul Links',
   '/party': 'Party Tracker',
   '/graveyard': 'Graveyard',

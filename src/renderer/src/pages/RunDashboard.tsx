@@ -9,12 +9,12 @@ import { EvolvedCatchSprite } from '../components/pokemon/EvolvedCatchSprite'
 import { useAppStore } from '../store/appStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useApi } from '../lib/useApi'
-import { getGameById, battlesForRun, routeUnlocks, battleProgress } from '../data/games'
+import { getGameById, battlesForRun, routeUnlocks, battleProgress, isImportantBattle } from '../data/games'
 import { useCatchEvolution } from '../hooks/useCatchEvolution'
 import { TrainerTeamPreview } from '../components/pokemon/TrainerTeamPreview'
 import { TrainerTeamModal } from '../components/pokemon/TrainerTeamModal'
 import { TrainerImage } from '../components/pokemon/TrainerImage'
-import type { RouteInfo } from '../data/games'
+import { runRoutes } from '../data/gen4Locations'
 import type { Catch, SoulLink } from '../types'
 
 
@@ -42,13 +42,6 @@ function PartyMemberCell({ member, levelCap }: { member: Catch; levelCap: number
 }
 
 // ── Route Progress Bar ────────────────────────────────────────────────────────
-
-const EXCLUDED_ENCOUNTER_IDS = new Set([
-  'ss-anne', 'silph-co',
-  'indigo-plateau', 'indigo-plateau-johto',
-  'pokemon-league-hoenn', 'pokemon-league-sinnoh', 'pokemon-league-unova', 'pokemon-league-b2w2',
-  'team-rocket-hq', 'join-avenue', 'floaroma-meadow', 'mt-chimney',
-])
 
 interface RouteBarProps {
   succeeded: number
@@ -229,9 +222,6 @@ function MarkDeathModal({ activeLinks, prefillRoute, onConfirm, onClose }: MarkD
   )
 }
 
-const isImportant = (g: { kind?: string }) =>
-  !g.kind || ['gym', 'elite4', 'champion'].includes(g.kind)
-
 // ── Main Dashboard ─────────────────────────────────────────────────────────────
 
 export function RunDashboard() {
@@ -261,7 +251,7 @@ export function RunDashboard() {
     const adj = (base: number) => Math.round(base * modifier / 100)
 
     // Where the run is, from which battles were won (only the important ones can be logged while the rest are hidden)
-    const capList = activeRun.ruleset.hideNonImportantBattles ? leaders.filter(isImportant) : leaders
+    const capList = activeRun.ruleset.hideNonImportantBattles ? leaders.filter(isImportantBattle) : leaders
     const { next } = battleProgress(capList, battleRecords)
     const upcoming = next === null ? undefined : capList[next]
 
@@ -269,9 +259,9 @@ export function RunDashboard() {
       ? leaders.find((g) => g.name === freeProgressionTarget) ?? upcoming
       : upcoming
 
-    if (activeRun.ruleset.skipNonImportantLevelCaps && capLeader && !isImportant(capLeader)) {
+    if (activeRun.ruleset.skipNonImportantLevelCaps && capLeader && !isImportantBattle(capLeader)) {
       const capIdx = leaders.indexOf(capLeader)
-      const importantNext = leaders.slice(capIdx).find(isImportant)
+      const importantNext = leaders.slice(capIdx).find(isImportantBattle)
       if (importantNext) capLeader = importantNext
     }
 
@@ -302,7 +292,7 @@ export function RunDashboard() {
   const adjustedCap = (base: number) => Math.round(base * modifier / 100)
 
   const visibleLeaders = activeRun.ruleset.hideNonImportantBattles
-    ? gymLeaders.filter(isImportant)
+    ? gymLeaders.filter(isImportantBattle)
     : gymLeaders
 
   const pendingBattle = battleRecords.find((b) => b.outcome === 'pending') ?? null
@@ -319,11 +309,8 @@ export function RunDashboard() {
   })()
 
   // Route progress stats
-  const allRoutes: RouteInfo[] = [
-    ...(gameInfo?.routes ?? []).filter((r) => !EXCLUDED_ENCOUNTER_IDS.has(r.id) && !(activeRun.ruleset.hiddenEncounters ?? []).includes(r.id)),
-    ...(activeRun.ruleset.addedEncounters ?? []),
-  ]
-  const routeUnlocksForBar = routeUnlocks(gameInfo, gymLeaders)
+  const allRoutes = runRoutes(activeRun, catches)
+  const routeUnlocksForBar = routeUnlocks(gameInfo, gymLeaders, activeRun.ruleset.hideNonImportantBattles)
 
   function getAccessForBar(routeId: string): 'accessible' | 'inaccessible' | 'ungated' {
     const unlock = routeUnlocksForBar.get(routeId)

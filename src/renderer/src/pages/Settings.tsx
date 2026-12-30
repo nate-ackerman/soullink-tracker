@@ -88,6 +88,7 @@ export function Settings() {
   const [moveGeneration, setMoveGeneration] = useState<number | null>(activeRun?.ruleset.moveGeneration ?? null)
   const [updatedTypeChart, setUpdatedTypeChart] = useState(activeRun?.ruleset.updatedTypeChart ?? false)
   const [baseStatGeneration, setBaseStatGeneration] = useState<number | null>(activeRun?.ruleset.baseStatGeneration ?? null)
+  const [postgameEncounters, setPostgameEncounters] = useState(activeRun?.ruleset.postgameEncounters ?? false)
   const [difficulty, setDifficulty] = useState<Difficulty>(activeRun?.ruleset.difficulty ?? 'normal')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -99,6 +100,7 @@ export function Settings() {
   // What randomizers can update base stats to. Not Gen 1's: with one Special stat, they only get some of the changes
   const statGenerations = activeRun.generation === 1 ? [] : [6, 7, 8, 9].filter((g) => g > activeRun.generation)
   const hasDifficulty = !!getGameById(activeRun.game)?.hasDifficulty
+  const hasPostgame = !!getGameById(activeRun.game)?.routes.some((r) => r.only === 'postgame')
   const currentGuaranteed = guaranteedEvoEnabled ? guaranteedEvoLevel : null
   const isDirty =
     runName.trim() !== activeRun.name ||
@@ -113,6 +115,7 @@ export function Settings() {
     moveGeneration !== (activeRun.ruleset.moveGeneration ?? null) ||
     updatedTypeChart !== (activeRun.ruleset.updatedTypeChart ?? false) ||
     baseStatGeneration !== (activeRun.ruleset.baseStatGeneration ?? null) ||
+    postgameEncounters !== (activeRun.ruleset.postgameEncounters ?? false) ||
     difficulty !== (activeRun.ruleset.difficulty ?? 'normal')
 
   // When cross-team limit decreases, clamp per-team limit so it never exceeds it
@@ -133,7 +136,7 @@ export function Settings() {
       // per-Pokémon data (catchMeta) and other players' edits are kept.
       await updateRuleset((r) => ({
         ...r, maxSharedTypeCount, maxSameTeamTypeCount, trainerLevelModifier, guaranteedEvolutionLevel: currentGuaranteed,
-        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration, updatedTypeChart, baseStatGeneration,
+        hideNonImportantBattles, skipNonImportantLevelCaps, allowFreeProgressionBattle, randomized, moveGeneration, updatedTypeChart, baseStatGeneration, postgameEncounters,
         difficulty: hasDifficulty ? difficulty : (r.difficulty ?? null),
       }))
       setSaved(true)
@@ -341,6 +344,24 @@ export function Settings() {
           )}
         </CardContent>
       </Card>
+
+      {/* Encounters */}
+      {hasPostgame && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Encounters</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Switch
+              id="postgame-encounters"
+              checked={postgameEncounters}
+              onCheckedChange={setPostgameEncounters}
+              label="Show postgame encounters"
+              description="Adds the places, gifts and static Pokémon that only open after the Champion to Encounters and the map. Ones you've already logged always show."
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {/* Battle settings */}
       <Card>
