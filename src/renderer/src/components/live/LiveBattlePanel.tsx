@@ -468,15 +468,15 @@ function WildRouteInfo({ location, learning }: { location: number | null; learni
 
 /**
  * Catch chances for a wild Pokémon as it is right now. Offered only when it
- * would count: the first encounter on the route, and no Pokémon of its
- * evolution line caught in the run yet.
+ * would count: this player's first encounter on the route, and no Pokémon of its
+ * evolution line caught by them yet (another player's doesn't stop them).
  */
-function CatchCalcButton({ b, data, firstEncounter }: { b: LiveBattleMon; data: PokemonData | undefined; firstEncounter: boolean }) {
+function CatchCalcButton({ b, data, firstEncounter, playerId }: { b: LiveBattleMon; data: PokemonData | undefined; firstEncounter: boolean; playerId: string | undefined }) {
   const { gen } = useLiveGen()
   const activeRun = useAppStore((s) => s.activeRun)
   const { ready, caught, speciesData } = useLineCaught(b.species)
   const [open, setOpen] = useState(false)
-  if (!firstEncounter || !ready || caught.length > 0 || b.hp === 0 || !data) return null
+  if (!firstEncounter || !ready || caught.some((c) => c.player_id === playerId) || b.hp === 0 || !data) return null
   const name = formatName(data.name)
   return (
     <>
@@ -507,7 +507,7 @@ export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattl
     [battle],
   )
   const species = useSpecies(ids)
-  const { firstEncounter } = useWildRoute(battle?.kind === 'wild' ? battle.location : null)
+  const { firstEncounter, me } = useWildRoute(battle?.kind === 'wild' ? battle.location : null)
 
   if (!battle) {
     return (
@@ -556,7 +556,7 @@ export function LiveBattlePanel({ battle, party, learning }: { battle: LiveBattl
                   nickname={b.side === 'player' ? nicknameOf(b) : null}
                   targets={sides[1 - i].filter((t) => t.hp > 0).map(typesOf).filter((t) => t.types.length > 0)}
                   extra={b.side === 'opponent' && battle.kind === 'wild'
-                    ? <CatchCalcButton b={b} data={species.get(b.species)} firstEncounter={firstEncounter} />
+                    ? <CatchCalcButton b={b} data={species.get(b.species)} firstEncounter={firstEncounter} playerId={me?.id} />
                     : undefined}
                 />
               ))}
