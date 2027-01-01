@@ -36,13 +36,14 @@ function useRefreshAll() {
   return () => Promise.all([refreshCatches(), refreshSoulLinks(), refreshParty()])
 }
 
-function NewMonCard({ mon, inPc, player, routes, mine, unlinked, relinkable, onIgnore }: {
+function NewMonCard({ mon, inPc, player, routes, catches, mine, unlinked, relinkable, onIgnore }: {
   mon: LiveMon
   /** Just caught into the PC (party was full) */
   inPc: boolean
   player: Player
   routes: RouteInfo[]
-  /** This player's catches */
+  /** Every player's catches, and this player's */
+  catches: Catch[]
   mine: Catch[]
   unlinked: Catch[]
   /** Catches linked to a Pokémon no longer in the game (recaught after a crash) */
@@ -76,7 +77,15 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, relinkable, onI
   const [linkId, setLinkId] = useState(defaultLink)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const routeTaken = taken.has(routeId)
+  // Marked failed for this player with no Pokémon logged, then caught after all
+  const failedAt = (id: string) => {
+    const here = mine.filter((c) => c.route_id === id)
+    return here.every((c) => c.status === 'failed' && !c.pokemon_id) ? here : []
+  }
+  const failedHere = failedAt(routeId)
+  const wasFailed = failedHere.length > 0
+  const routeNote = (id: string) => (!taken.has(id) ? '' : failedAt(id).length ? ' (marked failed)' : ' (already logged)')
+  const routeTaken = taken.has(routeId) && !wasFailed
   const name = mon.isNicknamed && mon.nickname ? mon.nickname : formatName(speciesName ?? `#${mon.species}`)
 
   async function run(fn: () => Promise<unknown>) {
@@ -84,7 +93,18 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, relinkable, onI
     try { await fn() } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
 
+  /**
+   * Undoes the failed encounter: failing it made the others' catches there unusable
+   * too, so they count again, unless another player failed there as well
+   */
+  async function unfail() {
+    const others = catches.filter((c) => c.route_id === routeId && c.status === 'failed' && !failedHere.includes(c))
+    if (others.every((c) => c.pokemon_id)) for (const c of others) await api.catches.update(c.id, { status: 'alive' })
+    for (const c of failedHere) await api.catches.delete(c.id)
+  }
+
   const logCatch = () => run(async () => {
+    if (wasFailed) await unfail()
     const created = await api.catches.create({
       run_id: activeRun!.id, player_id: player.id, route_id: routeId,
       pokemon_id: mon.species, pokemon_name: speciesName,
@@ -124,17 +144,22 @@ function NewMonCard({ mon, inPc, player, routes, mine, unlinked, relinkable, onI
           <option value="">Choose a route…</option>
           {matches.length > 0 && (
             <optgroup label="Matches where it was met">
-              {matches.map((r) => <option key={r.id} value={r.id}>{r.name}{taken.has(r.id) ? ' (already logged)' : ''}</option>)}
+              {matches.map((r) => <option key={r.id} value={r.id}>{r.name}{routeNote(r.id)}</option>)}
             </optgroup>
           )}
           <optgroup label="All routes">
-            {routes.map((r) => <option key={r.id} value={r.id}>{r.name}{taken.has(r.id) ? ' (already logged)' : ''}</option>)}
+            {routes.map((r) => <option key={r.id} value={r.id}>{r.name}{routeNote(r.id)}</option>)}
           </optgroup>
         </select>
         <Button size="sm" onClick={logCatch} disabled={!routeId || routeTaken || !speciesName || busy}>
           <Plus className="w-3.5 h-3.5" /> Log catch
         </Button>
       </div>
+      {wasFailed && (
+        <p className="text-[11px] text-amber-400">
+          This route is marked failed. Logging the catch undoes that, and the other players' catches there count again.
+        </p>
+      )}
       {routeTaken && <p className="text-[11px] text-amber-400">{player.name} already has an encounter on this route.</p>}
 
       {(unlinked.length > 0 || relinkable.length > 0) && (
@@ -251,7 +276,7 @@ function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Pla
               Did you catch the wild <span className="capitalize">{formatName(data?.name ?? `#${s.end.species}`)}</span> on {s.route.name}?
             </p>
             <p className="text-[11px] text-text-muted">
-              If you did, there's nothing to do here: it will show up once you've finished the nickname screen.
+              If you did, there's nothing to do here: it will show up once you've finished the nickname screen, however long that takes.
             </p>
           </div>
         </div>
@@ -281,7 +306,9 @@ function FailedCard({ s, player, onDismiss }: { s: FailedSuggestion; player: Pla
         <Button size="sm" variant="danger" onClick={fail} disabled={busy}><XCircle className="w-3.5 h-3.5" /> Mark {s.route.name} failed</Button>
         <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>Doesn't count</Button>
       </div>
-      <p className="text-[10px] text-text-muted">This marks the route failed for every player, as on the Encounters page.</p>
+      <p className="text-[10px] text-text-muted">
+        This marks the route failed for every player, as on the Encounters page. Caught it after all? Put it in your party and it will show up here to log.
+      </p>
       {error && <p className="text-[11px] text-red-400">{error}</p>}
     </div>
   )
@@ -378,7 +405,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
         ) : s.count === 0 && s.failed.length === 0 ? (
           <p className="text-xs text-text-muted">
             Everything in your game party is in the run. New catches, faints, failed encounters and nicknames will show up here for you to confirm.
-            Linked Pokémon's moves, ability, nature and stats are kept up to date in the run as you play.
+            If a catch is missing, put it in your party. Linked Pokémon's moves, ability, nature and stats are kept up to date in the run as you play.
           </p>
         ) : (
           <>
@@ -398,6 +425,7 @@ export function LiveSuggestions({ s }: { s: Suggestions }) {
                 inPc={s.inPc.has(m.pid)}
                 player={s.player!}
                 routes={routes}
+                catches={catches}
                 mine={mine}
                 unlinked={s.unlinked}
                 relinkable={s.relinkable}
