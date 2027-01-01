@@ -5,14 +5,14 @@
  * was caught, and a caught one reaches the party or the PC only after the
  * nickname screen, which can stay open for as long as the player likes. So a
  * battle that ended without the catch showing up is 'pending' until something
- * says otherwise: the wild Pokémon had fainted, the player has moved on
- * (another battle, another map), or a couple of minutes have passed.
+ * says otherwise: the wild Pokémon had fainted, or the player has moved on
+ * (another battle, another map). Time alone never decides it.
  */
 
-/** How long to wait for a catch when nothing else says it's over */
-const WAIT_MS = 120_000
-/** Between looks in the PC while waiting (each reads a lot of memory) */
+/** Between looks in the PC while waiting (each reads a lot of memory): at first, and after a while */
 const PC_LOOK_GAP_MS = 10_000
+const PC_LATER_GAP_MS = 30_000
+const PC_LATER_MS = 120_000
 /** How many finished ends are still watched for a catch that turns up later */
 export const LATE_CATCHES = 5
 
@@ -24,6 +24,8 @@ export interface WildWait {
   polls: number
   /** Every wild Pokémon in it was at 0 HP: none can have been caught */
   fainted: boolean
+  /** The party has been full since it ended: a catch goes to the PC, even if there's room by now */
+  toPc: boolean
   /** When the PC was last looked in */
   lookedAt: number
 }
@@ -32,7 +34,7 @@ export function startWait(foes: { pid: number; hp?: number }[]): WildWait {
   const now = Date.now()
   return {
     key: `${(foes[0]?.pid ?? 0).toString(16)}-${now}`, endedAt: now, polls: 0,
-    fainted: foes.length > 0 && foes.every((f) => f.hp === 0), lookedAt: 0,
+    fainted: foes.length > 0 && foes.every((f) => f.hp === 0), toPc: false, lookedAt: 0,
   }
 }
 
@@ -43,11 +45,13 @@ export function startWait(foes: { pid: number; hp?: number }[]): WildWait {
  */
 export function stepWait(w: WildWait, opts: { minPolls: number; partyFull: boolean; movedOn: boolean }): { early: boolean; lookInPc: boolean; settled: boolean } {
   w.polls++
+  w.toPc ||= opts.partyFull
   const early = w.polls < opts.minPolls && !opts.movedOn
   if (early) return { early, lookInPc: false, settled: false }
   const now = Date.now()
-  const settled = w.fainted || opts.movedOn || now - w.endedAt >= WAIT_MS
-  const lookInPc = opts.partyFull && !w.fainted && (settled || now - w.lookedAt >= PC_LOOK_GAP_MS)
+  const settled = w.fainted || opts.movedOn
+  const gap = now - w.endedAt < PC_LATER_MS ? PC_LOOK_GAP_MS : PC_LATER_GAP_MS
+  const lookInPc = w.toPc && !w.fainted && (settled || now - w.lookedAt >= gap)
   if (lookInPc) w.lookedAt = now
   return { early, lookInPc, settled }
 }
